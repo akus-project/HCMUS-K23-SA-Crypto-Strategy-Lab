@@ -1,0 +1,1028 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Crypto Strategy Lab — UI concept v0.1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #07090c;
+      --surface: #0d1117;
+      --surface-2: #121821;
+      --surface-3: #18202b;
+      --border: #222a35;
+      --border-strong: #303a48;
+      --text: #e6edf3;
+      --text-2: #9aa7b8;
+      --text-3: #6b7787;
+      --accent: #c7f75a;
+      --accent-ink: #0a0d0f;
+      --teal: #5eead4;
+      --positive: #2dd4a7;
+      --negative: #ff6b81;
+      --warning: #f5b544;
+      --info: #7dd3fc;
+      --ui: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --r-control: 6px;
+      --r-panel: 10px;
+      --r-modal: 14px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--ui);
+      font-size: 14px;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+      overflow: hidden;
+    }
+    button, input, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .muted { color: var(--text-2); }
+    .faint { color: var(--text-3); }
+    .pos { color: var(--positive); }
+    .neg { color: var(--negative); }
+    .icon { width: 18px; height: 18px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+    .app {
+      display: grid;
+      grid-template-columns: 64px minmax(0, 1fr);
+      height: 100vh;
+    }
+
+    /* Rail */
+    .rail {
+      border-right: 1px solid var(--border);
+      background: #090c11;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 10px 0 12px;
+      gap: 6px;
+    }
+    .brand {
+      width: 40px; height: 40px;
+      border-radius: 12px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      display: grid; place-items: center;
+      margin-bottom: 14px;
+      box-shadow: 0 0 0 1px rgba(199,247,90,.18);
+    }
+    .brand svg { width: 22px; height: 22px; }
+    .rail-item {
+      width: 52px;
+      height: 52px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-3);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      font-size: 9px;
+      letter-spacing: .01em;
+      position: relative;
+    }
+    .rail-item:hover { background: var(--surface-2); color: var(--text-2); }
+    .rail-item.active { color: var(--accent); background: rgba(199,247,90,.07); }
+    .rail-item.active::before {
+      content: "";
+      position: absolute;
+      left: -6px; top: 14px; bottom: 14px;
+      width: 2px; border-radius: 2px;
+      background: var(--accent);
+    }
+    .rail-spacer { flex: 1; }
+
+    /* Shell */
+    .shell {
+      min-width: 0;
+      display: grid;
+      grid-template-rows: 56px 44px minmax(0, 1fr) auto;
+      height: 100vh;
+    }
+
+    /* Command bar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(7,9,12,.92);
+      backdrop-filter: blur(8px);
+    }
+    .crumb {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 12px; color: var(--text-2);
+      white-space: nowrap;
+    }
+    .crumb strong { color: var(--text); font-weight: 600; }
+    .crumb .sep { color: var(--text-3); }
+    .crumb .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--positive); box-shadow: 0 0 0 3px rgba(45,212,167,.12); }
+
+    .search {
+      display: flex; align-items: center; gap: 8px;
+      height: 32px; min-width: 240px; max-width: 360px; flex: 1;
+      padding: 0 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-control);
+      background: var(--surface);
+      color: var(--text-2);
+      font-size: 12px;
+    }
+    .search .icon { width: 15px; height: 15px; color: var(--text-3); }
+    .search kbd {
+      margin-left: auto;
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--text-3);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 1px 5px;
+      background: var(--surface-2);
+    }
+    .top-meta { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: 11px; color: var(--text-2); }
+    .status { display: flex; align-items: center; gap: 6px; }
+    .status .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--positive); }
+    .clock { font-family: var(--mono); color: var(--text-2); }
+    .avatar {
+      width: 26px; height: 26px; border-radius: 50%;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-3);
+      display: grid; place-items: center;
+      font-size: 10px; font-weight: 600; color: var(--text-2);
+    }
+    .icon-btn {
+      width: 30px; height: 30px;
+      display: grid; place-items: center;
+      border: 1px solid transparent;
+      border-radius: var(--r-control);
+      background: transparent;
+      color: var(--text-3);
+    }
+    .icon-btn:hover { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+
+    /* Tabs */
+    .tabs {
+      display: flex; align-items: flex-end; gap: 2px;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .tab {
+      height: 44px;
+      padding: 0 12px;
+      border: 0;
+      background: transparent;
+      color: var(--text-3);
+      font-size: 12px;
+      font-weight: 500;
+      border-bottom: 2px solid transparent;
+      display: flex; align-items: center; gap: 7px;
+    }
+    .tab:hover { color: var(--text-2); }
+    .tab.active { color: var(--text); border-bottom-color: var(--accent); }
+    .tab .count {
+      font-family: var(--mono); font-size: 10px; color: var(--text-3);
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 999px; padding: 0 5px;
+    }
+
+    /* Content */
+    .content { min-height: 0; overflow: auto; padding: 12px; }
+    .view { display: none; height: 100%; min-height: 0; }
+    body[data-view="realtime"] .view[data-panel="realtime"],
+    body[data-view="discovery"] .view[data-panel="discovery"],
+    body[data-view="backtest"] .view[data-panel="backtest"],
+    body[data-view="news"] .view[data-panel="news"] { display: block; }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-panel);
+      min-width: 0;
+      min-height: 0;
+    }
+    .panel-head {
+      display: flex; align-items: center; gap: 8px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    .panel-label {
+      font-size: 10px; font-weight: 600; letter-spacing: .12em;
+      text-transform: uppercase; color: var(--text-3);
+    }
+    .panel-title { font-size: 13px; font-weight: 600; }
+    .badge {
+      display: inline-flex; align-items: center; gap: 5px;
+      height: 20px; padding: 0 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      font-size: 9px; font-weight: 600; letter-spacing: .08em;
+      text-transform: uppercase; color: var(--text-2);
+      white-space: nowrap;
+    }
+    .badge.live { color: var(--positive); border-color: rgba(45,212,167,.28); background: rgba(45,212,167,.07); }
+    .badge.warn { color: var(--warning); border-color: rgba(245,181,68,.3); background: rgba(245,181,68,.07); }
+    .badge.accent { color: var(--accent); border-color: rgba(199,247,90,.28); background: rgba(199,247,90,.07); }
+    .badge .dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+
+    .divider { height: 1px; background: var(--border); }
+
+    /* Realtime */
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: 12px;
+      height: 100%;
+      min-height: 0;
+    }
+    .chart-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      min-height: 0;
+    }
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-panel);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .chart-head {
+      display: flex; align-items: flex-start; gap: 10px;
+      padding: 11px 12px 9px;
+      border-bottom: 1px solid rgba(34,42,53,.65);
+    }
+    .chart-id { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .coin {
+      width: 24px; height: 24px; border-radius: 50%;
+      display: grid; place-items: center;
+      background: var(--surface-3);
+      border: 1px solid var(--border-strong);
+      font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--accent);
+    }
+    .coin.eth { color: var(--info); }
+    .pair { font-size: 12px; font-weight: 600; letter-spacing: .01em; }
+    .pair small { display: block; font-size: 9px; font-weight: 500; color: var(--text-3); letter-spacing: .02em; }
+    .chart-price { margin-left: auto; text-align: right; }
+    .chart-price .value { font-family: var(--mono); font-size: 16px; font-weight: 600; letter-spacing: -.02em; }
+    .chart-price .change { font-family: var(--mono); font-size: 10px; margin-left: 6px; }
+    .chart-tools { display: flex; align-items: center; gap: 4px; margin-left: 8px; }
+    .tf-group { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+    .tf {
+      border: 0; background: transparent; color: var(--text-3);
+      font-family: var(--mono); font-size: 9px;
+      padding: 2px 5px; border-radius: 4px;
+    }
+    .tf:hover { color: var(--text-2); }
+    .tf.active { background: var(--surface-3); color: var(--text); }
+    .chart-body { flex: 1; min-height: 0; padding: 4px 6px 0; }
+    .chart-body svg { display: block; width: 100%; height: 100%; }
+    .chart-foot {
+      display: flex; align-items: center; gap: 12px;
+      padding: 7px 12px;
+      border-top: 1px solid rgba(34,42,53,.65);
+      font-family: var(--mono); font-size: 9px; color: var(--text-3);
+      white-space: nowrap; overflow: hidden;
+    }
+    .chart-foot strong { color: var(--text-2); font-weight: 500; }
+    .chart-foot .spacer { flex: 1; }
+
+    .inspector {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r-panel);
+      padding: 14px;
+      display: flex; flex-direction: column; gap: 14px;
+      overflow: auto;
+      min-height: 0;
+    }
+    .inspector-head { display: flex; align-items: center; justify-content: space-between; }
+    .strategy-name { font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+    .signal-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+    .signal-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 9px; border-radius: 999px;
+      font-family: var(--mono); font-size: 10px; font-weight: 600;
+    }
+    .signal-pill.buy { color: var(--positive); background: rgba(45,212,167,.09); border: 1px solid rgba(45,212,167,.24); }
+    .signal-pill.sell { color: var(--negative); background: rgba(255,107,129,.09); border: 1px solid rgba(255,107,129,.24); }
+    .signal-pill.hold { color: var(--warning); background: rgba(245,181,68,.08); border: 1px solid rgba(245,181,68,.22); }
+    .score { margin-left: auto; text-align: right; }
+    .score b { font-family: var(--mono); font-size: 18px; font-weight: 600; color: var(--accent); }
+    .score span { display: block; font-size: 9px; color: var(--text-3); }
+    .weight-row { display: grid; grid-template-columns: 1fr 42px; gap: 8px; align-items: center; margin-top: 9px; }
+    .weight-label { display: flex; align-items: center; justify-content: space-between; font-size: 10px; color: var(--text-2); }
+    .weight-label b { font-family: var(--mono); font-weight: 500; color: var(--text); }
+    .weight-track { height: 4px; border-radius: 3px; background: var(--surface-3); overflow: hidden; margin-top: 5px; }
+    .weight-fill { height: 100%; border-radius: 3px; background: var(--accent); opacity: .85; }
+    .kv { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 10px; padding: 3px 0; }
+    .kv span { color: var(--text-3); }
+    .kv strong { font-family: var(--mono); font-size: 10px; font-weight: 500; color: var(--text-2); }
+    .kv strong.pos { color: var(--positive); }
+    .mini-table { width: 100%; border-collapse: collapse; font-size: 10px; }
+    .mini-table th { text-align: left; font-weight: 500; color: var(--text-3); padding: 0 0 6px; font-size: 9px; text-transform: uppercase; letter-spacing: .08em; }
+    .mini-table td { padding: 6px 0; border-top: 1px solid rgba(34,42,53,.7); color: var(--text-2); }
+    .mini-table td:last-child, .mini-table th:last-child { text-align: right; }
+    .mini-table .rank { width: 18px; color: var(--text-3); font-family: var(--mono); }
+    .mini-table .strategy { color: var(--text); font-weight: 500; }
+    .mini-table .metric { font-family: var(--mono); color: var(--positive); }
+
+    /* Dock */
+    .dock {
+      display: flex; align-items: center; gap: 12px;
+      padding: 0 16px;
+      border-top: 1px solid var(--border);
+      background: rgba(13,17,23,.92);
+      backdrop-filter: blur(8px);
+      min-height: 72px;
+    }
+    body[data-view="backtest"] .dock, body[data-view="news"] .dock { display: none; }
+    .dock-label { font-size: 9px; letter-spacing: .12em; text-transform: uppercase; color: var(--text-3); }
+    .strategy-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      height: 28px; padding: 0 9px;
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      background: var(--surface-2);
+      color: var(--text-2);
+      font-size: 11px;
+    }
+    .chip .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+    .chip.active { border-color: rgba(199,247,90,.4); color: var(--text); background: rgba(199,247,90,.06); }
+    .dock .spacer { flex: 1; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      height: 32px; padding: 0 12px;
+      border-radius: var(--r-control);
+      border: 1px solid var(--border-strong);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 11px; font-weight: 500;
+      white-space: nowrap;
+    }
+    .btn:hover { border-color: var(--text-3); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+    .btn.primary:hover { filter: brightness(1.05); }
+    .btn.ghost { background: transparent; }
+    .btn.sm { height: 28px; padding: 0 9px; font-size: 10px; }
+
+    /* Discovery */
+    .discovery {
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr) 320px;
+      gap: 12px;
+      height: 100%;
+      min-height: 0;
+    }
+    .library, .composer, .run { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+    .library-body, .composer-body, .run-body { padding: 12px 14px; overflow: auto; min-height: 0; }
+    .search.small { min-width: 0; height: 30px; }
+    .chip-row { display: flex; gap: 5px; flex-wrap: wrap; margin: 10px 0 12px; }
+    .chip-row .chip { height: 22px; padding: 0 7px; font-size: 9px; }
+    .strategy-list { display: flex; flex-direction: column; gap: 6px; }
+    .strategy-item {
+      display: flex; align-items: center; gap: 9px;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+    }
+    .strategy-item:hover { border-color: var(--border-strong); background: var(--surface-2); }
+    .strategy-item .icon { color: var(--text-3); }
+    .strategy-item b { display: block; font-size: 11px; font-weight: 600; }
+    .strategy-item small { display: block; font-size: 9px; color: var(--text-3); margin-top: 1px; }
+    .switch {
+      margin-left: auto; width: 26px; height: 15px; border-radius: 999px;
+      background: var(--surface-3); border: 1px solid var(--border-strong);
+      position: relative; flex: 0 0 auto;
+    }
+    .switch::after { content: ""; position: absolute; width: 9px; height: 9px; border-radius: 50%; background: var(--text-3); top: 2px; left: 2px; }
+    .switch.on { background: rgba(199,247,90,.2); border-color: rgba(199,247,90,.45); }
+    .switch.on::after { background: var(--accent); left: 13px; }
+
+    .selected-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .policy { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); width: fit-content; }
+    .policy button { border: 0; background: transparent; color: var(--text-3); font-size: 10px; padding: 4px 9px; border-radius: 4px; }
+    .policy button.active { background: var(--surface-3); color: var(--text); }
+    .gauge {
+      display: grid; grid-template-columns: 120px 1fr; gap: 16px; align-items: center;
+      margin: 16px 0;
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--bg);
+    }
+    .gauge-ring {
+      width: 112px; height: 112px; border-radius: 50%;
+      background: conic-gradient(var(--accent) 0 62%, var(--surface-3) 62% 100%);
+      display: grid; place-items: center;
+      position: relative;
+    }
+    .gauge-ring::after { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: var(--bg); }
+    .gauge-ring b { position: relative; z-index: 1; font-family: var(--mono); font-size: 22px; }
+    .gauge-ring span { position: relative; z-index: 1; display: block; font-size: 8px; color: var(--text-3); text-align: center; margin-top: 2px; }
+    .gauge-copy h3 { margin: 0 0 6px; font-size: 13px; }
+    .gauge-copy p { margin: 0; font-size: 10px; color: var(--text-3); line-height: 1.5; }
+    .action-row { display: flex; gap: 8px; margin-top: auto; padding-top: 12px; }
+
+    .progress { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; margin: 8px 0; }
+    .progress > span { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+    .run-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+    .stat { border: 1px solid var(--border); border-radius: 8px; padding: 8px 9px; background: var(--bg); }
+    .stat span { display: block; font-size: 9px; color: var(--text-3); }
+    .stat b { display: block; margin-top: 3px; font-family: var(--mono); font-size: 14px; font-weight: 600; }
+    .data-table { width: 100%; border-collapse: collapse; font-size: 10px; }
+    .data-table th { position: sticky; top: 0; background: var(--surface); text-align: left; font-size: 9px; font-weight: 500; text-transform: uppercase; letter-spacing: .07em; color: var(--text-3); padding: 7px 8px; border-bottom: 1px solid var(--border); }
+    .data-table td { padding: 7px 8px; border-bottom: 1px solid rgba(34,42,53,.6); color: var(--text-2); }
+    .data-table td.mono { color: var(--text); }
+    .data-table tr:hover td { background: var(--surface-2); }
+    .data-table tr.selected td { background: rgba(199,247,90,.06); }
+    .data-table .pos { color: var(--positive); }
+    .data-table .neg { color: var(--negative); }
+
+    /* Backtest */
+    .bt-toolbar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      padding: 9px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--r-panel);
+      background: var(--surface);
+      margin-bottom: 10px;
+    }
+    .field { display: flex; flex-direction: column; gap: 3px; min-width: 94px; }
+    .field label { font-size: 8px; letter-spacing: .1em; text-transform: uppercase; color: var(--text-3); }
+    .field .control {
+      height: 28px; display: flex; align-items: center; gap: 6px;
+      padding: 0 8px; border: 1px solid var(--border); border-radius: 5px;
+      background: var(--bg); font-size: 10px; color: var(--text-2);
+      white-space: nowrap;
+    }
+    .field .control strong { color: var(--text); font-weight: 500; }
+    .bt-toolbar .btn { margin-left: auto; }
+    .metric-strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+    .metric {
+      border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+      padding: 9px 10px; min-width: 0;
+    }
+    .metric span { display: block; font-size: 8px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+    .metric b { display: block; font-family: var(--mono); font-size: 16px; font-weight: 600; margin-top: 4px; letter-spacing: -.02em; }
+    .metric small { display: block; font-family: var(--mono); font-size: 9px; color: var(--text-3); margin-top: 2px; }
+    .backtest-grid { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 10px; min-height: 0; height: calc(100% - 100px); }
+    .bt-chart, .bt-trades { display: flex; flex-direction: column; min-height: 0; }
+    .bt-chart .chart-body { padding: 6px; }
+    .bt-trades { overflow: hidden; }
+    .bt-trades .table-wrap { overflow: auto; min-height: 0; }
+
+    /* News */
+    .sentiment-strip {
+      display: flex; align-items: center; gap: 16px;
+      padding: 12px 14px;
+      border: 1px solid var(--border); border-radius: var(--r-panel);
+      background: var(--surface);
+      margin-bottom: 12px;
+    }
+    .sentiment-strip h2 { margin: 0; font-size: 13px; font-weight: 600; white-space: nowrap; }
+    .sentiment-bar { display: flex; height: 8px; flex: 1; border-radius: 999px; overflow: hidden; background: var(--surface-3); }
+    .sentiment-bar .p { background: var(--positive); }
+    .sentiment-bar .n { background: var(--text-3); }
+    .sentiment-bar .x { background: var(--negative); }
+    .sentiment-legend { display: flex; gap: 14px; font-size: 10px; color: var(--text-2); white-space: nowrap; }
+    .sentiment-legend i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 5px; }
+    .news-grid { display: grid; grid-template-columns: 390px minmax(0, 1fr); gap: 12px; height: calc(100% - 62px); min-height: 0; }
+    .news-list { overflow: auto; min-height: 0; }
+    .news-item { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; gap: 10px; }
+    .news-item:hover { background: var(--surface-2); }
+    .news-item.active { background: rgba(199,247,90,.045); border-left: 2px solid var(--accent); padding-left: 12px; }
+    .news-dot { width: 6px; height: 6px; border-radius: 50%; margin-top: 5px; flex: 0 0 auto; }
+    .news-item h3 { margin: 0; font-size: 11px; font-weight: 600; line-height: 1.4; }
+    .news-meta { display: flex; gap: 7px; margin-top: 5px; font-size: 9px; color: var(--text-3); }
+    .article { padding: 18px 22px; overflow: auto; min-height: 0; }
+    .article-kicker { display: flex; align-items: center; gap: 8px; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); }
+    .article h1 { margin: 10px 0 10px; font-size: 24px; line-height: 1.22; letter-spacing: -.02em; font-weight: 600; }
+    .article-meta { display: flex; gap: 12px; font-size: 10px; color: var(--text-3); margin-bottom: 16px; }
+    .article p { max-width: 70ch; color: var(--text-2); font-size: 12px; line-height: 1.7; }
+    .article .insight {
+      margin: 16px 0; padding: 12px 14px;
+      border-left: 2px solid var(--accent);
+      background: rgba(199,247,90,.04);
+      border-radius: 0 8px 8px 0;
+      font-size: 11px; color: var(--text-2);
+    }
+    .article .insight b { color: var(--text); }
+
+    /* States */
+    .empty {
+      height: 100%; min-height: 180px;
+      display: grid; place-items: center;
+      color: var(--text-3); font-size: 11px; text-align: center;
+      padding: 24px;
+    }
+    .empty strong { display: block; color: var(--text-2); font-size: 13px; margin-bottom: 4px; }
+
+    /* Responsive */
+    @media (max-width: 1180px) {
+      .workspace { grid-template-columns: 1fr; }
+      .inspector { display: none; }
+      .discovery { grid-template-columns: 240px minmax(0, 1fr); }
+      .discovery .run { display: none; }
+      .metric-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .backtest-grid { grid-template-columns: 1fr; height: auto; }
+      .bt-trades { max-height: 300px; }
+      .news-grid { grid-template-columns: 320px minmax(0, 1fr); }
+    }
+    @media (max-width: 820px) {
+      .app { grid-template-columns: 1fr; }
+      .rail { display: none; }
+      .top-meta .status, .top-meta .clock { display: none; }
+      .chart-grid { grid-template-columns: 1fr; grid-template-rows: none; }
+      .chart-card { min-height: 300px; }
+      .discovery { grid-template-columns: 1fr; }
+      .discovery .library { display: none; }
+      .metric-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .news-grid { grid-template-columns: 1fr; }
+      .news-list { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
+  </style>
+</head>
+<body data-view="realtime">
+  <svg class="sprite" aria-hidden="true">
+    <defs>
+      <symbol id="i-logo" viewBox="0 0 24 24"><path d="M5 7h3v10H5zM8 10h3v4H8zM16 4h3v16h-3zM13 9h3v6h-3z" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-candles" viewBox="0 0 24 24"><path d="M7 3v3M7 18v3M4.5 6h5v12h-5zM17 2v4M17 16v6M14.5 6h5v10h-5z"/></symbol>
+      <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.6 5.4L19 10l-5.4 1.6L12 17l-1.6-5.4L5 10l5.4-1.6L12 3zM19 16l.7 2.3L22 19l-2.3.7L19 22l-.7-2.3L16 19l2.3-.7L19 16z"/></symbol>
+      <symbol id="i-bars" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+      <symbol id="i-news" viewBox="0 0 24 24"><path d="M4 5h13v14H4zM17 8h3v9a2 2 0 0 1-2 2h-1M7 9h7M7 12h7M7 15h4"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19 12a7 7 0 0 0-.1-1l2-1.5-2-3.4-2.3 1a7 7 0 0 0-1.7-1L14.5 3h-5l-.4 3.1a7 7 0 0 0-1.7 1l-2.3-1-2 3.4L5.1 11a7 7 0 0 0 0 2l-2 1.5 2 3.4 2.3-1a7 7 0 0 0 1.7 1l.4 3.1h5l.4-3.1a7 7 0 0 0 1.7-1l2.3 1 2-3.4-2-1.5c.1-.3.1-.7.1-1z"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4"/></symbol>
+      <symbol id="i-help" viewBox="0 0 24 24"><path d="M12 18h.01M9.1 9a3 3 0 1 1 4.8 2.4c-.9.7-1.9 1.2-1.9 2.6v.5"/><circle cx="12" cy="12" r="9"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></symbol>
+      <symbol id="i-max" viewBox="0 0 24 24"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M21 16v5h-5"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7V5z"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12l4 4L19 6"/></symbol>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+      <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></symbol>
+      <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h10M18 18h2"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="16" cy="18" r="2"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="app">
+    <aside class="rail" aria-label="Primary navigation">
+      <div class="brand" aria-label="Crypto Strategy Lab"><svg><use href="#i-logo"/></svg></div>
+      <button class="rail-item active" data-view="realtime" aria-label="Realtime">
+        <svg class="icon"><use href="#i-candles"/></svg><span>Realtime</span>
+      </button>
+      <button class="rail-item" data-view="discovery" aria-label="Discovery">
+        <svg class="icon"><use href="#i-spark"/></svg><span>Discovery</span>
+      </button>
+      <button class="rail-item" data-view="backtest" aria-label="Backtest">
+        <svg class="icon"><use href="#i-bars"/></svg><span>Backtest</span>
+      </button>
+      <button class="rail-item" data-view="news" aria-label="News">
+        <svg class="icon"><use href="#i-news"/></svg><span>News</span>
+      </button>
+      <div class="rail-spacer"></div>
+      <button class="rail-item" aria-label="Settings">
+        <svg class="icon"><use href="#i-settings"/></svg><span>Settings</span>
+      </button>
+    </aside>
+
+    <div class="shell">
+      <header class="topbar">
+        <div class="crumb">
+          <span class="dot"></span>
+          <span>Crypto Strategy Lab</span>
+          <span class="sep">/</span>
+          <strong id="crumbTitle">Realtime</strong>
+        </div>
+        <div class="search" role="search">
+          <svg class="icon"><use href="#i-search"/></svg>
+          <span>Search pair, strategy, or command</span>
+          <kbd>⌘K</kbd>
+        </div>
+        <div class="top-meta">
+          <div class="status"><span class="dot"></span>Binance live</div>
+          <span class="clock">102ms</span>
+          <span class="clock">10:45:38 UTC</span>
+          <button class="icon-btn" aria-label="Help"><svg class="icon"><use href="#i-help"/></svg></button>
+          <div class="avatar" aria-label="User">NM</div>
+        </div>
+      </header>
+
+      <nav class="tabs" aria-label="Workspace">
+        <button class="tab active" data-view="realtime">Realtime <span class="count">4</span></button>
+        <button class="tab" data-view="discovery">Discovery</button>
+        <button class="tab" data-view="backtest">Backtest</button>
+        <button class="tab" data-view="news">News <span class="count">1.2k</span></button>
+      </nav>
+
+      <main class="content">
+        <!-- REALTIME -->
+        <section class="view active" data-panel="realtime" aria-label="Realtime charts">
+          <div class="workspace">
+            <div class="chart-grid" id="chartGrid"></div>
+            <aside class="inspector" aria-label="Inspector">
+              <div class="inspector-head">
+                <span class="panel-label">Active strategy</span>
+                <span class="badge live"><span class="dot"></span>Live</span>
+              </div>
+              <div>
+                <div class="strategy-name">MA + RSI + S/R</div>
+                <div class="signal-row">
+                  <span class="signal-pill buy"><svg class="icon" style="width:11px;height:11px"><use href="#i-up"/></svg>BUY</span>
+                  <span class="faint" style="font-size:10px">5m · BTCUSDT</span>
+                  <div class="score"><b>0.62</b><span>weighted score</span></div>
+                </div>
+                <div class="weight-row">
+                  <div><div class="weight-label"><span>MA (20/50)</span><b>0.40</b></div><div class="weight-track"><div class="weight-fill" style="width:40%"></div></div></div>
+                </div>
+                <div class="weight-row">
+                  <div><div class="weight-label"><span>RSI (14)</span><b>0.30</b></div><div class="weight-track"><div class="weight-fill" style="width:30%"></div></div></div>
+                </div>
+                <div class="weight-row">
+                  <div><div class="weight-label"><span>Support / Resistance</span><b>0.30</b></div><div class="weight-track"><div class="weight-fill" style="width:30%"></div></div></div>
+                </div>
+              </div>
+              <div class="divider"></div>
+              <div>
+                <div class="panel-label" style="margin-bottom:6px">Connection</div>
+                <div class="kv"><span>Source</span><strong>Binance</strong></div>
+                <div class="kv"><span>Latency</span><strong class="pos">102 ms</strong></div>
+                <div class="kv"><span>Last candle</span><strong>10:45:00</strong></div>
+                <div class="kv"><span>Status</span><strong class="pos">Stable</strong></div>
+              </div>
+              <div class="divider"></div>
+              <div>
+                <div class="panel-label" style="margin-bottom:6px">Top strategies</div>
+                <table class="mini-table">
+                  <thead><tr><th></th><th>Strategy</th><th>Return</th></tr></thead>
+                  <tbody>
+                    <tr><td class="rank">1</td><td class="strategy">MA + RSI + S/R</td><td class="metric">+24.2%</td></tr>
+                    <tr><td class="rank">2</td><td class="strategy">MA + BB</td><td class="metric">+21.7%</td></tr>
+                    <tr><td class="rank">3</td><td class="strategy">RSI + S/R</td><td class="metric">+18.4%</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- DISCOVERY -->
+        <section class="view" data-panel="discovery" aria-label="Strategy discovery">
+          <div class="discovery">
+            <aside class="panel library">
+              <div class="panel-head"><span class="panel-label">Strategy library</span><span class="badge">4 active</span></div>
+              <div class="library-body">
+                <div class="search small"><svg class="icon"><use href="#i-search"/></svg><span>Filter strategies</span></div>
+                <div class="chip-row">
+                  <span class="chip active">All</span><span class="chip">Trend</span><span class="chip">Momentum</span><span class="chip">Volatility</span><span class="chip">Structure</span>
+                </div>
+                <div class="strategy-list">
+                  <div class="strategy-item"><svg class="icon"><use href="#i-candles"/></svg><div><b>MA Crossover</b><small>Trend · 20/50</small></div><span class="switch on"></span></div>
+                  <div class="strategy-item"><svg class="icon"><use href="#i-bars"/></svg><div><b>RSI</b><small>Momentum · 14</small></div><span class="switch on"></span></div>
+                  <div class="strategy-item"><svg class="icon"><use href="#i-sliders"/></svg><div><b>Bollinger Bands</b><small>Volatility · 20, 2σ</small></div><span class="switch on"></span></div>
+                  <div class="strategy-item"><svg class="icon"><use href="#i-filter"/></svg><div><b>Support / Resistance</b><small>Structure · swing</small></div><span class="switch on"></span></div>
+                  <div class="strategy-item"><svg class="icon"><use href="#i-spark"/></svg><div><b>SMC</b><small>Structure · extension</small></div><span class="switch"></span></div>
+                  <div class="strategy-item"><svg class="icon"><use href="#i-spark"/></svg><div><b>Wyckoff</b><small>Structure · extension</small></div><span class="switch"></span></div>
+                </div>
+              </div>
+            </aside>
+
+            <section class="panel composer">
+              <div class="panel-head"><span class="panel-title">Composite strategy</span><span class="badge accent">Draft</span><span class="badge" style="margin-left:auto">BTCUSDT · 5m</span></div>
+              <div class="composer-body">
+                <div class="panel-label" style="margin-bottom:6px">Selected</div>
+                <div class="selected-chips">
+                  <span class="chip active"><span class="dot"></span>MA 20/50</span>
+                  <span class="chip active"><span class="dot"></span>RSI 14</span>
+                  <span class="chip active"><span class="dot"></span>Support / Resistance</span>
+                  <button class="btn sm ghost" aria-label="Add strategy"><svg class="icon" style="width:12px;height:12px"><use href="#i-plus"/></svg></button>
+                </div>
+                <div class="panel-label" style="margin:14px 0 6px">Combination policy</div>
+                <div class="policy"><button>Majority vote</button><button class="active">Weighted score</button></div>
+                <div class="gauge">
+                  <div class="gauge-ring"><div><b>0.62</b><span>score</span></div></div>
+                  <div class="gauge-copy">
+                    <h3>Long bias</h3>
+                    <p>Weighted score is above +0.30. Two of three strategies agree. Confidence is moderate.</p>
+                    <div class="signal-row" style="margin-top:8px"><span class="signal-pill buy">LONG</span><span class="faint" style="font-size:9px">threshold ±0.30</span></div>
+                  </div>
+                </div>
+                <div class="action-row">
+                  <button class="btn">Save draft</button>
+                  <button class="btn primary"><svg class="icon" style="width:13px;height:13px"><use href="#i-play"/></svg>Run backtest</button>
+                </div>
+              </div>
+            </section>
+
+            <aside class="panel run">
+              <div class="panel-head"><span class="panel-label">Run inspector</span><span class="badge live"><span class="dot"></span>Running</span></div>
+              <div class="run-body">
+                <div class="kv"><span>Method</span><strong>Random search</strong></div>
+                <div class="kv"><span>Stop</span><strong>500 · 1h · 50 stall</strong></div>
+                <div class="progress"><span style="width:47%"></span></div>
+                <div class="kv"><span>Tested</span><strong>47 / 500</strong></div>
+                <div class="run-stats">
+                  <div class="stat"><span>Candidates</span><b>2,350</b></div>
+                  <div class="stat"><span>Best return</span><b class="pos">+24.2%</b></div>
+                </div>
+                <div class="panel-label" style="margin-bottom:6px">Leaderboard · BTCUSDT 5m</div>
+                <table class="data-table mini">
+                  <thead><tr><th>#</th><th>Strategy</th><th>Win</th><th>Return</th></tr></thead>
+                  <tbody>
+                    <tr><td class="mono">1</td><td>MA + RSI + S/R</td><td class="mono">68.2%</td><td class="mono pos">+24.2%</td></tr>
+                    <tr><td class="mono">2</td><td>MA + BB</td><td class="mono">64.7%</td><td class="mono pos">+21.7%</td></tr>
+                    <tr><td class="mono">3</td><td>RSI + S/R</td><td class="mono">62.2%</td><td class="mono pos">+18.4%</td></tr>
+                    <tr><td class="mono">4</td><td>MA + RSI + BB</td><td class="mono">59.5%</td><td class="mono pos">+11.0%</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </aside>
+          </div>
+        </section>
+
+        <!-- BACKTEST -->
+        <section class="view" data-panel="backtest" aria-label="Backtest results">
+          <div class="bt-toolbar">
+            <div class="field"><label>Pair</label><div class="control"><span class="coin" style="width:18px;height:18px;font-size:9px">₿</span><strong>BTCUSDT</strong></div></div>
+            <div class="field"><label>Timeframe</label><div class="control"><strong>5m</strong></div></div>
+            <div class="field"><label>From</label><div class="control">01/05/2025</div></div>
+            <div class="field"><label>To</label><div class="control">15/05/2025</div></div>
+            <div class="field"><label>Capital</label><div class="control"><strong>$100</strong></div></div>
+            <div class="field"><label>Strategy</label><div class="control">MA Crossover</div></div>
+            <div class="field"><label>Fee / slippage</label><div class="control">0.08% · 5 bps</div></div>
+            <button class="btn primary"><svg class="icon" style="width:13px;height:13px"><use href="#i-play"/></svg>Run backtest</button>
+          </div>
+          <div class="metric-strip">
+            <div class="metric"><span>Total return</span><b class="pos">+18.2%</b><small>+$18.20</small></div>
+            <div class="metric"><span>Net P/L</span><b class="pos">+$18.20</b><small>after fees</small></div>
+            <div class="metric"><span>Win rate</span><b>61.8%</b><small>110 / 178</small></div>
+            <div class="metric"><span>Max drawdown</span><b class="neg">-6.1%</b><small>- $6.10</small></div>
+            <div class="metric"><span>Trades</span><b>178</b><small>34 / week</small></div>
+            <div class="metric"><span>Sharpe</span><b>1.42</b><small>risk-free 0</small></div>
+          </div>
+          <div class="backtest-grid">
+            <div class="panel bt-chart">
+              <div class="panel-head"><span class="panel-title">BTCUSDT · 5m</span><span class="badge">MA 20/50</span><span class="badge accent">Selected trade #3</span><span style="margin-left:auto" class="faint mono" style="font-size:9px">01/05–15/05</span></div>
+              <div class="chart-body" id="backtestChart"></div>
+            </div>
+            <div class="panel bt-trades">
+              <div class="panel-head"><span class="panel-title">Trade list</span><span class="badge">178 trades</span></div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead><tr><th>#</th><th>Side</th><th>Entry</th><th>Exit</th><th>P/L</th></tr></thead>
+                  <tbody>
+                    <tr><td class="mono">1</td><td><span class="signal-pill buy" style="padding:1px 6px">LONG</span></td><td class="mono">68,120.50</td><td class="mono">69,050.80</td><td class="mono pos">+$0.83</td></tr>
+                    <tr><td class="mono">2</td><td><span class="signal-pill sell" style="padding:1px 6px">SHORT</span></td><td class="mono">69,450.20</td><td class="mono">68,430.10</td><td class="mono pos">+$0.87</td></tr>
+                    <tr class="selected"><td class="mono">3</td><td><span class="signal-pill buy" style="padding:1px 6px">LONG</span></td><td class="mono">68,600.10</td><td class="mono">67,980.00</td><td class="mono neg">-$0.67</td></tr>
+                    <tr><td class="mono">4</td><td><span class="signal-pill sell" style="padding:1px 6px">SHORT</span></td><td class="mono">69,320.30</td><td class="mono">68,310.80</td><td class="mono pos">+$0.90</td></tr>
+                    <tr><td class="mono">5</td><td><span class="signal-pill buy" style="padding:1px 6px">LONG</span></td><td class="mono">68,800.40</td><td class="mono">69,520.00</td><td class="mono pos">+$0.95</td></tr>
+                    <tr><td class="mono">6</td><td><span class="signal-pill sell" style="padding:1px 6px">SHORT</span></td><td class="mono">69,900.80</td><td class="mono">70,430.00</td><td class="mono neg">-$0.58</td></tr>
+                    <tr><td class="mono">7</td><td><span class="signal-pill buy" style="padding:1px 6px">LONG</span></td><td class="mono">68,950.60</td><td class="mono">69,930.20</td><td class="mono pos">+$0.92</td></tr>
+                    <tr><td class="mono">8</td><td><span class="signal-pill sell" style="padding:1px 6px">SHORT</span></td><td class="mono">69,120.70</td><td class="mono">68,110.30</td><td class="mono pos">+$0.86</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- NEWS -->
+        <section class="view" data-panel="news" aria-label="News and sentiment">
+          <div class="sentiment-strip">
+            <h2>BTC sentiment · 24h</h2>
+            <div class="sentiment-bar" role="img" aria-label="Positive 58 percent, neutral 27 percent, negative 15 percent">
+              <span class="p" style="width:58%"></span><span class="n" style="width:27%"></span><span class="x" style="width:15%"></span>
+            </div>
+            <div class="sentiment-legend"><span><i style="background:var(--positive)"></i>Positive 58%</span><span><i style="background:var(--text-3)"></i>Neutral 27%</span><span><i style="background:var(--negative)"></i>Negative 15%</span></div>
+            <span class="badge live" style="margin-left:auto"><span class="dot"></span>Pipeline healthy</span>
+          </div>
+          <div class="news-grid">
+            <aside class="panel news-list">
+              <div class="panel-head"><span class="panel-label">Latest news</span><span class="badge">1,248 analyzed</span></div>
+              <div class="news-item active"><span class="news-dot" style="background:var(--positive)"></span><div><h3>BlackRock's Bitcoin ETF sees $200M inflows as BTC holds above $69K</h3><div class="news-meta"><span>CoinDesk</span><span>10:40</span><span>Positive 0.82</span></div></div></div>
+              <div class="news-item"><span class="news-dot" style="background:var(--positive)"></span><div><h3>Ethereum Pectra testnet upgrade live, developers eye final launch</h3><div class="news-meta"><span>The Block</span><span>10:32</span><span>Positive 0.61</span></div></div></div>
+              <div class="news-item"><span class="news-dot" style="background:var(--text-3)"></span><div><h3>Solana network fees drop 60% amid lower memecoin activity</h3><div class="news-meta"><span>Decrypt</span><span>10:28</span><span>Neutral 0.08</span></div></div></div>
+              <div class="news-item"><span class="news-dot" style="background:var(--negative)"></span><div><h3>CME Bitcoin futures open interest hits new all-time high</h3><div class="news-meta"><span>Cointelegraph</span><span>10:20</span><span>Negative -0.34</span></div></div></div>
+              <div class="news-item"><span class="news-dot" style="background:var(--positive)"></span><div><h3>Vitalik outlines roadmap for Ethereum scaling post-Pectra</h3><div class="news-meta"><span>Bankless</span><span>10:15</span><span>Positive 0.55</span></div></div></div>
+            </aside>
+            <article class="panel article">
+              <div class="article-kicker"><span class="signal-pill buy" style="padding:1px 7px">Positive</span><span>BTC · News</span><span>·</span><span>CoinDesk</span></div>
+              <h1>BlackRock's Bitcoin ETF sees $200M inflows as BTC holds above $69K</h1>
+              <div class="article-meta"><span>Published 10:40 UTC</span><span>Related: BTC</span><span>Sentiment 0.82</span></div>
+              <p>Institutional demand continued to build as BlackRock's spot Bitcoin ETF recorded roughly $200 million in net inflows, with BTC holding above the $69,000 level through the morning session.</p>
+              <div class="insight"><b>Why it matters:</b> sustained ETF inflows tighten available supply and can reinforce trend-following signals. The sentiment snapshot is positive, but the strategy still requires price confirmation.</div>
+              <p>The move comes as broader crypto markets trade in a narrow range. Traders are watching whether the ETF flow persists into the weekly close, and whether funding rates remain balanced.</p>
+              <div class="action-row">
+                <button class="btn">Open source</button>
+                <button class="btn primary">Use in strategy</button>
+              </div>
+            </article>
+          </div>
+        </section>
+      </main>
+
+      <footer class="dock" aria-label="Strategy dock">
+        <span class="dock-label">Selected</span>
+        <div class="strategy-chips">
+          <span class="chip active"><span class="dot"></span>MA 20/50</span>
+          <span class="chip active"><span class="dot"></span>RSI 14</span>
+          <span class="chip active"><span class="dot"></span>S/R</span>
+          <span class="chip">Bollinger</span>
+        </div>
+        <span class="dock-label" style="margin-left:12px">Policy</span>
+        <span class="chip">Weighted · ±0.30</span>
+        <div class="spacer"></div>
+        <span class="faint mono" style="font-size:10px">47 / 500 tested</span>
+        <button class="btn primary"><svg class="icon" style="width:13px;height:13px"><use href="#i-play"/></svg>Run search</button>
+      </footer>
+    </div>
+  </div>
+
+  <script>
+    const formatPrice = (n, digits = 2) => n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+    const rng = (seed) => {
+      let s = seed >>> 0;
+      return () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+      };
+    };
+
+    function makeCandles(seed, count, start, volatility) {
+      const rand = rng(seed);
+      const candles = [];
+      let price = start;
+      for (let i = 0; i < count; i++) {
+        const open = price;
+        const drift = (rand() - 0.485) * volatility;
+        const close = Math.max(1, open * (1 + drift));
+        const wick = Math.abs(rand() - 0.5) * volatility * 1.4 + 0.0006;
+        const high = Math.max(open, close) * (1 + wick);
+        const low = Math.min(open, close) * (1 - wick);
+        const volume = 40 + rand() * 120 + Math.abs(drift) * 9000;
+        candles.push({ open, high, low, close, volume });
+        price = close;
+      }
+      return candles;
+    }
+
+    function renderChart(target, candles, opts = {}) {
+      const el = typeof target === "string" ? document.getElementById(target) : target;
+      if (!el) return;
+      const W = 600, H = 260, padX = 8, padTop = 12, padBottom = 42;
+      const lows = candles.map(c => c.low);
+      const highs = candles.map(c => c.high);
+      const min = Math.min(...lows);
+      const max = Math.max(...highs);
+      const range = max - min || 1;
+      const chartH = H - padTop - padBottom;
+      const step = (W - padX * 2) / candles.length;
+      const bodyW = Math.max(2, Math.min(7, step * 0.52));
+      const y = (v) => padTop + (max - v) / range * chartH;
+      const x = (i) => padX + i * step + step / 2;
+
+      let grid = "";
+      for (let i = 0; i <= 3; i++) {
+        const gy = padTop + (chartH / 3) * i;
+        grid += `<line x1="${padX}" y1="${gy}" x2="${W - padX}" y2="${gy}" stroke="#222a35" stroke-width="1" stroke-dasharray="${i === 3 ? "0" : "2 5"}" opacity=".8"/>`;
+      }
+
+      const maxVol = Math.max(...candles.map(c => c.volume));
+      let vols = "";
+      candles.forEach((c, i) => {
+        const h = Math.max(1, (c.volume / maxVol) * 28);
+        const up = c.close >= c.open;
+        vols += `<rect x="${x(i) - bodyW / 2}" y="${H - 6 - h}" width="${bodyW}" height="${h}" rx="1" fill="${up ? "#2dd4a7" : "#ff6b81"}" opacity=".28"/>`;
+      });
+
+      let bodies = "";
+      candles.forEach((c, i) => {
+        const up = c.close >= c.open;
+        const color = up ? "#2dd4a7" : "#ff6b81";
+        const cx = x(i);
+        bodies += `<line x1="${cx}" y1="${y(c.high)}" x2="${cx}" y2="${y(c.low)}" stroke="${color}" stroke-width="1" opacity=".65"/>`;
+        const top = y(Math.max(c.open, c.close));
+        const h = Math.max(1.4, Math.abs(y(c.open) - y(c.close)));
+        bodies += `<rect x="${cx - bodyW / 2}" y="${top}" width="${bodyW}" height="${h}" rx="1" fill="${color}" opacity=".9"/>`;
+      });
+
+      let ma = "";
+      const period = 20;
+      const points = [];
+      for (let i = 0; i < candles.length; i++) {
+        if (i < period - 1) continue;
+        let sum = 0;
+        for (let j = i - period + 1; j <= i; j++) sum += candles[j].close;
+        points.push(`${x(i)},${y(sum / period)}`);
+      }
+      if (points.length > 1) ma = `<polyline points="${points.join(" ")}" fill="none" stroke="#5eead4" stroke-width="1.6" stroke-linejoin="round" opacity=".9"/>`;
+
+      const last = candles[candles.length - 1];
+      const lastY = y(last.close);
+      const lastLine = `<line x1="${padX}" y1="${lastY}" x2="${W - padX}" y2="${lastY}" stroke="#c7f75a" stroke-width="1" stroke-dasharray="4 4" opacity=".5"/>`;
+
+      let markers = "";
+      if (opts.marker) {
+        const idx = Math.floor(candles.length * 0.63);
+        const c = candles[idx];
+        const mx = x(idx);
+        const buy = opts.marker === "BUY";
+        const my = buy ? y(c.low) + 16 : y(c.high) - 16;
+        const color = buy ? "#2dd4a7" : "#ff6b81";
+        const path = buy
+          ? `M ${mx - 4} ${my + 5} L ${mx + 4} ${my + 5} L ${mx} ${my - 2} Z`
+          : `M ${mx - 4} ${my - 5} L ${mx + 4} ${my - 5} L ${mx} ${my + 2} Z`;
+        markers = `<path d="${path}" fill="${color}" opacity=".95"/><text x="${mx}" y="${buy ? my + 20 : my - 10}" text-anchor="middle" fill="${color}" font-family="JetBrains Mono, monospace" font-size="9" letter-spacing=".08em">${opts.marker}</text>`;
+      }
+
+      el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${opts.label || "Price chart"}">${grid}${vols}${bodies}${ma}${lastLine}${markers}</svg>`;
+    }
+
+    const charts = [
+      { tf: "5m", seed: 11, start: 68720, vol: .0032, chg: "+0.28%", up: true, marker: "BUY" },
+      { tf: "15m", seed: 23, start: 68100, vol: .0041, chg: "+0.16%", up: true },
+      { tf: "1h", seed: 37, start: 67400, vol: .0062, chg: "-0.15%", up: false, marker: "SELL" },
+      { tf: "4h", seed: 53, start: 66200, vol: .0085, chg: "+0.42%", up: true }
+    ];
+
+    const chartGrid = document.getElementById("chartGrid");
+    charts.forEach((c, i) => {
+      const card = document.createElement("article");
+      card.className = "chart-card";
+      card.innerHTML = `
+        <div class="chart-head">
+          <div class="chart-id">
+            <span class="coin">₿</span>
+            <div class="pair">BTCUSDT<small>Binance · spot</small></div>
+          </div>
+          <div class="chart-price">
+            <span class="value">${formatPrice(c.start * (1 + (c.up ? .009 : -.004)))}</span>
+            <span class="change ${c.up ? "pos" : "neg"}">${c.chg}</span>
+          </div>
+          <div class="chart-tools">
+            <div class="tf-group">
+              ${["1m","5m","15m","1h","4h"].map(tf => `<button class="tf ${tf === c.tf ? "active" : ""}">${tf}</button>`).join("")}
+            </div>
+            <button class="icon-btn" aria-label="Focus chart"><svg class="icon" style="width:13px;height:13px"><use href="#i-max"/></svg></button>
+          </div>
+        </div>
+        <div class="chart-body" id="chart-${i}"></div>
+        <div class="chart-foot">
+          <span>Vol <strong>${(1.2 + i * .7).toFixed(2)}K</strong></span>
+          <span>MA20 <strong>${formatPrice(c.start * .999)}</strong></span>
+          <span class="spacer"></span>
+          <span>O ${formatPrice(c.start)}</span>
+          <span>H ${formatPrice(c.start * 1.003)}</span>
+          <span>L ${formatPrice(c.start * .997)}</span>
+          <span>C ${formatPrice(c.start * (1 + (c.up ? .002 : -.0015)))}</span>
+        </div>
+      `;
+      chartGrid.appendChild(card);
+      renderChart(`chart-${i}`, makeCandles(c.seed, 64, c.start, c.vol), { marker: c.marker, label: `BTCUSDT ${c.tf} candlestick chart` });
+    });
+
+    renderChart("backtestChart", makeCandles(71, 90, 68800, .0042), { marker: "SELL", label: "BTCUSDT backtest chart" });
+
+    const viewTitles = { realtime: "Realtime", discovery: "Discovery", backtest: "Backtest", news: "News" };
+    document.querySelectorAll("[data-view]").forEach(el => {
+      el.addEventListener("click", () => {
+        const view = el.dataset.view;
+        document.body.dataset.view = view;
+        document.querySelectorAll(".rail-item[data-view]").forEach(item => item.classList.toggle("active", item.dataset.view === view));
+        document.querySelectorAll(".tab[data-view]").forEach(item => item.classList.toggle("active", item.dataset.view === view));
+        const title = document.getElementById("crumbTitle");
+        if (title) title.textContent = viewTitles[view] || view;
+      });
+    });
+  </script>
+</body>
+</html>

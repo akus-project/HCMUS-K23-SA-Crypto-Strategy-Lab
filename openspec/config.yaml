@@ -1,0 +1,66 @@
+schema: spec-driven
+
+# Project context is injected into every OpenSpec planning step.
+# Keep only constraints an agent cannot infer by reading the code.
+context: |
+  GitHub issue task tracking is enabled.
+  Each OpenSpec change replaces the tasks.md artifact with one GitHub issue.
+  Record the issue number in the change's .openspec.yaml as x-github-issue.
+  Follow openspec/github-issues.md for issue lookup, creation, progress updates, closing, and the branch, commit, and pull request conventions.
+  Use the gh CLI and pass --repo <owner/repo> to every gh issue command.
+  Never create or edit tasks.md.
+
+  This project treats agent output as untrusted until verified.
+  Optimize for a small, correct, reviewable diff, not for a complete-looking answer.
+  Prefer deterministic constraints (types, lint, tests, API design) over prose rules.
+  Prose rules are for judgment that cannot be encoded yet.
+  Verification runs in GitHub Actions. Do not run tests, builds, linters, or type checks locally; push the branch and use the workflow result as evidence.
+  UI implementation starts only after the user explicitly approves a Figma-importable mockup recorded in docs/design/approvals.md.
+  When the same mistake is corrected twice, propose a check or a design change instead of adding another rule.
+
+rules:
+  proposal:
+    - "State the user-visible problem and the smallest behavior change that solves it."
+    - "List what is out of scope: refactors, renames, dependency upgrades, cleanup, and adjacent features not required by the change."
+    - "Name the GitHub Actions check or artifact that will prove success. 'It works' is not evidence."
+    - "Do not invent users, metrics, deadlines, or requirements. Record unknowns as open questions."
+  specs:
+    - "Describe externally observable behavior only. Keep class names, function names, file paths, library choices, and algorithms in design.md."
+    - "Give every requirement at least one concrete Given/When/Then scenario with an observable outcome."
+    - "Make obligations explicit: invariants, must-not requirements, edge cases, empty/error/timeout behavior, ordering, and tie-breaking."
+    - "Write requirements a test can falsify. Remove adjectives that cannot be tested, such as robust, seamless, scalable, or efficient."
+    - "Do not restate the proposal or add requirements outside the agreed scope. If scope grows, stop and ask."
+  design:
+    - "Start with a reuse inventory: existing modules, utilities, patterns, and tests this change will use, named by path. If nothing is reused, say why."
+    - "Record the chosen approach, at least one rejected alternative, and the tradeoff that decided it."
+    - "List every new file, dependency, and public API surface with a justification. The default number of new dependencies is zero."
+    - "State what the change deletes or replaces. Prefer removal over addition."
+    - "No speculative abstractions, plugin points, configuration options, or future-proofing that current requirements do not need."
+    - "For UI-facing changes, name the approved mockup path, design tokens, and approval record. If approval is pending or changes-requested, stop before frontend implementation."
+  tasks:
+    - "The tasks artifact is a GitHub issue, not a tasks.md file. Record its number in the change's .openspec.yaml as x-github-issue."
+    - "Write implementation items as `- [ ] N.N Task description` entries in the issue body."
+    - "Never create or edit tasks.md."
+    - "Each task must name the exact GitHub Actions workflow or job that proves it is done."
+    - "Keep each task to one reviewable unit. Split a task likely to exceed about 200 changed lines or touch unrelated modules."
+    - "Put discovery in planning artifacts, not tasks. No explore, investigate, figure out, or clean up tasks."
+    - "End with a task that removes dead code, temporary files, debug output, and abandoned experiments."
+
+operations:
+  apply:
+    guidance:
+      - "Read the relevant implementation, tests, and conventions before writing. Reuse existing code before adding new code."
+      - "For UI work, verify an approved mockup is recorded in docs/design/approvals.md. If approval is pending or changes-requested, stop and ask; do not start frontend implementation."
+      - "Do not run tests, builds, linters, or type checks locally. Push the branch and let GitHub Actions run them."
+      - "Make the smallest diff that satisfies the current task. Do not refactor, rename, reformat, or upgrade dependencies unless the task requires it."
+      - "Never weaken, skip, or delete a test to make a change pass. Never mock a service that does not exist to make an integration appear to work."
+      - "Do not add a comment that justifies a workaround. Fix the cause or stop and report it."
+      - "Remove abandoned experiments, debug output, feature flags, and dead code before marking a task complete."
+      - "Mark a task complete only after the required GitHub Actions run passes and its URL is recorded."
+      - "If the task needs scope beyond the spec, stop and ask. Do not absorb it silently."
+  archive:
+    guidance:
+      - "Diff the implementation against the delta spec. Report every behavior that is missing, extra, or different before archiving."
+      - "Search for placeholders, TODOs, commented-out code, and unused exports added by the change, and remove them first."
+      - "Update living specs through archive. Do not rewrite historical change artifacts to match the code."
+      - "Turn any repeated review correction into a lint rule, test, or type constraint instead of another prose rule."

@@ -1,0 +1,85 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "meta": {
+    "name": "Crypto Strategy Lab",
+    "version": "0.1.0",
+    "direction": "dark research terminal",
+    "notes": "Source of truth for Figma variables and frontend tokens. Do not add colors outside this file without a design approval."
+  },
+  "color": {
+    "bg": { "$type": "color", "$value": "#07090C" },
+    "surface": { "$type": "color", "$value": "#0D1117" },
+    "surface-2": { "$type": "color", "$value": "#121821" },
+    "surface-3": { "$type": "color", "$value": "#18202B" },
+    "border": { "$type": "color", "$value": "#222A35" },
+    "border-strong": { "$type": "color", "$value": "#303A48" },
+    "text": { "$type": "color", "$value": "#E6EDF3" },
+    "text-2": { "$type": "color", "$value": "#9AA7B8" },
+    "text-3": { "$type": "color", "$value": "#6B7787" },
+    "accent": { "$type": "color", "$value": "#C7F75A" },
+    "accent-ink": { "$type": "color", "$value": "#0A0D0F" },
+    "accent-2": { "$type": "color", "$value": "#5EEAD4" },
+    "positive": { "$type": "color", "$value": "#2DD4A7" },
+    "negative": { "$type": "color", "$value": "#FF6B81" },
+    "warning": { "$type": "color", "$value": "#F5B544" },
+    "info": { "$type": "color", "$value": "#7DD3FC" },
+    "focus": { "$type": "color", "$value": "#C7F75A" },
+    "overlay": { "$type": "color", "$value": "#00000099" }
+  },
+  "font": {
+    "ui": { "$type": "fontFamily", "$value": ["Inter", "system-ui", "sans-serif"] },
+    "data": { "$type": "fontFamily", "$value": ["JetBrains Mono", "ui-monospace", "monospace"] },
+    "size": {
+      "label": { "$type": "dimension", "$value": "12px" },
+      "body": { "$type": "dimension", "$value": "14px" },
+      "body-lg": { "$type": "dimension", "$value": "16px" },
+      "section": { "$type": "dimension", "$value": "20px" },
+      "page": { "$type": "dimension", "$value": "28px" },
+      "hero": { "$type": "dimension", "$value": "36px" }
+    },
+    "weight": {
+      "regular": { "$type": "fontWeight", "$value": 400 },
+      "medium": { "$type": "fontWeight", "$value": 500 },
+      "semibold": { "$type": "fontWeight", "$value": 600 },
+      "bold": { "$type": "fontWeight", "$value": 700 }
+    },
+    "line-height": {
+      "tight": { "$type": "number", "$value": 1.2 },
+      "normal": { "$type": "number", "$value": 1.5 },
+      "data": { "$type": "number", "$value": 1.3 }
+    }
+  },
+  "space": {
+    "1": { "$type": "dimension", "$value": "4px" },
+    "2": { "$type": "dimension", "$value": "8px" },
+    "3": { "$type": "dimension", "$value": "12px" },
+    "4": { "$type": "dimension", "$value": "16px" },
+    "5": { "$type": "dimension", "$value": "20px" },
+    "6": { "$type": "dimension", "$value": "24px" },
+    "8": { "$type": "dimension", "$value": "32px" },
+    "10": { "$type": "dimension", "$value": "40px" },
+    "12": { "$type": "dimension", "$value": "48px" },
+    "16": { "$type": "dimension", "$value": "64px" }
+  },
+  "radius": {
+    "control": { "$type": "dimension", "$value": "6px" },
+    "panel": { "$type": "dimension", "$value": "10px" },
+    "modal": { "$type": "dimension", "$value": "14px" },
+    "pill": { "$type": "dimension", "$value": "999px" }
+  },
+  "motion": {
+    "fast": { "$type": "duration", "$value": "150ms" },
+    "normal": { "$type": "duration", "$value": "200ms" },
+    "panel": { "$type": "duration", "$value": "300ms" },
+    "easing": { "$type": "cubicBezier", "$value": [0.2, 0.8, 0.2, 1] }
+  },
+  "layout": {
+    "rail": { "$type": "dimension", "$value": "64px" },
+    "rail-expanded": { "$type": "dimension", "$value": "220px" },
+    "command-bar": { "$type": "dimension", "$value": "56px" },
+    "tabs": { "$type": "dimension", "$value": "44px" },
+    "inspector": { "$type": "dimension", "$value": "320px" },
+    "dock": { "$type": "dimension", "$value": "72px" },
+    "content-max": { "$type": "dimension", "$value": "1600px" }
+  }
+}
