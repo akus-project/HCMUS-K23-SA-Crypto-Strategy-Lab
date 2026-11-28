@@ -3,18 +3,24 @@ schema: spec-driven
 # Project context is injected into every OpenSpec planning step.
 # Keep only constraints an agent cannot infer by reading the code.
 context: |
+  Confirmed stack: React, TypeScript, Vite and Lightweight Charts; Go; PostgreSQL; Azure.
+  Local development uses Docker on Ubuntu. Do not invent setup commands or dependency versions.
+  The project brief and course sources in ../sources/ define the architecture problem; preserve every applicable requirement and distinguish examples from mandatory MVP scope.
+  Keep market and news provider formats behind boundaries, strategy and search logic replaceable, and experiment inputs and versions traceable. Plan recovery, bounded work and evidence for asynchronous flows.
+  Treat reference projects as examples, not project requirements; record trade-offs for adopted ideas.
   GitHub issue task tracking is enabled.
-  Each OpenSpec change replaces the tasks.md artifact with one GitHub issue.
+  Each OpenSpec change has a tasks.md artifact and one linked GitHub issue with a matching checklist.
   Record the issue number in the change's .openspec.yaml as x-github-issue.
   Follow openspec/github-issues.md for issue lookup, creation, progress updates, closing, and the branch, commit, and pull request conventions.
+  Use [Sprint][Area] issue titles and the issue body structure in openspec/github-issues.md; keep acceptance and prerequisite checklists distinct from mirrored implementation tasks.
   Use the gh CLI and pass --repo <owner/repo> to every gh issue command.
-  Never create or edit tasks.md.
+  Reconcile each task's status against actual code, requirements and verification evidence; keep both checklists consistent and report any mismatch or failed update.
 
   This project treats agent output as untrusted until verified.
   Optimize for a small, correct, reviewable diff, not for a complete-looking answer.
   Prefer deterministic constraints (types, lint, tests, API design) over prose rules.
   Prose rules are for judgment that cannot be encoded yet.
-  Verification runs in GitHub Actions. Do not run tests, builds, linters, or type checks locally; push the branch and use the workflow result as evidence.
+  Run appropriate local checks in Ubuntu/Docker. Required GitHub Actions checks must pass before implementation tasks are complete; if CI is missing, record local evidence and leave the CI gate incomplete.
   UI implementation starts only after the user explicitly approves a Figma-importable mockup recorded in docs/design/approvals.md.
   When the same mistake is corrected twice, propose a check or a design change instead of adding another rule.
 
@@ -38,9 +44,8 @@ rules:
     - "No speculative abstractions, plugin points, configuration options, or future-proofing that current requirements do not need."
     - "For UI-facing changes, name the approved mockup path, design tokens, and approval record. If approval is pending or changes-requested, stop before frontend implementation."
   tasks:
-    - "The tasks artifact is a GitHub issue, not a tasks.md file. Record its number in the change's .openspec.yaml as x-github-issue."
-    - "Write implementation items as `- [ ] N.N Task description` entries in the issue body."
-    - "Never create or edit tasks.md."
+    - "Create tasks.md and mirror its numbered tasks and checkbox states in the linked GitHub issue's Implementation Checklist; record the issue number as x-github-issue."
+    - "Use stable `- [ ] N.N Task description` entries in both checklists; reconcile them with actual code, requirements and verification evidence."
     - "Each task must name the exact GitHub Actions workflow or job that proves it is done."
     - "Keep each task to one reviewable unit. Split a task likely to exceed about 200 changed lines or touch unrelated modules."
     - "Put discovery in planning artifacts, not tasks. No explore, investigate, figure out, or clean up tasks."
@@ -51,12 +56,12 @@ operations:
     guidance:
       - "Read the relevant implementation, tests, and conventions before writing. Reuse existing code before adding new code."
       - "For UI work, verify an approved mockup is recorded in docs/design/approvals.md. If approval is pending or changes-requested, stop and ask; do not start frontend implementation."
-      - "Do not run tests, builds, linters, or type checks locally. Push the branch and let GitHub Actions run them."
+      - "Run appropriate local checks in Ubuntu/Docker; record results. Run required GitHub Actions checks before marking implementation tasks complete."
       - "Make the smallest diff that satisfies the current task. Do not refactor, rename, reformat, or upgrade dependencies unless the task requires it."
       - "Never weaken, skip, or delete a test to make a change pass. Never mock a service that does not exist to make an integration appear to work."
       - "Do not add a comment that justifies a workaround. Fix the cause or stop and report it."
       - "Remove abandoned experiments, debug output, feature flags, and dead code before marking a task complete."
-      - "Mark a task complete only after the required GitHub Actions run passes and its URL is recorded."
+      - "Mark a task complete only after its requirements are implemented and the required GitHub Actions run passes and its URL is recorded; update and re-read tasks.md and the issue, and report mismatches."
       - "If the task needs scope beyond the spec, stop and ask. Do not absorb it silently."
   archive:
     guidance:
