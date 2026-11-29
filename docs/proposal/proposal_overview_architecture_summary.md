@@ -1,201 +1,137 @@
-# Crypto Strategy Lab – Proposal Summary
+﻿# Crypto Strategy Lab: Architecture Summary
 
-* **Project Type:** Final Capstone Project (Software Architecture Focus)
-* **Core Goal:** Design an extensible, event-driven software architecture to ingest real-time crypto data, combine pluggable trading strategies, run distributed backtests, and rank top-performing strategy combinations.
-* **Key Principle:** The primary evaluation criterion is **Software Architecture quality** (modifiability, scalability, decoupling, and reproducibility)—not financial trading profitability.
+Crypto Strategy Lab is a single-user research dashboard for ingesting crypto market
+and news data, combining strategies, running reproducible backtests, and ranking results.
+The project demonstrates architecture quality rather than trading profitability.
 
----
+This summary reflects the owner-approved Python/FastAPI revision of 2026-11-29.
+The authoritative scope is the proposal and seven delta specs under
+`openspec/changes/bootstrap-crypto-strategy-lab/`; implementation decisions are in
+`design.md`. This document does not establish additional course requirements.
 
-## 1. Problem Context & Objectives
+## Stack and Runtime Boundaries
 
-### Problem Statement
-* Crypto markets (e.g., `BTC/USDT`) run 24/7 and generate continuous OHLCV (Open, High, Low, Close, Volume) candlestick data.
-* Individual technical indicators fail under changing market conditions:
-  * **Moving Average (MA):** Performs well in strong trends; fails in sideways/ranging markets.
-  * **RSI:** Detects overbought/oversold zones; produces false signals during strong trends.
-  * **Support/Resistance (S/R):** Identifies key price zones; depends heavily on detection algorithms.
-* **Core Research Question:** *Can we build a system that dynamically plugs in individual strategies, combines them into composite strategies, backtests them, and continuously searches for optimal combinations?*
-
-### 12 System Objectives
-1. Ingest historical and real-time market data from Binance.
-2. Render real-time candlestick price charts.
-3. Monitor up to **4 independent timeframes** simultaneously on one screen.
-4. Support hot-pluggable technical analysis strategies.
-5. Combine multiple strategies into composite strategies.
-6. Backtest strategies against historical candlestick data.
-7. Rank strategies using multi-metric performance evaluation.
-8. Automatically search for better strategy combinations.
-9. Visualize indicators, Buy/Sell signals, and Entry/Exit points on charts.
-10. Crawl/collect crypto-related news from external sources.
-11. Classify news sentiment using Machine Learning and integrate it as a strategy.
-12. Ensure high extensibility so new components can be added without rewriting core modules.
-
----
-
-## 2. High-Level System Architecture
-
-The proposal recommends an **Event-Driven, Decoupled Architecture** utilizing Adapters, a Plugin Registry, and an asynchronous Queue/Worker pipeline.
+- React, TypeScript, Vite, and Lightweight Charts form a thin frontend.
+- One Python package/image provides an API role and a worker role. FastAPI/Uvicorn owns
+  HTTP/WebSocket delivery; the API role owns the single live Binance ingester.
+- PostgreSQL stores candles, versions, experiments, trades, search state, durable jobs,
+  leaderboard entries, news, and sentiment. SQLAlchemy and async psycopg implement storage.
+- Workers use bounded process execution for backtests and separate bounded capacity for
+  sentiment. Strategies, simulation, and evaluation never run in UI components.
+- Docker on Ubuntu remains the local environment; Azure remains the cloud choice.
+  Exact setup commands, package versions, and Azure deployment are not yet established.
 
 ```mermaid
 flowchart TD
-    subgraph External ["External Data Sources"]
-        Binance["Binance API & WebSocket"]
-        NewsSrc["RSS / News APIs / Web"]
-    end
-
-    subgraph Ingestion ["Ingestion & Adapter Layer"]
-        MDAdapter["Binance Adapter\n(MarketDataProvider)"]
-        NewsProv["News Providers\n(NewsProvider Interface)"]
-    end
-
-    subgraph CoreServices ["Core Backend Services"]
-        MDService["Market Data Service"]
-        NewsService["News Service"]
-        SentService["ML Sentiment Service"]
-        StratReg["Strategy Registry\n(MA, RSI, BB, SR, Sentiment)"]
-    end
-
-    subgraph SearchPipeline ["Continuous Search & Backtest Loop"]
-        StratGen["Strategy Generator\n(Random / Domain / Genetic)"]
-        JobQueue[("Strategy Job Queue")]
-        Workers["Backtest Workers\n(Parallel Simulation)"]
-        Evaluator["Evaluator\n(Return, WinRate, MDD, Sharpe)"]
-        Ranker["Ranking Service"]
-    end
-
-    subgraph Storage ["Persistence"]
-        DB[("Database\n(Candles, Versions, Experiments, Trades, News)")]
-    end
-
-    subgraph Client ["Frontend Dashboard"]
-        UI["4-Chart Workspace + Leaderboard + Trade Detail"]
-    end
-
-    Binance --> MDAdapter --> MDService
-    NewsSrc --> NewsProv --> NewsService --> SentService
-    SentService --> DB
-    SentService -.->|Feeds Context| StratReg
-
-    MDService <-->|REST / WebSocket| UI
-    MDService --> DB
-
-    StratReg --> StratGen
-    StratGen --> JobQueue --> Workers --> Evaluator --> Ranker
-    Ranker --> DB
-    Ranker -.->|LeaderboardUpdated Event| UI
-    Ranker -.->|Feedback Loop| StratGen
+    Binance[Binance REST and WebSocket] --> Market[API role: market adapter and ingestion]
+    Market --> DB[(PostgreSQL)]
+    Market --> Hub[API role: WebSocket hub]
+    UI[React dashboard] -->|REST commands and queries| API[FastAPI]
+    API --> DB
+    Hub -->|Candles and state updates| UI
+    Registry[Pure strategies and explicit registry] --> Search[Worker: bounded random search]
+    Search -->|Persist candidates and jobs| DB
+    DB -->|Claim durable jobs| Dispatcher[Worker dispatcher]
+    Dispatcher --> Pool[Bounded backtest process pool]
+    Pool -->|Trades and metrics| Dispatcher
+    Dispatcher -->|Commit results and ranking| DB
+    DB -.->|NOTIFY then refetch| Hub
+    RSS[English RSS provider] --> News[Worker: news adapter and storage]
+    News --> DB
+    News --> Model[Separately bounded FinBERT inference]
+    Model -->|Versioned sentiment and snapshots| DB
+    DB -->|Frozen dataset and available context| Dispatcher
 ```
 
----
+The event dispatcher is local to a process. A process pool returns results to its parent;
+it does not share an asyncio.Queue or an in-memory EventBus with the API. Notifications
+follow committed data and are not the durable work record.
 
-## 3. Core Functional Modules (Modules 1–11)
+## Functional Modules
 
-| Module | Name | Key Responsibilities & Architectural Rules |
-| :--- | :--- | :--- |
-| **Module 1** | **Realtime Market Data** | • Fetches **Historical Data** (backtesting, indicators, ML) and **Realtime Data** (live ticks).<br>• Uses `MarketDataAdapter` interface so adding `OKXAdapter` or `BybitAdapter` requires zero frontend changes.<br>• Pushes updates via WebSocket (no HTTP polling). |
-| **Module 2** | **Multi-Timeframe Chart** | • Displays up to **4 charts** simultaneously (e.g., `5m`, `15m`, `1h`, `4h`).<br>• Changing one chart's timeframe reloads only that chart.<br>• Visualizes Candlesticks, Volume, MA, Bollinger Bands, S/R zones, Buy/Sell signals, Entry, Stop Loss, and Take Profit. |
-| **Module 3** | **Strategy Engine** | • Standardized interface: `Strategy.analyze(context)` -> BUY | SELL | HOLD`.<br>• `context` provides price, volume, candles, timeframe, indicators, and sentiment.<br>• **Strict Separation:** Strategies contain *only* trading logic (no API calls, DB queries, or UI code). |
-| **Module 4** | **Strategy Plugin** | • Supports adding new strategies (e.g., `MACD`, `SMC`, `Wyckoff`) via `StrategyRegistry.register(...)`.<br>• Eliminates `if/else` chains using Strategy, Factory, Registry, and Dependency Injection patterns. |
-| **Module 5** | **Composite Strategy** | • Combines multiple child strategies into one composite signal.<br>• **Majority Vote:** Counts `BUY` vs. `SELL` vs. `HOLD` votes.<br>• **Weighted Combination:** Encodes signals ($BUY = +1, HOLD = 0, SELL = -1$) and computes weighted sum:<br>$\text{Score} = \sum (w_i \times \text{Signal}_i)$ (e.g., $\text{Score} > 0.3 \rightarrow BUY$, $\text{Score} < -0.3 \rightarrow SELL$). |
-| **Module 6** | **Strategy Search Engine** | • Explores strategy combinations and parameter spaces.<br>• **Random Search:** Samples random combinations.<br>• **Domain-Guided Search:** Picks 1 Trend (`MA`/`MACD`) + 1 Momentum (`RSI`) + 1 Structure (`S/R`/`SMC`).<br>• **Advanced (Optional):** Genetic Algorithms, Bayesian Optimization, RL, LLM-generated strategies. |
-| **Module 7** | **Backtesting Engine** | • Replays historical candles to simulate trades (`Entry`, `Exit`, `PnL`).<br>• Computes metrics beyond raw profit: **Total Return, Win Rate, Trade Count, Max Drawdown (MDD), Profit Factor, Sharpe Ratio**. |
-| **Module 8** | **Leaderboard** | • Displays **Top-K** (e.g., Top 10) strategies sorted by Return, Win Rate, MDD, Sharpe, or composite score:<br>$\text{Overall Score} = 0.5 \times \text{Return} + 0.2 \times \text{WinRate} + 0.3 \times \text{RiskScore}$. |
-| **Module 9** | **Continuous Strategy Loop** | • Executes background optimization: `Generate -> Queue -> Backtest -> Evaluate -> Rank -> Repeat`.<br>• Enforces **Stop Conditions** (e.g., max 100 candidates, 1-hour limit, or 50 iterations with no improvement) and supports Pause/Resume. |
-| **Module 10** | **News Crawler** | • Collects articles via `NewsProvider` interface (RSS, News APIs, Web Crawlers).<br>• Normalizes output into a unified `NewsItem` schema (`id`, `title`, `content`, `source`, `publishedAt`, `relatedCoins`, `url`). |
-| **Module 11** | **Sentiment Analysis** | • ML model classifies news into `POSITIVE`, `NEGATIVE`, or `NEUTRAL` with a score.<br>• Plugs back into the Strategy Engine as a `NewsSentimentStrategy` (e.g., 1h avg sentiment $> 0.7 \rightarrow BUY$). |
+| Module | Documented MVP behavior |
+|---|---|
+| Market data | BTCUSDT and ETHUSDT; 1m base candles aggregated to 5m/15m/1h/4h; historical backfill, reconnect, gaps, deduplication, and symbol failure isolation |
+| Dashboard | Up to four independent charts, volume, overlays, signals, entry/exit markers, matching-trade highlighting, stale and error states |
+| Strategy contract | Pure BUY/SELL/HOLD decisions from supplied context; missing required inputs return HOLD |
+| Registry | Explicit startup registration and immutable definitions; new code requires deployment/restart |
+| Composite strategies | Majority with tie-to-HOLD and weighted scores with configurable thresholds |
+| Search | Seeded random candidates, deduplication, explicit stop conditions, progress, pause/resume, and candidate failure isolation |
+| Backtesting | One simulated long/short position; next-candle-open execution; reversals, fees, slippage, final close, and reproducible trades |
+| Evaluation | Total return, net P/L, win rate, maximum drawdown, trade count, profit factor, and Sharpe; documented empty/null cases |
+| Leaderboard | Context-scoped Top-K (default 10), documented score and tie-breaks, raw metrics, sortable views, and re-ranking without rerunning backtests |
+| News | One English RSS provider, normalized articles, canonical-URL deduplication, published/crawl timestamps, and provider failure isolation |
+| Sentiment | Pretrained financial classification, signed score separate from confidence, published-time snapshots and distributions, plus a sentiment strategy |
 
----
+## Search, Backtest, and Ranking Flow
 
-## 4. End-to-End Execution & Event Flows
+1. A user starts a search for a symbol, timeframe, frozen dataset, seed, and stop limits.
+2. The worker generates unique candidates from registered strategies and parameters and
+   persists them before queuing durable backtest jobs.
+3. A dispatcher claims jobs with bounded in-flight work, loads the inputs, and submits
+   picklable inputs to process workers. Strategies perform no I/O.
+4. Simulation emits trades; the evaluator computes metrics independently of strategy type.
+5. The parent commits experiment/trade results and updates the context's leaderboard.
+6. PostgreSQL notifies the API, which pushes changes over WebSocket. Reconnecting clients
+   refetch state; missing a notification does not lose the experiment.
+7. The loop stops at a configured candidate, time, or no-improvement limit. Pause stops
+   new submissions; persisted progress and expired-job recovery avoid losing completed work.
 
-### Continuous Search & Real-Time UI Update Sequence
+No search runs without a stop condition. One failed candidate or news/model failure
+must not stop unrelated charts or technical backtests.
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor User
-    participant UI as Frontend Dashboard
-    participant Gen as Strategy Generator
-    participant Queue as Job Queue
-    participant Worker as Backtest Worker
-    participant Eval as Evaluator & Ranker
-    participant DB as Database
+## Ranking and Reproducibility
 
-    User->>UI: Click "START SEARCH" (BTCUSDT, 5m)
-    UI->>Gen: Start Loop (Stop Condition: 100 runs)
-    loop Until Stop Condition Met
-        Gen->>Queue: Enqueue Candidate (MA20 + RSI14 + SR)
-        Queue->>Worker: Dispatch Job
-        Worker->>DB: Fetch Historical Candles
-        Worker->>Worker: Simulate Trades (82 trades)
-        Worker-->>Eval: Publish BacktestCompletedEvent
-        Eval->>Eval: Compute Return, WinRate, MDD, Score
-        Eval->>DB: Save Experiment & Versioned Strategy
-        alt New Score > Top-10 Threshold
-            Eval-->>UI: Push LEADERBOARD_UPDATED (WebSocket)
-            UI->>UI: Auto-refresh Top-K Table
-        end
-    end
-```
+Only comparable symbol/timeframe/dataset-range results share a leaderboard. The default
+score normalizes return, win rate, and risk before applying weights of 0.5, 0.2, and 0.3;
+see `design.md` for exact units and clamp functions. Ties use higher total return, lower
+maximum drawdown, then earlier completion. Raw percentage values must not be combined
+without the documented normalization.
 
-### Domain Events (Event-Driven Decoupling)
-* **Market Events:** `MarketPriceUpdated`, `CandleClosed`
-* **Search & Backtest Events:** `StrategyGenerated`, `BacktestStarted`, `BacktestCompleted`
-* **Ranking Events:** `StrategyEvaluated`, `LeaderboardUpdated`
-* **News & ML Events:** `NewsCollected`, `SentimentAnalyzed`
+Retain immutable strategy definitions and parameters; dataset content hashes and range;
+fees/slippage; seed; engine version; code revision; and resulting trades/metrics.
+Sentiment results also identify the pinned model and score-mapping version. A new
+strategy parameter set creates a new version; changed data cannot reuse an old result.
 
----
+FinBERT confidence is in [0,1]. The adapter derives signed direction from
+`P(positive) - P(negative)`, using zero for neutral classification. No news yields a
+neutral snapshot; inference failure leaves an item unclassified. The strategy reads
+snapshots and never calls the model.
 
-## 5. Database Entities & Reproducibility
+## MVP Boundaries and Approved UI
 
-To guarantee **Reproducibility** (Section 36), strategy parameters are never overwritten; updates create a new version (`v1` $\rightarrow$ `v2`).
+Included: both supported symbols, four technical strategies, composites, simulated
+long/short backtests, random search, durable jobs, leaderboard, RSS sentiment, and the
+sentiment strategy integrated through the same contract.
 
-| Entity / Table | Key Fields | Architectural Purpose |
-| :--- | :--- | :--- |
-| **Candles** | `pair`, `timeframe`, `timestamp`, `open`, `high`, `low`, `close`, `volume` | Stores historical OHLCV market data for backtesting and chart rendering. |
-| **StrategyDefinition** | `id`, `name`, `parameters`, `version`, `createdAt` | Immutable record of strategy logic and hyperparameters (`v1`, `v2`, etc.). |
-| **Experiment** | `id`, `combination`, `strategyVersionId`, `dataset`, `timeframe`, `metrics` | Links every backtest result to the exact strategy version and historical dataset used. |
-| **Trades** | `id`, `experimentId`, `entryTime`, `entryPrice`, `exitTime`, `exitPrice`, `profit` | Granular trade log enabling click-to-highlight Entry/Exit visualization on charts. |
-| **News** | `id`, `title`, `content`, `source`, `publishedAt`, `relatedCoin`, `sentiment`, `score` | Stores normalized articles and ML sentiment outputs for `NewsSentimentStrategy`. |
-| **Leaderboard** | `rank`, `experimentId`, `overallScore` | Tracks Top-K strategies (either materialized or queried from `Experiment`). |
+Extensions: additional exchanges/symbols, MACD/SMC/Wyckoff, domain-guided/genetic/Bayesian/
+LLM search, runtime hot-loading, stop-loss/take-profit/trailing-stop, configurable sizing,
+leverage/margin/funding, real-money execution, accounts, external brokers, and microservices.
+A replaceability scenario is not a commitment to implement each extension in the MVP.
 
----
+UI v0.1 remains approved: `docs/design/mockups/crypto-strategy-lab.html`, tokens in
+`docs/design/design-tokens.json`, approval in `docs/design/approvals.md`. Realtime,
+Discovery, Backtest, and News screens retain their approved layout. Component libraries
+do not authorize new screens, visual changes, or out-of-scope controls.
 
-## 6. Architectural Quality Drivers & Anti-Patterns
+## Architecture Evidence and Deliverables
 
-### Architectural Drivers (Section 32)
-* **Modifiability:** Add `MACDStrategy` by implementing 1 class and registering it—zero edits to core engine or UI.
-* **Scalability:** Scale from 10 to 100,000 backtests by adding parallel workers consuming from the Job Queue.
-* **Realtime Latency:** Stream Binance WebSocket ticks directly through backend adapters to frontend WebSockets.
-* **Reliability:** Handle Binance WebSocket disconnections via automatic reconnect, retry, and candle gap recovery.
-* **Maintainability:** Swap `RandomSearch` for `GeneticSearch` via `StrategyGenerator` interface without altering the Backtester.
-* **Observability:** Track loop status (running/paused), candidates tested, execution latency, failed jobs, and current Top-1 strategy.
+- Contract and import-boundary checks demonstrate new strategy/provider implementations
+  without engine changes and prevent strategies from importing I/O adapters.
+- Golden backtests and stored input snapshots prove simulation and rerun behavior.
+- Integration checks cover durable queue concurrency/recovery, reconnect/backfill,
+  failure isolation, search bounds, and leaderboard updates.
+- A path toward 100,000 candidates requires measured CPU, memory, serialization, queue,
+  and database evidence; worker count alone is not a capacity proof.
+- README, architecture diagrams, ADRs, demo script, and the approved UI pack remain
+  deliverables. ADRs explain the two roles, durable queue/process pool, explicit registry,
+  aggregation, execution assumptions, WebSocket backpressure, and sentiment boundary.
+- Local checks run in Ubuntu/Docker; required Actions jobs are `CI / spec`, `CI / lint`,
+  `CI / unit`, `CI / integration`, `CI / build`, `CI / web`, and `CI / docs`.
 
-### Anti-Patterns to Avoid (Section 44)
-* **God Service:** A single `TradingService` handling Binance API, RSI math, news crawling, ML inference, backtesting, DB writes, and WebSockets.
-* **Hard-Coded Combinations:** Writing `if (MA && RSI) ... else if (MA && BB)` instead of using a `CompositeStrategy` engine.
-* **Business Logic in Frontend:** Calculating indicators, backtests, or rankings inside React/Vue components.
-* **Direct DB Access in Strategies:** Allowing `RSIStrategy` to query MySQL/PostgreSQL directly instead of receiving a `Context` object.
-* **Coupled Crawler & ML:** Embedding BERT model inference directly inside the web crawler loop.
-
----
-
-## 7. MVP Scope vs. Extensions & Deliverables
-
-### MVP Requirements vs. Optional Extensions
-
-| Area | Minimum Viable Product (MVP) | Optional Extensions |
-| :--- | :--- | :--- |
-| **Market Data & UI** | Binance data, realtime candlestick chart, up to **4 timeframes**. | Multiple coins, multiple exchanges (`OKX`, `Bybit`). |
-| **Strategies** | At least **4 strategies** (`MA`, `RSI`, `Bollinger`, `S/R`) + Composite engine. | `MACD`, `SMC`, `Wyckoff`, Stop Loss / Take Profit / Trailing Stop. |
-| **Search & Backtest** | Historical simulation, Return/WinRate/MDD/Trades metrics, **Random Search**. | Domain-Guided Search, Genetic Algorithm, Bayesian Optimization, LLM Search. |
-| **News & ML** | Basic pipeline: Collect $\rightarrow$ Store $\rightarrow$ Sentiment Analysis. | `NewsSentimentStrategy` integrated into composite search loop. |
-| **Infrastructure** | Clean modular architecture with Queue/Worker simulation. | Redis, Kafka/RabbitMQ, Microservices, CQRS / Event Sourcing. |
-
-### Required Deliverables & Defense Scenarios (Sections 40–46)
-* **Artifacts:** Complete Source Code Repository, `README.md`, Architecture Document (Context, Containers, Component Responsibilities, Data/Realtime/Search Flows), and **Architectural Decision Records (ADRs)** (e.g., *ADR-001: Why WebSocket?*, *ADR-002: Why Plugin Architecture?*, *ADR-003: Why Queue for Backtesting?*, *ADR-004: Why Separate Sentiment Service?*).
-* **Live Evaluation Scenarios:**
-  1. Live-add `MACDStrategy` to prove minimal code impact.
-  2. Swap `RandomGenerator` with `DomainGuidedGenerator` without touching the Backtester.
-  3. Demonstrate fault isolation (e.g., News Service goes down while real-time charts continue running).
-  4. Trace a Top-1 Leaderboard entry back to its exact `StrategyDefinition` version and highlight its trades on the chart.
+The repository is still planning-only. There is no application or CI workflow yet.
+Checkboxes require implementation and linked verification evidence, not documentation
+claims. Python/package compatibility, model revision/license/footprint, RSS source,
+concurrency limits, measured capacity, and Azure deployment remain open implementation
+planning details. Course section references from the original report have not been
+verified against the reference PDF or unavailable `../sources` directory.

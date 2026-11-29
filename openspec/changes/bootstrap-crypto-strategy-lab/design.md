@@ -9,11 +9,11 @@ defines how the system is structured to satisfy those specs.
 
 Fixed constraints from the decision phase:
 
-- Go, with a team of 2-3 people who are fluent in Go
+- Python/FastAPI backend, approved by the repository owner on 2026-11-29
 - 4-6 weeks to the final demo
 - Docker Compose with Postgres; single-user dashboard
 - Live Binance data for the demo
-- GitHub Actions is the only verification environment; no local test runs
+- Local verification in Ubuntu/Docker plus required GitHub Actions checks
 
 ## Goals / Non-Goals
 
@@ -32,7 +32,7 @@ Fixed constraints from the decision phase:
 - Real-money order execution or exchange credentials
 - Authentication, accounts, or roles
 - Additional exchanges or symbols beyond BTCUSDT and ETHUSDT
-- Runtime loading of `.so` plugins
+- Runtime strategy hot-reloading or executing user-supplied code
 - Funding, liquidation, margin, or leverage modeling
 - Stop loss, take profit, trailing stop, or position sizing
 - Domain-guided, genetic, Bayesian, or LLM-based search
@@ -43,12 +43,12 @@ Fixed constraints from the decision phase:
 
 | Driver | Mechanism |
 |---|---|
-| Modifiability | Consumer-defined ports, compile-time strategy registry, versioned definitions, `depguard` boundaries |
+| Modifiability | Consumer-defined ports, explicit startup registry, versioned definitions, import-boundary checks |
 | Scalability | Stateless workers, Postgres job queue, precomputed indicator cache, partitionable jobs |
 | Realtime | `api` owns ingestion, in-process hub, WebSocket fan-out, slow-client conflation |
 | Reliability | Reconnect with backoff, gap backfill, idempotent upserts, job retries, bulkheads |
 | Performance | One indicator computation per dataset/parameter set, bounded worker pool, indexed queries |
-| Maintainability | Bounded contexts, pure domain, contract and golden tests, no ORM or hidden framework |
+| Maintainability | Bounded contexts, pure domain, contract and golden tests, persistence behind ports |
 | Observability | Structured logs, Prometheus metrics, health/readiness, search progress events |
 
 ## Evaluation Scenarios
@@ -73,53 +73,62 @@ There is no application code to reuse. The design reuses:
 - `AGENTS.md` for the agent operating contract
 - `.agents/references/avoiding-ai-slop.md` for the quality rationale
 
-The Go standard library is the default. Third-party packages are limited to the
-dependencies listed below. No ORM, web framework, or message broker is introduced.
+The Python standard library handles orchestration and process execution. Third-party
+packages are limited to the inventory below; FastAPI and SQLAlchemy stay in adapters.
+No external message broker is introduced. The reviewed findings are
+`docs/proposal/frameworks_libraries_suggestion.md` and
+`docs/proposal/proposal_overview_architecture_summary.md`.
 
 ## Decisions
 
-### 1. One Go module, one binary, two roles
+### 1. One Python package, two runtime roles
 
-Use a single Go module with one entrypoint, `cmd/lab`, exposing `api` and `worker`
-subcommands. Docker Compose runs two services from the same image with different commands.
+Use one Python package, with FastAPI/Uvicorn for the API role and a separate worker
+entrypoint from the same image. Docker Compose runs one API instance and bounded worker
+instances. PostgreSQL remains the durable source of jobs and progress.
 
-- **Why:** one wiring path, one configuration loader, one migration path, and an explicit
-  realtime/batch split without distributed-system overhead.
-- **Alternatives considered:** separate `cmd/api` and `cmd/worker` binaries duplicate
-  wiring; microservices add deployment and failure modes without helping the grading
-  scenarios; a single process weakens the worker-scaling story.
-- **Trade-off:** the binary carries both roles. This is acceptable for the demo and keeps
-  the image small.
+- **Why:** one backend language supports streaming I/O, numerical indicators, and
+  pretrained sentiment inference while retaining the realtime/batch split.
+- **Rejected alternative:** Go plus a Python sentiment sidecar adds a second backend
+  runtime. A single process with only an in-memory queue loses restart recovery.
+- **Trade-off:** numerical and model dependencies increase image size and startup cost.
+  CPU-heavy work must run outside the API event loop.
 
 ### 2. Bounded-context packages with an enforced dependency rule
 
 ```text
-cmd/lab/
-internal/
-  kernel/            Candle, Signal, Timeframe, Money (no business logic)
-  market/            domain, ports, service, adapters/binance, adapters/postgres, adapters/replay
-  strategy/          domain, registry, composite, plugins/{ma,rsi,bollinger,supportresistance,sentiment}
-  backtest/          domain, engine, evaluator, service
-  search/            domain, generator, random, service
-  leaderboard/       service, store
-  news/              domain, service, adapters/rss, adapters/sentiment, store
-  platform/          config, db, queue, httpserver, ws, observability
+backend/
+  pyproject.toml
+  src/lab/
+    api.py            FastAPI application and lifecycle wiring
+    worker.py         durable-job dispatcher and process-pool lifecycle
+    kernel/           Candle, Signal, Timeframe, Money (no business logic)
+    market/           domain, ports, service, Binance/Postgres/replay adapters
+    strategy/         domain, registry, composite, built-in strategy plugins
+    backtest/         domain, engine, evaluator, service
+    search/           domain, random generator, service
+    leaderboard/      service, store
+    news/             domain, service, RSS and sentiment adapters, store
+    platform/         config, db, queue, WebSocket, observability
+  tests/
 migrations/
 web/
 ```
 
-Dependency rule: interfaces (`cmd`, HTTP, WS, worker) depend on application services;
+Dependency rule: interfaces (HTTP, WS, worker entrypoints) depend on application services;
 application services depend on domain and consumer-defined ports; adapters implement ports
 and depend inward. A bounded context may use another context's public port, never its
-adapters. `internal/kernel` stays dependency-free.
+adapters. The kernel stays dependency-free. Strategy plugins cannot import database,
+network, or framework modules. SQLAlchemy models and FastAPI request models stay at
+their adapter boundaries; concurrent tasks do not share a database session.
 
 - **Why:** this is the boundary that lets a new strategy, exchange, search method, or
   sentiment model be added without touching unrelated modules.
-- **Alternatives considered:** one layered `internal/domain` tree becomes a dumping ground
+- **Alternatives considered:** one layered domain tree becomes a dumping ground
   and hides bounded contexts; feature folders without a dependency rule rely on discipline
   alone.
-- **Enforcement:** `golangci-lint` with `depguard` rules rejects forbidden imports. The
-  rule is reviewable and runs in CI.
+- **Enforcement:** Import Linter contracts and Ruff run in `CI / lint`; pytest contract
+  tests prove that registration does not require engine changes.
 
 ### 3. Postgres as store and queue
 
@@ -165,35 +174,23 @@ open until all base candles in its interval are final.
 - **Trade-off:** aggregation is extra write work. At two symbols, four aggregates, and 90
   days, the volume is small.
 
-### 6. Strategy plugin contract and compile-time registry
+### 6. Strategy plugin contract and explicit startup registry
 
-```go
-type Signal int // BUY, HOLD, SELL
-
-type Context struct {
-    Symbol     string
-    Timeframe  string
-    Candles    []Candle
-    Indicators Indicators
-    Sentiment  *SentimentSnapshot
-    Position   PositionState
-}
-
-type Strategy interface {
-    Analyze(Context) Signal
-}
-```
+Each strategy implements `analyze(context) -> Signal`, where Signal is BUY, SELL,
+or HOLD. Context contains symbol, timeframe, candles, precomputed indicators, optional
+sentiment snapshot, and position state. Typed Python domain objects and a Protocol or
+abstract base contract keep framework request models outside the strategy domain.
 
 Strategies are pure: no I/O, no database, no HTTP, no clock. A definition declares id,
 name, version, category, parameter schema, and a factory. The registry is populated at
-startup by explicit registration; a `plugins/all` package blank-imports built-ins.
+startup by explicit registration. New strategy code is deployed and processes restarted;
+this does not promise runtime hot-loading.
 
-- **Why:** compile-time registration is deterministic, testable, and safe. It satisfies the
+- **Why:** explicit registration is deterministic and testable. It satisfies the
   “add a strategy without changing the engine” scenario.
-- **Alternatives considered:** Go's `plugin` package is platform-limited and version
-  fragile; reflection-based discovery hides dependencies.
-- **Trade-off:** adding a strategy requires a rebuild. That is acceptable and preferable
-  for a single deployable.
+- **Alternatives considered:** filesystem discovery and dynamic execution hide
+  dependencies and are unnecessary for this MVP.
+- **Trade-off:** adding a strategy requires a deployment/restart.
 
 Composite strategies implement the same `Strategy` interface and hold child strategies
 plus a `CombinationPolicy`. Majority is the default; weighted score is available with
@@ -217,6 +214,11 @@ The engine walks candles in ascending open-time order:
   result.
 - Indicators are computed once per dataset and parameter set and reused across candidates;
   this is the main performance lever as search volume grows.
+
+pandas and pandas-ta compute indicators behind the indicator boundary; rolling min/max
+supplies support/resistance without SciPy. Indicators must use only data available at
+the signal time. The engine and evaluator remain custom Python modules so execution
+rules and strategy boundaries are explicit, rather than coupled to a backtesting DSL.
 
 - **Why:** explicit, testable behavior that produces comparable metrics.
 - **Alternatives considered:** vectorized backtesting is faster but obscures execution
@@ -244,10 +246,17 @@ category metadata (trend, momentum, volatility, structure, information) to requi
 diversity. It is not built in this change, but the generator boundary and category field
 exist so it can replace random search without touching the backtester.
 
-Scaling to 100,000 candidates does not change the architecture: add stateless workers,
-partition the job table by status or context, batch result writes, reuse the indicator
-cache, and aggregate only the leaderboard read model. The queue, evaluator, and ranking
-contracts stay the same.
+Workers dispatch pure, picklable backtest inputs to a bounded ProcessPoolExecutor.
+Database sessions, sockets, and event-bus objects do not cross process boundaries.
+The parent persists results and emits events after commit. A bounded asyncio.Queue may
+buffer local work, but never replaces durable jobs. In-flight submissions are limited;
+pause stops new submissions and retains completed results and stop-condition progress.
+Expired job leases are reclaimed and completion is idempotent after a worker crash.
+
+100,000 candidates is an architecture discussion, not a proven capacity target. Scaling
+requires CPU, memory, serialization, database contention, and queue latency measurements
+before changing process counts, batching, caching, or partitioning. Increasing
+max_workers alone does not establish capacity.
 
 ### 9. Leaderboard read model
 
@@ -277,13 +286,19 @@ drawdown, or Sharpe from stored metrics without re-running backtests.
 - **Trade-off:** the read model is eventually consistent. UI updates arrive after the
   experiment transaction commits.
 
-### 10. News and in-Go sentiment
+### 10. RSS news and pretrained sentiment
 
-News ingestion is an adapter behind a `NewsProvider` port. The first adapter reads one
-configurable RSS feed. Items are normalized, deduplicated by canonical URL, and stored.
-A `SentimentAnalyzer` port classifies text. The MVP implementation is a small logistic
-regression or Naive Bayes classifier trained offline on a labeled English financial-news
-dataset; weights are embedded in the binary. No training occurs at runtime.
+HTTPX fetches one configured English RSS feed; feedparser normalizes it behind the
+`NewsProvider` port. Items are deduplicated by canonical URL. A `SentimentAnalyzer`
+adapter uses Hugging Face Transformers and PyTorch with `ProsusAI/finbert`. Runtime
+training and an offline training command are unnecessary. Package a pinned model and
+tokenizer revision and check availability before the demo rather than downloading on
+an article request.
+
+Map model labels by name. Keep confidence in [0,1] separate from the signed score,
+defined as P(positive) - P(negative), in [-1,1]. A neutral classification returns zero
+for the strategy-facing score. Record model revision and score-mapping version.
+Confidence is not a direction or a signed sentiment score.
 
 Sentiment snapshots aggregate item scores per coin over a configurable window (default
 1h), use published time rather than crawl time, and carry a generation timestamp. The same
@@ -291,24 +306,26 @@ snapshot reports positive, neutral, and negative counts and percentages so the d
 show the news distribution. A sentiment strategy reads the snapshot from strategy context;
 it never calls the model.
 
-Sentiment runs in the worker as a module, not as a separate service. This keeps the demo
-deployment to two roles and avoids a second runtime; the `SentimentAnalyzer` port allows a
-Python sidecar or hosted model to be extracted later without changing strategies. The ADR
-records this decision and its trade-off.
+Inference runs outside the API event loop with separately bounded execution capacity,
+so slow news/model work cannot consume all backtest slots. Model failure leaves the
+article unclassified; it must not be replaced with an invented neutral result.
 
-- **Why:** demo-safe, offline, and replaceable. The port preserves the option of a Python
-  sidecar or hosted API later.
-- **Alternatives considered:** Python sidecar adds a runtime and model packaging; hosted
-  API adds network and cost risk during grading.
-- **Trade-off:** model quality is lower than a transformer. The project is graded on
-  architecture, and the boundary is the point.
+- **Why:** a pretrained financial model removes project-specific model training while
+  retaining a replaceable analyzer boundary and one backend language.
+- **Rejected alternative:** a custom trained classifier adds training/data work; hosted
+  inference adds a demo-time network dependency.
+- **Trade-off:** model downloads, CPU/memory use, license obligations, and crypto-domain
+  quality need review. CPU throughput is unmeasured; no latency claim is made.
 
 ### 11. Thin frontend
 
 React + TypeScript + Vite with Lightweight Charts. The dashboard consumes REST for initial
 state and one WebSocket for live updates. It renders four charts, strategy controls,
 leaderboard, trades, news, and search progress. It performs no strategy, backtest, or
-ranking computation.
+ranking computation. React hooks own view state. Tailwind CSS, shadcn/ui components,
+and Lucide icons implement approved tokens/components without authorizing layout
+changes. Next.js and Zustand are unselected alternatives. Use one browser WebSocket
+with topic subscriptions, not one socket per chart.
 
 The approved direction is a **dark research terminal**: near-black surfaces, one lime
 accent, Inter for UI, JetBrains Mono for data, a 2x2 chart grid, a collapsible inspector,
@@ -331,22 +348,27 @@ screens are a feature inventory, not the visual source of truth.
 
 ### 12. Observability and CI
 
-Structured logs use `log/slog` with request, job, run, and experiment IDs. Prometheus
+Structured logs use Python logging with JSON formatting and request, job, run, and experiment IDs. Prometheus
 metrics cover candle ingestion, reconnects, gaps filled, queue depth, job duration and
 failures, candidate failures, experiment duration, news failures, sentiment failures, and
 WebSocket clients. Search-run status, candidates tested, and the current top strategy per
 context are exposed through the status API and the dashboard. Health and readiness
-endpoints are separate. `pprof` is enabled only in development.
+endpoints are separate.
 
 GitHub Actions jobs: `spec`, `lint`, `unit`, `integration`, `build`, `web`, and
 `docs`. Architecture rules, contract tests, golden backtests, reconnect simulation, queue
-concurrency, and news failure isolation run there. Local test execution is not part of the
-workflow.
+concurrency, process-pool recovery, and news failure isolation run there. Local checks
+run in Ubuntu/Docker. Planned tools are pytest, Ruff, mypy, and Import Linter. Required
+Actions job names are `CI / spec`, `CI / lint`, `CI / unit`, `CI / integration`,
+`CI / build`, `CI / web`, and `CI / docs`. No workflow exists yet; none of these gates
+is currently verified.
 
 ## Domain Events
 
 The realtime path uses in-process events, cross-process work uses the job queue, and
-UI-visible state changes use Postgres `NOTIFY` so `api` can fan out over WebSocket. The
+UI-visible state changes use Postgres `NOTIFY` so `api` can fan out over WebSocket.
+An in-memory event dispatcher connects handlers only within its owning process;
+executor results return to the parent before persistence and publication. The
 event catalog names the module boundaries without adding a broker:
 
 | Event | Producer | Consumer |
@@ -385,12 +407,12 @@ Key tables and constraints:
   experiment metrics rather than duplicating them.
 - `news_items(id, url, title, content, source, published_at, crawled_at, related_coins,
   created_at)` with unique `url`.
-- `sentiment_results(news_id, label, score, model_version, created_at)`.
+- `sentiment_results(news_id, label, score, confidence, model_version, score_mapping_version, created_at)`.
 - `sentiment_snapshots(coin, window_start, window_end, score, label, positive_count,
   neutral_count, negative_count, distribution, generated_at)`.
 
 Times are UTC. Candle open times are the identity. Prices and volumes use `numeric` in
-Postgres and `float64` in the engine for the MVP; metric tests use an epsilon tolerance.
+Postgres and Python `float` in the engine for the MVP; metric tests use an epsilon tolerance.
 If exact accounting becomes a requirement, the engine can move to decimal arithmetic
 without changing the specs.
 
@@ -443,24 +465,41 @@ this change.
 
 | Dependency | Justification |
 |---|---|
-| `github.com/jackc/pgx/v5` | Postgres driver and pooling; avoids an ORM |
-| `github.com/coder/websocket` | Maintained WebSocket implementation with context support |
-| `github.com/prometheus/client_golang` | Metrics required for observability evidence |
-| `github.com/pressly/goose/v3` | Embedded SQL migrations with a simple CLI |
-| `github.com/testcontainers/testcontainers-go` | Integration tests against real Postgres |
-| `golangci-lint` (CI tool) | Includes `depguard` for architecture enforcement |
+| `fastapi`, `uvicorn` | HTTP/WebSocket API and server; validation stays at the boundary |
+| `httpx`, `websockets` | Async Binance/RSS HTTP and exchange WebSocket transport |
+| `pandas`, `pandas-ta` | Indicator calculations behind the indicator boundary |
+| `sqlalchemy`, `psycopg` | Persistence and async PostgreSQL connections |
+| `alembic` | Versioned database migrations, replacing the planned Goose tool |
+| `feedparser` | RSS parsing behind NewsProvider |
+| `transformers`, `torch` | Pretrained financial sentiment inference |
+| `prometheus-client` | Existing observability requirements |
+| `pytest`, `pytest-asyncio` | Unit and async tests; integration uses real Compose Postgres |
+| `ruff`, `mypy`, `import-linter` | Lint, typing, and module boundary verification |
 | `react`, `react-dom`, `typescript`, `vite` | Dashboard build |
 | `lightweight-charts` | Candlestick and overlay rendering |
+| `tailwindcss`, `lucide-react` | Token-based styling and SVG icons |
+| shadcn/ui component source and required primitives/helpers | Copy only components used by the approved UI; record their actual direct dependencies when scaffolded |
 
-No new runtime dependency is added for sentiment; the classifier and its weights are
-compiled into the Go binary. Training is an offline Go command, not a deployed service.
+This is a planned inventory, not an installed or pinned manifest. asyncio,
+concurrent.futures, and logging are standard-library modules. Use psycopg async
+connections rather than blocking psycopg2 inside async handlers; each concurrent task
+owns its SQLAlchemy session. SQLModel, ccxt, SciPy, Optuna, Celery, Redis, and Kafka
+are not selected for the MVP.
+
+Verify Python/package compatibility and Linux wheels together before pinning.
+pandas-ta and PyTorch bring numerical dependencies; compiler-free installation on every
+platform is not guaranteed. Record model revision, package licenses, attribution, and
+actual Docker setup commands during implementation.
 
 ## New Files
 
 The change creates the module, the package tree above, SQL migrations, CI workflows, the
 React dashboard, and the operational files (`Dockerfile`, `docker-compose.yml`, `.env.example`,
-`README.md`, `docs/adr/`). Entrypoints are `cmd/lab/main.go`, `migrations/`, `web/`, and
-`.github/workflows/`. No existing files are deleted or replaced.
+`README.md`, `docs/adr/`). Entrypoints are `backend/src/lab/api.py`,
+`backend/src/lab/worker.py`, `migrations/`, `web/`, and `.github/workflows/`.
+No application code exists to migrate or delete. This revision replaces the Go
+package/binary, Goose/depguard, and custom trained sentiment design. Generated skills
+are left unchanged.
 
 ## Risks / Trade-offs
 
@@ -469,8 +508,9 @@ React dashboard, and the operational files (`Dockerfile`, `docker-compose.yml`, 
   tests. The demo remains live by choice.
 - **Long/short without funding or liquidation** → short results are optimistic. Mitigation:
   record the simplification in an ADR and keep the execution model configurable.
-- **In-Go sentiment quality** → lower accuracy than a transformer. Mitigation: neutral
-  fallback, confidence score, and a port that allows a sidecar or hosted model later.
+- **Pretrained sentiment** → CPU/memory cost, model availability, and crypto-domain
+  accuracy are unverified. Mitigation: pinned artifacts, bounded inference, failure
+  isolation, and label/score fixtures; do not disguise inference failure as neutral.
 - **4-6 week scope** → the MVP is large. Mitigation: walking skeleton first, no optional
   extensions, and a strict phase order.
 - **Single ingester in `api`** → no high availability. Mitigation: one instance for the
@@ -480,7 +520,7 @@ React dashboard, and the operational files (`Dockerfile`, `docker-compose.yml`, 
 - **Float precision** → metrics may differ at the last decimal. Mitigation: epsilon-based
   tests and documented rounding; decimal arithmetic is a contained future change.
 - **Slow WebSocket clients** → unbounded buffers can grow memory. Mitigation: per-client
-  buffered channels with conflation/drop and a heartbeat.
+  bounded queues with conflation/drop and a heartbeat.
 
 ## Migration Plan
 
@@ -491,7 +531,7 @@ This is a new deployment, so there is no data migration. The implementation orde
 3. Strategy contract, registry, built-ins, and composite policies.
 4. Backtest engine, evaluator, and experiment ledger.
 5. Durable queue, search orchestrator, leaderboard, and progress events.
-6. News pipeline, in-Go sentiment, and sentiment strategy.
+6. RSS pipeline, pretrained sentiment adapter, and sentiment strategy.
 7. Frontend integration, reconnect hardening, load test, ADRs, README, and demo script.
 
 Rollback is a revert of the merge; there is no production data to preserve. Migrations in
@@ -512,3 +552,17 @@ this change are additive. Compose volumes can be recreated for a clean demo.
 - **UI design pack:** `docs/design/ui-audit.md`, `docs/design/design-tokens.json`,
   `docs/design/mockups/crypto-strategy-lab.html`, and the approval record in
   `docs/design/approvals.md`.
+
+## Reviewed Findings and Open Decisions
+
+The owner approved Python/FastAPI on 2026-11-29 and this documentation revision set.
+Vite, the approved UI, random-only MVP search, durable jobs, and the sentiment strategy
+remain in scope. The two reports summarize the plan; OpenSpec artifacts own behavior
+and implementation decisions.
+
+Still to verify: compatible Python/package versions and Linux wheels; pinned FinBERT
+revision, license and model footprint; initial RSS source and content availability;
+bounded backtest/inference concurrency and measured capacity; exact Azure deployment.
+Section references in the reports are not proof of course requirements: the configured
+`../sources` directory is unavailable. The reference PDF in `docs/proposal/` remains a
+source for a separate requirements audit. No new Azure topology is selected here.

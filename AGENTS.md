@@ -6,7 +6,7 @@ departing from and why.
 
 ## Stack
 
-- Chosen stack: React, TypeScript, Vite, Lightweight Charts; Go; PostgreSQL; Azure.
+- Chosen stack: React, TypeScript, Vite, Lightweight Charts; Python/FastAPI; PostgreSQL; Azure.
 - Local development uses Docker on Ubuntu. Record exact setup commands when implemented.
 - The repository has no application code, build, test suite, or GitHub Actions workflow yet.
 - Repository tooling: OpenSpec (`schema: spec-driven`), Markdown, Git, and the GitHub CLI (`gh`).

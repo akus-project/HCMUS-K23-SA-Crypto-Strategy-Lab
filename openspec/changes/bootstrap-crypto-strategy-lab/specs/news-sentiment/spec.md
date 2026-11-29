@@ -37,6 +37,22 @@ or strategy behavior.
 The system SHALL classify each stored news item as POSITIVE, NEUTRAL, or NEGATIVE and
 assign a sentiment score between -1 and 1.
 
+The classification result SHALL distinguish confidence in the assigned label, between
+0 and 1, from the signed sentiment score. A NEUTRAL result SHALL have a zero signed
+score. Each result SHALL identify its model version and score-mapping version.
+
+#### Scenario: Confidence and direction are distinct
+
+- **GIVEN** a fixed classifier result mapped to NEGATIVE with confidence 0.8 and signed score -0.7
+- **WHEN** the system exposes the classification result
+- **THEN** it returns NEGATIVE, confidence 0.8, score -0.7, and the model and score-mapping versions without treating confidence as positive sentiment
+
+#### Scenario: Neutral score
+
+- **GIVEN** a fixed classifier result mapped to NEUTRAL
+- **WHEN** the system exposes the classification result
+- **THEN** it returns a zero signed score and a separate confidence between 0 and 1
+
 #### Scenario: Positive item
 
 - **WHEN** a news item expresses positive market news

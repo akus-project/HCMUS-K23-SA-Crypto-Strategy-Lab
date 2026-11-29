@@ -1,142 +1,128 @@
-# Crypto Strategy Lab: Frameworks & Third-Party Libraries Report
+﻿# Crypto Strategy Lab: Frameworks and Libraries
 
-**Target System:** Crypto Strategy Lab (Capstone Architecture)
+Reviewed decision: the owner approved Python/FastAPI and the documentation revisions
+on 2026-11-29. This report summarizes the selected implementation stack. Observable
+requirements live in `openspec/changes/bootstrap-crypto-strategy-lab/specs/`; the
+architecture, dependency inventory, and trade-offs live in that change's `design.md`.
 
-**Design Philosophy:** Minimum Setup Friction, Zero Over-Engineering, 100% Feature Coverage & Clean Architectural Boundaries
+## Selected Stack
 
-## Executive Summary
+| Area | Selection | Boundary and purpose |
+|---|---|---|
+| Frontend | React, TypeScript, Vite | Thin client for charts, controls, tables, and live status |
+| UI | Tailwind CSS, selected shadcn/ui components, Lucide icons | Implement approved tokens and components; no new layout approval is implied |
+| Charts | TradingView Lightweight Charts | Candles, volume, indicator series, custom overlays, and trade markers |
+| View state | React hooks | Per-chart context and shared selection; one WebSocket with topic subscriptions |
+| API | FastAPI and Uvicorn | REST, WebSocket, validation, and lifecycle wiring |
+| Market adapters | HTTPX and websockets | Binance REST/backfill and live kline transport behind MarketDataProvider |
+| Indicators | pandas and pandas-ta | Calculations behind a backend indicator boundary |
+| Support/resistance | Rolling min/max | Avoid an additional SciPy dependency for the MVP |
+| Strategy/backtest/search | Custom Python modules | Explicit Strategy/Composite/Registry patterns, next-candle execution, separate evaluator |
+| Persistence | PostgreSQL, SQLAlchemy, psycopg | Immutable definitions, candles, experiments, trades, durable jobs, news, and sentiment |
+| Migrations | Alembic | Versioned database changes |
+| News | HTTPX and feedparser | One English RSS provider behind NewsProvider |
+| Sentiment | Transformers, PyTorch, ProsusAI/finbert | Pretrained financial classification behind SentimentAnalyzer |
+| Observability | Python logging and prometheus-client | Structured correlation IDs, queue/ingestion/model metrics, health/readiness |
+| Verification | pytest, pytest-asyncio, Ruff, mypy, Import Linter | Behavior, async flows, typing, lint, and module boundaries |
 
-As emphasized in Sections 37–39 of the project specification, **Crypto Strategy Lab** is evaluated on **software architecture quality** (modifiability, decoupling, concurrency, and reproducibility) rather than enterprise infrastructure scale. Adding heavy distributed brokers, multiple backend languages, or compiled C binaries creates unnecessary setup friction without improving the architectural demonstration.
+These are planned dependencies, not installed or pinned manifests. shadcn/ui copies
+component source and brings component-specific primitives/helpers; record the actual
+imports and direct dependencies when scaffolded. The approved UI source remains
+`docs/design/mockups/crypto-strategy-lab.html`, with tokens and approval recorded under
+`docs/design/`. Library choice does not authorize changing that UI.
 
-This report defines a **lean, minimum-effort stack** that fulfills every functional module and architectural scenario in the proposal using lightweight, well-supported libraries.
+## Runtime and Durable Work
 
-> **Core Architectural Strategy (Unified Single-Backend Stack):**
->
-> Use **Next.js (or Vite + React) + shadcn/ui + TradingView Lightweight Charts** on the frontend, paired with a **single Python (FastAPI)** backend backed by **PostgreSQL**. Concurrency for real-time Binance streaming, parallel backtesting workers, and event-driven updates is handled natively using Python's `asyncio.Queue`, `ProcessPoolExecutor`, and an in-memory `EventBus`—eliminating the need for separate Node.js services, Redis, Kafka, or TimescaleDB extensions.
+Use one Python backend package and image with two roles:
 
----
+- **api:** FastAPI/Uvicorn, one Binance ingester, REST, WebSocket fan-out, and live charts.
+- **worker:** durable search/backtest/news orchestration, a bounded ProcessPoolExecutor
+  for CPU-heavy backtests, and separately bounded sentiment execution capacity.
 
-## 1. Frontend Frameworks & UI Libraries
+PostgreSQL jobs use SKIP LOCKED, leases, retries, and idempotent completion. An
+asyncio.Queue can provide bounded local buffering; it is not durable, is not a
+cross-process transport, and cannot alone provide restart recovery. Persist candidates,
+seed state, progress, and stop-condition state before claiming resumability. Pause stops
+new candidate submissions and retains completed results; reclaim expired leases after
+worker loss. Limit executor submissions as well as process counts.
 
-**Module 2 (Multi-Timeframe Chart)**, **Module 8 (Leaderboard)**, and **Section 26 (Trade Detail)** require rendering up to four independent candlestick panels simultaneously (`5m`, `15m`, `1h`, `4h`), switching timeframes without reloading the page, visualizing strategy overlays and trade markers, and displaying live-updating rankings.
+Pass picklable domain inputs/results across the process boundary, never sessions,
+sockets, or an in-memory event bus. The parent commits results and then publishes events.
+Use an in-process dispatcher locally and PostgreSQL LISTEN/NOTIFY for UI-visible changes
+between roles. Notifications are hints: reconnecting clients refetch stored state.
 
-| Layer / Capability | Selected Library | Role & Why It Minimizes Effort |
-| :--- | :--- | :--- |
-| **Frontend Framework** | **Next.js (React + TypeScript)** *(or Vite + React)* | Provides clean component isolation so each of the 4 chart slots manages its own state and WebSocket subscription independently without full-page reloads. |
-| **UI Component System** | **shadcn/ui + Tailwind CSS + Lucide Icons** | Copy-paste accessible components (Cards, Tabs, Badges, Switches, Dialogs, Data Tables) for timeframe selectors, strategy plugin toggles, search loop controls (Start/Pause/Stop), and the Top-K Leaderboard—with zero runtime bloat. |
-| **Charts, Indicators & Signals** | **TradingView Lightweight Charts** (`lightweight-charts`) | A single ~45 KB HTML5 Canvas library that handles candlesticks, volume histograms, Moving Average / Bollinger Band line series, Support/Resistance horizontal price lines, and Buy/Sell/Entry/Exit markers at 60 FPS. |
-| **Client State & Data Fetching** | **React Hooks / Zustand** | Lightweight state store tracking active symbols, per-chart timeframes, selected composite strategies, and incoming WebSocket tick/leaderboard events. |
+Async I/O does not make CPU-heavy computation nonblocking. Database operations use
+psycopg async connections through SQLAlchemy; concurrent tasks own separate sessions.
+Blocking parsing or model inference must not run on the API event loop.
 
-*What was removed to avoid over-engineering:* **Apache ECharts**, **TanStack Table**, and **Redux Toolkit** were removed because `lightweight-charts` already covers all chart overlays, and standard React tables styled with **shadcn/ui** `<Table>` components cleanly render the Top-10 Leaderboard and Trade Detail lists.
+## Strategy, Backtest, and Search Scope
 
----
+Strategies are pure `analyze(context) -> BUY | SELL | HOLD` implementations. Register
+factories explicitly at startup. Adding code requires deployment/restart; runtime
+hot-loading is not promised. Definitions and parameter versions are immutable.
 
-## 2. Backend Framework & In-Process Concurrency
+The MVP includes MA, RSI, Bollinger Bands, support/resistance, composite majority and
+weighted policies, and the sentiment strategy. The custom engine implements single
+long/short positions, next-candle-open execution, reversals, fees/slippage, final close,
+and a separate evaluator. Do not estimate implementation effort from a fixed line count.
+Indicators must not read future candles.
 
-Sections 24, 31, and 34 require avoiding a monolithic *"God Service"* by separating Market Data ingestion, Strategy Generation, Backtest Workers, Evaluation, Ranking, and News/Sentiment pipelines using event-driven communication.
+Random search is the only MVP search method. Domain-guided search, MACD, SMC/Wyckoff,
+Genetic/Bayesian/LLM search, Optuna, and stop-loss/take-profit/trailing-stop are extensions.
+Registration and generator contract tests demonstrate replaceability without adding
+those production features.
 
-### 2.1 Web API & Real-Time WebSocket Server
-* **Python + FastAPI (`uvicorn`):** Serves REST endpoints (historical candles, experiment results, strategy registration) and native WebSocket endpoints (`/ws`) in one codebase. Because FastAPI is built on `asyncio`, it streams real-time price ticks (`MarketPriceUpdated`) and leaderboard changes (`LeaderboardUpdated`) to the frontend with minimal boilerplate.
+## Sentiment Mapping and Reproducibility
 
-### 2.2 Asynchronous Queue, Parallel Workers & Event Bus
-* **`asyncio.Queue` + `concurrent.futures.ProcessPoolExecutor`:** Directly satisfies *ADR-003 (Queue for Backtesting)* and Section 43 (Parallel Workers). The Strategy Search Engine pushes candidate combinations into an async queue; a pool of worker processes executes CPU-bound backtests in parallel across CPU cores while supporting pause, resume, progress tracking, and stop conditions—with zero external broker setup.
-* **Lightweight In-Memory `EventBus` (~25 lines of Python):** Implements the Publish/Subscribe pattern for internal domain events (`CandleClosed`, `StrategyGenerated`, `StrategyEvaluated`, `LeaderboardUpdated`). Backtest workers emit `StrategyEvaluated` without knowing anything about the Ranking Service or WebSocket layer.
+FinBERT returns probabilities for positive, negative, and neutral labels. Map labels by
+name. Confidence is a value in [0,1]; it is not a signed sentiment score. The adapter
+uses `P(positive) - P(negative)` for direction, with zero for a neutral classification.
+Record the pinned model/tokenizer revision and score-mapping version. Keep the existing
+signed-score contract in [-1,1] and the missing-input-to-HOLD strategy behavior.
 
-*What was removed to avoid over-engineering:* **NestJS**, **Redis**, **BullMQ**, **Celery**, **Kafka**, and **RabbitMQ** were removed. Maintaining two backend languages (TypeScript + Python) doubles data serialization overhead, while Python's built-in concurrency primitives cleanly prove the Queue + Worker + Event architecture out of the box.
+Fetch and package model artifacts before the demo, not during article requests. There
+is no runtime or project-specific offline model training. A failed model leaves an
+article stored without sentiment and does not fabricate a neutral result. Use published
+time for snapshots and store source news/model versions for traceability.
 
----
+Experiments retain dataset hashes, immutable strategy versions, parameters, range,
+fees, slippage, seed, engine version, and code revision. A strategy version alone does
+not make an experiment reproducible.
 
-## 3. Market Data Adapters & Technical Indicator Libraries
+## Alternatives and Limits
 
-**Module 1 (Realtime Market Data)** requires fetching historical OHLCV candles and streaming real-time prices from Binance behind an exchange-agnostic **Market Data Adapter** interface with automatic reconnection.
+- Next.js and Zustand remain unselected alternatives; Vite and hooks fit the current UI.
+- SQLModel, ccxt, SciPy, and Optuna are not selected. One Binance adapter and simple
+  support/resistance do not require them.
+- Backtrader and VectorBT are alternatives, not inherently unsuitable frameworks. The
+  custom engine is chosen to expose this project's narrow execution rules and boundaries.
+- Redis, Celery, Kafka/RabbitMQ, and TimescaleDB are unnecessary for the current scope;
+  PostgreSQL supplies storage and durable jobs. This is a design choice, not a throughput proof.
+- Do not promise compiler-free installation, fixed bundle size, 60 FPS, millisecond
+  rankings, CPU model throughput, or 100,000-candidate capacity without measurements.
+- Verify compatible Python, pandas-ta, PyTorch, and other package versions and Linux
+  wheels together. Review model/package licensing and chart attribution before packaging.
 
-| Category | Selected Library | Role & Why It Minimizes Effort |
-| :--- | :--- | :--- |
-| **Binance REST & WebSocket** | **`httpx` + `websockets`** *(or **`ccxt`**)* | Wrapped inside a `BinanceAdapter` implementing an abstract `MarketDataProvider` interface. `httpx` fetches historical `/api/v3/klines`, while `websockets` maintains auto-reconnecting `<symbol>@kline_<interval>` streams normalized into internal `Candle` objects. |
-| **Technical Indicators** | **`pandas` + `pandas-ta`** | Installs cleanly via `pip install pandas-ta` with zero C compiler dependencies. Computes SMA/EMA (MA), RSI, Bollinger Bands, MACD, and ATR on OHLCV DataFrames in a single line of code. |
-| **Support / Resistance & SMC** | **`scipy.signal`** (`argrelextrema`) or pure `pandas` rolling min/max | Detects local swing highs and lows algorithmically to generate Support and Resistance price zones without heavy external dependencies. |
+## Verification and Open Decisions
 
-*What was removed to avoid over-engineering:* **TA-Lib** was replaced by **`pandas-ta`** because `TA-Lib` requires compiling underlying C system libraries that frequently fail across Windows, macOS, and Docker environments.
+Run appropriate checks locally in Ubuntu/Docker. Planned required Actions jobs are
+`CI / spec`, `CI / lint`, `CI / unit`, `CI / integration`, `CI / build`, `CI / web`, and
+`CI / docs`. No workflow exists yet; a task stays unchecked until its required run passes
+and the URL is recorded. Tests cover contracts, golden backtests, deterministic seeds,
+queue retries/recovery, reconnect/backfill, failure isolation, and UI states.
 
----
+The 100,000-candidate scenario requires measured CPU, memory, serialization, database,
+and queue evidence; increasing max_workers alone is insufficient. Initial RSS feed,
+pinned model revision, package versions, concurrency bounds, capacity, and exact Azure
+deployment remain to be verified. The source section numbering in the original findings
+has not been audited against the reference PDF or the unavailable `../sources` directory.
 
-## 4. Strategy Engine, Backtesting & Search Libraries
+## Primary References
 
-**Modules 3, 4, 5, 6, 7, and 9** form the architectural core of the project: hot-pluggable strategies, Majority Vote / Weighted Combination, historical trade simulation, multi-metric evaluation, and automated search loops.
-
-* **Custom Object-Oriented Strategy & Backtest Engine (Pure Python, ~80–120 lines):**
-  * Third-party backtesting frameworks (`Backtrader`, `VectorBT`) force strategies into rigid library-specific DSLs, which obscures the exact design patterns your proposal is graded on.
-  * Writing a clean, custom engine in pure Python directly showcases:
-    1. **Strategy Pattern & Plugin Registry:** `BaseStrategy.analyze(context) -> Signal (BUY | SELL | HOLD)` registered via `StrategyRegistry.register("MACD", MACDStrategy)`.
-    2. **Composite Pattern:** `CompositeStrategy` wrapping multiple child strategies using configurable **Majority Vote** or **Weighted Score** rules.
-    3. **Decoupled Backtester & Evaluator:** Iterates over historical candles to simulate `Entry` and `Exit` trades, returning structured `Trade` logs plus `Total Return`, `Win Rate`, `Max Drawdown`, `Profit Factor`, and `Sharpe Ratio`.
-* **Search Algorithms (Pure Python + Optional `optuna`):**
-  * **Random Search & Domain-Guided Search (MVP):** Easily implemented in ~40 lines of Python by sampling 1 Trend (`MA`/`MACD`) + 1 Momentum (`RSI`) + 1 Structure (`SupportResistance`) strategy per candidate.
-  * **`optuna` (Optional Extension):** If demonstrating Section 18 (Bayesian / Evolutionary Search), `optuna` plugs directly into the `StrategyGenerator` interface without altering the Backtester or Evaluator.
-
----
-
-## 5. News Crawler & ML Sentiment Analysis
-
-**Modules 10 and 11** require collecting crypto news via an extensible `NewsProvider` interface, classifying sentiment with Machine Learning, and exposing sentiment as a pluggable `NewsSentimentStrategy`.
-
-| Pipeline Stage | Selected Library | Role & Why It Minimizes Effort |
-| :--- | :--- | :--- |
-| **News Collection** | **`feedparser` + `httpx`** | Fetches and parses crypto RSS feeds (CoinDesk, Cointelegraph, Decrypt) into normalized `NewsItem` objects (`title`, `content`, `source`, `publishedAt`, `relatedCoins`) behind a `NewsProvider` interface. |
-| **ML Sentiment Classification** | **Hugging Face `transformers`** (`ProsusAI/finbert`) | Runs pre-trained financial sentiment classification in ~5 lines of Python, outputting `POSITIVE`, `NEGATIVE`, or `NEUTRAL` along with a confidence score (`-1.0` to `+1.0`). |
-
-*What was removed to avoid over-engineering:* **Crawlee** and **ONNX Runtime** optimization pipelines were removed. RSS feeds via `feedparser` provide clean, structured headlines without HTML scraping fragility, and `ProsusAI/finbert` runs fast enough on standard CPUs for periodic news batches.
-
----
-
-## 6. Database & Experiment Reproducibility
-
-Sections 35 and 36 require storing historical candles, immutable versioned strategy definitions (`v1`, `v2`), experiment metadata, simulated trade logs, and analyzed news.
-
-* **PostgreSQL + `SQLAlchemy` (or `SQLModel`):**
-  * A single relational database handles every persistence requirement cleanly:
-    * `candles`: Indexed on `(pair, timeframe, timestamp)` for fast historical range queries.
-    * `strategy_definitions`: Stores `name`, `version`, and `parameters_json` (`JSONB`) so editing parameters creates `v2` rather than overwriting `v1`.
-    * `experiments` & `trades`: Links every Leaderboard score to its exact `strategy_definition_id`, dataset range, and entry/exit trade list for full reproducibility.
-    * `news_items`: Stores collected articles alongside their ML `sentiment` label and `score`.
-
-*What was removed to avoid over-engineering:* **TimescaleDB** and **Redis `ZSET`** were removed. Standard PostgreSQL B-tree indexes handle hundreds of thousands of candles effortlessly, and `SELECT * FROM experiments ORDER BY overall_score DESC LIMIT 10` computes the Top-K Leaderboard in milliseconds.
-
----
-
-## 7. Complete Dependency Checklist
-
-Your entire project can be built and demonstrated using only these dependencies:
-
-### Frontend (`package.json`)
-* `next` (or `vite` + `react` + `react-dom`)
-* `typescript`
-* `tailwindcss`
-* `shadcn/ui` (Radix UI primitives + `class-variance-authority` + `clsx` + `tailwind-merge`)
-* `lucide-react`
-* `lightweight-charts`
-
-### Backend (`requirements.txt`)
-* `fastapi`
-* `uvicorn[standard]`
-* `websockets`
-* `httpx`
-* `pandas`
-* `pandas-ta`
-* `scipy`
-* `sqlalchemy` + `psycopg2-binary`
-* `feedparser`
-* `transformers` + `torch`
-
----
-
-## 8. Architectural Verification Matrix
-
-| Proposal Scenario (Sections 40–45) | Minimalist Architectural Solution |
-| :--- | :--- |
-| **Add a new Strategy (`MACDStrategy`)** | Create one class inheriting `BaseStrategy` and call `StrategyRegistry.register(...)`. Zero edits to Backtester, Queue, or Next.js/shadcn UI. |
-| **Swap Search Algorithm (`Random` → `DomainGuided`)** | Implement `StrategyGenerator` interface; downstream `asyncio.Queue` and `BacktestWorker` remain untouched. |
-| **Add Exchange (`Binance` → `OKX`)** | Implement `MarketDataProvider` adapter outputting normalized `Candle` objects; frontend WebSocket contract stays identical. |
-| **Scale from 100 to 100,000 Backtests** | Increase `max_workers` in `ProcessPoolExecutor` (or swap `asyncio.Queue` for a distributed broker later without changing worker logic). |
-| **News/ML Service Failure Isolation** | News polling runs as an independent background task; if it fails, live charts and technical backtests continue uninterrupted. |
-| **Leaderboard Reproducibility** | Every `Experiment` row references an immutable `StrategyDefinition` `(id, version, parameters_json)` in PostgreSQL. |
+- [FastAPI concurrency](https://fastapi.tiangolo.com/async/)
+- [Python asyncio queues](https://docs.python.org/3/library/asyncio-queue.html)
+- [Python process executors](https://docs.python.org/3/library/concurrent.futures.html)
+- [SQLAlchemy asyncio](https://docs.sqlalchemy.org/en/20/orm/extensions/asyncio.html)
+- [FinBERT model card](https://huggingface.co/ProsusAI/finbert)
+- [pandas-ta package metadata](https://pypi.org/project/pandas-ta/)
+- [Lightweight Charts documentation](https://tradingview.github.io/lightweight-charts/docs)
