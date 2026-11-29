@@ -1,13 +1,9 @@
 ﻿# Crypto Strategy Lab: Architecture Summary
 
-Crypto Strategy Lab is a single-user research dashboard for ingesting crypto market
-and news data, combining strategies, running reproducible backtests, and ranking results.
-The project demonstrates architecture quality rather than trading profitability.
-
-This summary reflects the owner-approved Python/FastAPI revision of 2026-11-29.
-The authoritative scope is the proposal and seven delta specs under
-`openspec/changes/bootstrap-crypto-strategy-lab/`; implementation decisions are in
-`design.md`. This document does not establish additional course requirements.
+- **Purpose:** A single-user research dashboard for market data, news, strategy composition, reproducible backtests, and rankings.
+- **Evaluation focus:** Architecture quality rather than trading profitability.
+- **Decision:** Python/FastAPI revision approved on 2026-11-29.
+- **Authority:** The proposal and seven delta specs under `openspec/changes/bootstrap-crypto-strategy-lab/` define scope; `design.md` defines implementation choices.
 
 ## Stack and Runtime Boundaries
 
@@ -43,9 +39,85 @@ flowchart TD
     DB -->|Frozen dataset and available context| Dispatcher
 ```
 
-The event dispatcher is local to a process. A process pool returns results to its parent;
-it does not share an asyncio.Queue or an in-memory EventBus with the API. Notifications
-follow committed data and are not the durable work record.
+- **API role:** Owns Binance ingestion, REST endpoints, and WebSocket fan-out.
+- **Worker role:** Runs search, durable jobs, bounded backtests, and separately bounded sentiment inference.
+- **PostgreSQL:** Stores state and durable work; notifications follow committed changes.
+- **Process boundary:** Pool results return to the parent; in-memory queues and event dispatchers are process-local.
+
+## Feature Breakdown
+
+```mermaid
+flowchart TD
+    Lab[Crypto Strategy Lab] --> Market[Market and charts]
+    Lab --> Strategies[Strategy composition]
+    Lab --> Discovery[Search and backtesting]
+    Lab --> Results[Leaderboard and trades]
+    Lab --> News[News and sentiment]
+    Market --> Charts[Four independent charts]
+    Strategies --> Signals[BUY / SELL / HOLD]
+    Discovery --> Runs[Bounded random search]
+    Results --> Trace[Experiment and trade details]
+    News --> Sentiment[Sentiment strategy]
+```
+
+- **Market and charts:** Historical and live candles feed independently selected chart contexts.
+- **Strategy composition:** Technical and sentiment strategies produce signals individually or in composites.
+- **Discovery:** Random search evaluates candidates within explicit limits.
+- **Results:** The leaderboard links rankings to experiments and trade markers.
+- **News:** Classified articles produce snapshots and sentiment signals.
+
+## Market Data and Dashboard Flow
+
+```mermaid
+flowchart LR
+    Binance[Binance REST and stream] --> Adapter[Market provider adapter]
+    Adapter --> Base[Normalize 1m candles]
+    Base --> Aggregate[Aggregate 5m / 15m / 1h / 4h]
+    Aggregate --> Store[(PostgreSQL candles)]
+    Aggregate --> Hub[WebSocket hub]
+    Hub --> Charts[Independent dashboard charts]
+    Store --> API[Historical REST API]
+    API --> Charts
+    Adapter --> Recovery[Reconnect and gap backfill]
+    Recovery --> Base
+```
+
+- The adapter normalizes BTCUSDT and ETHUSDT data; stored candle identities prevent duplicates.
+- Each chart receives its selected context. Disconnections leave the latest candles visible with a stale indicator.
+
+## Strategy Composition
+
+```mermaid
+flowchart LR
+    Context[Market and sentiment context] --> Individual[Registered strategies]
+    Individual --> MA[Moving average]
+    Individual --> RSI[RSI]
+    Individual --> BB[Bollinger Bands]
+    Individual --> SR[Support / resistance]
+    Individual --> Sentiment[Sentiment]
+    MA & RSI & BB & SR & Sentiment --> Composite[Majority or weighted composite]
+    Composite --> Signal[BUY / SELL / HOLD]
+    Signal --> Engine[Backtest engine]
+```
+
+- Strategies consume supplied context and remain independent of database and network access.
+- Missing required input returns HOLD; majority ties return HOLD. Definitions and parameters are versioned.
+
+## News and Sentiment Flow
+
+```mermaid
+flowchart LR
+    Feed[English RSS feed] --> Provider[News provider adapter]
+    Provider --> Articles[(Normalized news)]
+    Articles --> Model[FinBERT inference]
+    Model --> Scores[Label, confidence, signed score]
+    Scores --> Snapshot[Published-time snapshot and distribution]
+    Snapshot --> UI[News dashboard]
+    Snapshot --> Strategy[Sentiment strategy]
+```
+
+- Confidence is distinct from signed direction; neutral classifications use a zero signed score.
+- Articles remain stored without a sentiment result if inference fails. Empty windows produce neutral snapshots.
 
 ## Functional Modules
 
@@ -65,6 +137,27 @@ follow committed data and are not the durable work record.
 
 ## Search, Backtest, and Ranking Flow
 
+```mermaid
+sequenceDiagram
+    actor User
+    participant API as API
+    participant DB as PostgreSQL
+    participant Worker as Worker
+    participant Pool as Backtest pool
+    User->>API: Start bounded search
+    API->>DB: Save run and stop conditions
+    Worker->>DB: Persist candidates and jobs
+    Worker->>DB: Claim durable job
+    Worker->>Pool: Submit bounded backtest
+    Pool-->>Worker: Trades and metrics
+    Worker->>DB: Commit experiment and ranking
+    DB-->>API: Notify after commit
+    API-->>User: Push progress and leaderboard
+```
+
+- The sequence shows one candidate; the worker repeats within the run’s configured stop conditions.
+- PostgreSQL holds durable progress. Reconnecting clients refetch state and expired work can be reclaimed.
+
 1. A user starts a search for a symbol, timeframe, frozen dataset, seed, and stop limits.
 2. The worker generates unique candidates from registered strategies and parameters and
    persists them before queuing durable backtest jobs.
@@ -82,37 +175,26 @@ must not stop unrelated charts or technical backtests.
 
 ## Ranking and Reproducibility
 
-Only comparable symbol/timeframe/dataset-range results share a leaderboard. The default
-score normalizes return, win rate, and risk before applying weights of 0.5, 0.2, and 0.3;
-see `design.md` for exact units and clamp functions. Ties use higher total return, lower
-maximum drawdown, then earlier completion. Raw percentage values must not be combined
-without the documented normalization.
-
-Retain immutable strategy definitions and parameters; dataset content hashes and range;
-fees/slippage; seed; engine version; code revision; and resulting trades/metrics.
-Sentiment results also identify the pinned model and score-mapping version. A new
-strategy parameter set creates a new version; changed data cannot reuse an old result.
-
-FinBERT confidence is in [0,1]. The adapter derives signed direction from
-`P(positive) - P(negative)`, using zero for neutral classification. No news yields a
-neutral snapshot; inference failure leaves an item unclassified. The strategy reads
-snapshots and never calls the model.
+- **Ranking context:** Symbol, timeframe, and dataset range; default Top-K is 10.
+- **Score:** Normalize return, win rate, and risk before applying weights 0.5, 0.2, and 0.3; exact formulas are in `design.md`.
+- **Tie-breaks:** Higher return, lower drawdown, then earlier completion.
+- **Experiment record:** Strategy version and parameters, dataset hash and range, fees, slippage, seed, engine version, code revision, trades, and metrics.
+- **Sentiment trace:** Record model and score-mapping versions. The sentiment strategy reads snapshots rather than calling the model.
 
 ## MVP Boundaries and Approved UI
 
-Included: both supported symbols, four technical strategies, composites, simulated
-long/short backtests, random search, durable jobs, leaderboard, RSS sentiment, and the
-sentiment strategy integrated through the same contract.
+| Area | MVP | Extensions |
+|---|---|---|
+| Markets | BTCUSDT, ETHUSDT, Binance | More symbols or exchanges |
+| Strategies | Four technical strategies, composites, sentiment | MACD, SMC/Wyckoff, runtime hot-loading |
+| Search | Bounded random search and durable jobs | Domain-guided, genetic, Bayesian, LLM search |
+| Trading | Simulated long/short backtests | Real-money execution, configurable sizing, leverage, margin, funding, stop-loss, take-profit, trailing-stop |
+| Infrastructure | Two roles and PostgreSQL | Accounts, external brokers, microservices |
 
-Extensions: additional exchanges/symbols, MACD/SMC/Wyckoff, domain-guided/genetic/Bayesian/
-LLM search, runtime hot-loading, stop-loss/take-profit/trailing-stop, configurable sizing,
-leverage/margin/funding, real-money execution, accounts, external brokers, and microservices.
-A replaceability scenario is not a commitment to implement each extension in the MVP.
-
-UI v0.1 remains approved: `docs/design/mockups/crypto-strategy-lab.html`, tokens in
-`docs/design/design-tokens.json`, approval in `docs/design/approvals.md`. Realtime,
-Discovery, Backtest, and News screens retain their approved layout. Component libraries
-do not authorize new screens, visual changes, or out-of-scope controls.
+- **Approved UI v0.1:** `docs/design/mockups/crypto-strategy-lab.html`.
+- **Tokens:** `docs/design/design-tokens.json`. **Approval:** `docs/design/approvals.md`.
+- **Screens:** Realtime, Discovery, Backtest, and News. New libraries do not authorize visual or scope changes.
+- Replaceability scenarios do not commit extension features to the MVP.
 
 ## Architecture Evidence and Deliverables
 
@@ -129,9 +211,6 @@ do not authorize new screens, visual changes, or out-of-scope controls.
 - Local checks run in Ubuntu/Docker; required Actions jobs are `CI / spec`, `CI / lint`,
   `CI / unit`, `CI / integration`, `CI / build`, `CI / web`, and `CI / docs`.
 
-The repository is still planning-only. There is no application or CI workflow yet.
-Checkboxes require implementation and linked verification evidence, not documentation
-claims. Python/package compatibility, model revision/license/footprint, RSS source,
-concurrency limits, measured capacity, and Azure deployment remain open implementation
-planning details. Course section references from the original report have not been
-verified against the reference PDF or unavailable `../sources` directory.
+- **Status:** Planning only; no application or CI workflow exists yet.
+- **Open:** Python/package compatibility, model revision/license/footprint, RSS source, concurrency limits, measured capacity, and Azure deployment.
+- **Source audit:** Course references have not been verified against the reference PDF or unavailable `../sources` directory.

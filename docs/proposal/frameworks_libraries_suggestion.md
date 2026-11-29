@@ -1,9 +1,8 @@
 ﻿# Crypto Strategy Lab: Frameworks and Libraries
 
-Reviewed decision: the owner approved Python/FastAPI and the documentation revisions
-on 2026-11-29. This report summarizes the selected implementation stack. Observable
-requirements live in `openspec/changes/bootstrap-crypto-strategy-lab/specs/`; the
-architecture, dependency inventory, and trade-offs live in that change's `design.md`.
+- **Decision:** Python/FastAPI approved on 2026-11-29.
+- **Requirements:** `openspec/changes/bootstrap-crypto-strategy-lab/specs/`.
+- **Architecture and trade-offs:** the change’s `design.md`.
 
 ## Selected Stack
 
@@ -25,11 +24,9 @@ architecture, dependency inventory, and trade-offs live in that change's `design
 | Observability | Python logging and prometheus-client | Structured correlation IDs, queue/ingestion/model metrics, health/readiness |
 | Verification | pytest, pytest-asyncio, Ruff, mypy, Import Linter | Behavior, async flows, typing, lint, and module boundaries |
 
-These are planned dependencies, not installed or pinned manifests. shadcn/ui copies
-component source and brings component-specific primitives/helpers; record the actual
-imports and direct dependencies when scaffolded. The approved UI source remains
-`docs/design/mockups/crypto-strategy-lab.html`, with tokens and approval recorded under
-`docs/design/`. Library choice does not authorize changing that UI.
+- These dependencies are planned; they are not installed or pinned.
+- shadcn/ui copies component source; record actual imports and dependencies when scaffolded.
+- Approved mockup: `docs/design/mockups/crypto-strategy-lab.html`; tokens and approval are under `docs/design/`. Library choice does not authorize UI changes.
 
 ## Runtime and Durable Work
 
@@ -39,55 +36,35 @@ Use one Python backend package and image with two roles:
 - **worker:** durable search/backtest/news orchestration, a bounded ProcessPoolExecutor
   for CPU-heavy backtests, and separately bounded sentiment execution capacity.
 
-PostgreSQL jobs use SKIP LOCKED, leases, retries, and idempotent completion. An
-asyncio.Queue can provide bounded local buffering; it is not durable, is not a
-cross-process transport, and cannot alone provide restart recovery. Persist candidates,
-seed state, progress, and stop-condition state before claiming resumability. Pause stops
-new candidate submissions and retains completed results; reclaim expired leases after
-worker loss. Limit executor submissions as well as process counts.
-
-Pass picklable domain inputs/results across the process boundary, never sessions,
-sockets, or an in-memory event bus. The parent commits results and then publishes events.
-Use an in-process dispatcher locally and PostgreSQL LISTEN/NOTIFY for UI-visible changes
-between roles. Notifications are hints: reconnecting clients refetch stored state.
-
-Async I/O does not make CPU-heavy computation nonblocking. Database operations use
-psycopg async connections through SQLAlchemy; concurrent tasks own separate sessions.
-Blocking parsing or model inference must not run on the API event loop.
+- PostgreSQL jobs use `SKIP LOCKED`, leases, retries, and idempotent completion.
+- Persist candidates, seed state, progress, and stop conditions for recovery; reclaim expired leases.
+- Pause stops new submissions and retains completed results. Limit submitted work and process counts.
+- `asyncio.Queue` may buffer local work; it does not provide durability or cross-process transport.
+- Pass picklable domain inputs and results to processes; keep sessions, sockets, and event buses in their owning process.
+- Commit results before publishing. PostgreSQL `LISTEN/NOTIFY` provides hints; reconnecting clients refetch stored state.
+- Use async psycopg via SQLAlchemy, with a separate session per concurrent task.
+- Run blocking parsing and model inference outside the API event loop.
 
 ## Strategy, Backtest, and Search Scope
 
-Strategies are pure `analyze(context) -> BUY | SELL | HOLD` implementations. Register
-factories explicitly at startup. Adding code requires deployment/restart; runtime
-hot-loading is not promised. Definitions and parameter versions are immutable.
-
-The MVP includes MA, RSI, Bollinger Bands, support/resistance, composite majority and
-weighted policies, and the sentiment strategy. The custom engine implements single
-long/short positions, next-candle-open execution, reversals, fees/slippage, final close,
-and a separate evaluator. Do not estimate implementation effort from a fixed line count.
-Indicators must not read future candles.
-
-Random search is the only MVP search method. Domain-guided search, MACD, SMC/Wyckoff,
-Genetic/Bayesian/LLM search, Optuna, and stop-loss/take-profit/trailing-stop are extensions.
-Registration and generator contract tests demonstrate replaceability without adding
-those production features.
+- **Contract:** Pure `analyze(context) -> BUY | SELL | HOLD`; register factories at startup.
+- **Versions:** Definitions and parameters are immutable. New strategy code needs deployment and restart.
+- **MVP:** MA, RSI, Bollinger Bands, support/resistance, sentiment, and majority/weighted composites.
+- **Backtests:** One long/short position, next-candle execution, reversal, fees, slippage, final close, and separate evaluation.
+- **Data:** Indicators must not use future candles.
+- **Search:** Seeded random search only; registration and generator contract tests demonstrate replaceability.
+- **Extensions:** Domain-guided, genetic, Bayesian, and LLM search; MACD, SMC/Wyckoff, Optuna, and stop-loss/take-profit/trailing-stop.
 
 ## Sentiment Mapping and Reproducibility
 
-FinBERT returns probabilities for positive, negative, and neutral labels. Map labels by
-name. Confidence is a value in [0,1]; it is not a signed sentiment score. The adapter
-uses `P(positive) - P(negative)` for direction, with zero for a neutral classification.
-Record the pinned model/tokenizer revision and score-mapping version. Keep the existing
-signed-score contract in [-1,1] and the missing-input-to-HOLD strategy behavior.
-
-Fetch and package model artifacts before the demo, not during article requests. There
-is no runtime or project-specific offline model training. A failed model leaves an
-article stored without sentiment and does not fabricate a neutral result. Use published
-time for snapshots and store source news/model versions for traceability.
-
-Experiments retain dataset hashes, immutable strategy versions, parameters, range,
-fees, slippage, seed, engine version, and code revision. A strategy version alone does
-not make an experiment reproducible.
+- Map FinBERT positive, negative, and neutral probabilities by label.
+- Keep confidence in [0,1] separate from the signed score in [-1,1].
+- Derive direction with `P(positive) - P(negative)`; return zero for a neutral classification.
+- Record model/tokenizer revision and score-mapping version; missing strategy inputs yield HOLD.
+- Package model artifacts before the demo. No runtime or project-specific offline training is planned.
+- On model failure, retain the article without a sentiment result; do not fabricate neutral sentiment.
+- Build snapshots using published time and preserve news/model versions.
+- Record experiment dataset hash and range, strategy version and parameters, fees, slippage, seed, engine version, and code revision.
 
 ## Alternatives and Limits
 
@@ -105,17 +82,13 @@ not make an experiment reproducible.
 
 ## Verification and Open Decisions
 
-Run appropriate checks locally in Ubuntu/Docker. Planned required Actions jobs are
-`CI / spec`, `CI / lint`, `CI / unit`, `CI / integration`, `CI / build`, `CI / web`, and
-`CI / docs`. No workflow exists yet; a task stays unchecked until its required run passes
-and the URL is recorded. Tests cover contracts, golden backtests, deterministic seeds,
-queue retries/recovery, reconnect/backfill, failure isolation, and UI states.
-
-The 100,000-candidate scenario requires measured CPU, memory, serialization, database,
-and queue evidence; increasing max_workers alone is insufficient. Initial RSS feed,
-pinned model revision, package versions, concurrency bounds, capacity, and exact Azure
-deployment remain to be verified. The source section numbering in the original findings
-has not been audited against the reference PDF or the unavailable `../sources` directory.
+- **Local:** Run appropriate checks in Ubuntu/Docker.
+- **Planned Actions:** `CI / spec`, `CI / lint`, `CI / unit`, `CI / integration`, `CI / build`, `CI / web`, and `CI / docs`.
+- **Status:** No workflow exists yet. Completion requires the relevant passing run and recorded URL.
+- **Coverage:** Contracts, golden backtests, deterministic seeds, queue recovery, reconnect/backfill, failure isolation, and UI states.
+- **Capacity:** Evaluate CPU, memory, serialization, database, and queue behavior before claiming support for 100,000 candidates.
+- **Open:** RSS feed, model revision and license, package compatibility, concurrency bounds, measured capacity, and Azure deployment.
+- **Source audit:** Original section references have not been checked against the reference PDF or unavailable `../sources` directory.
 
 ## Primary References
 
