@@ -1,0 +1,319 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Backtest and trade inspection",
+    "locale": "en",
+    "output": "docs/diagrams/user-flows-4.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab",
+      "revision": "a31e6724cf5abaeb6d6808b3616a71988b1cb345"
+    },
+    "legend": {
+      "entries": {
+        "backend": {
+          "label": "System action"
+        },
+        "frontend": {
+          "label": "Dashboard"
+        },
+        "external": {
+          "label": "External source"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "lane0",
+      "label": "Primary path"
+    },
+    {
+      "id": "lane1",
+      "label": "Alternative path"
+    },
+    {
+      "id": "lane2",
+      "label": "Error or recovery"
+    },
+    {
+      "id": "lane3",
+      "label": "Further outcome"
+    },
+    {
+      "id": "lane4",
+      "label": "Additional path 2"
+    },
+    {
+      "id": "lane5",
+      "label": "Additional path 3"
+    },
+    {
+      "id": "lane6",
+      "label": "Additional path 4"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "A",
+      "lane": "lane0",
+      "col": 0,
+      "type": "frontend",
+      "label": "Open Backtest or choose…",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 91
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "lane": "lane0",
+      "col": 1,
+      "type": "backend",
+      "label": "Choose strategy, symbol,…",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 91
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "lane": "lane0",
+      "col": 2,
+      "type": "backend",
+      "label": "Range valid and sufficient…",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 92
+        }
+      ],
+      "icon": "decision"
+    },
+    {
+      "id": "D",
+      "lane": "lane0",
+      "col": 3,
+      "type": "backend",
+      "label": "Reject request; no…",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 93
+        }
+      ]
+    },
+    {
+      "id": "E",
+      "lane": "lane1",
+      "col": 3,
+      "type": "backend",
+      "label": "Simulate and record…",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 95
+        }
+      ]
+    },
+    {
+      "id": "F",
+      "lane": "lane0",
+      "col": 4,
+      "type": "backend",
+      "label": "Result",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 96
+        }
+      ],
+      "icon": "decision"
+    },
+    {
+      "id": "G",
+      "lane": "lane0",
+      "col": 5,
+      "type": "frontend",
+      "label": "Show metrics and trade list",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 97
+        }
+      ]
+    },
+    {
+      "id": "H",
+      "lane": "lane1",
+      "col": 5,
+      "type": "frontend",
+      "label": "Show defined empty-result…",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 98
+        }
+      ]
+    },
+    {
+      "id": "I",
+      "lane": "lane2",
+      "col": 5,
+      "type": "backend",
+      "label": "Exclude failed result from…",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 99
+        }
+      ]
+    },
+    {
+      "id": "J",
+      "lane": "lane3",
+      "col": 5,
+      "type": "backend",
+      "label": "Select trade?",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 100
+        }
+      ],
+      "icon": "decision"
+    },
+    {
+      "id": "K",
+      "lane": "lane4",
+      "col": 5,
+      "type": "backend",
+      "label": "Highlight entry and exit",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 101
+        }
+      ]
+    },
+    {
+      "id": "L",
+      "lane": "lane5",
+      "col": 5,
+      "type": "backend",
+      "label": "Do not highlight on this…",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 102
+        }
+      ]
+    },
+    {
+      "id": "M",
+      "lane": "lane6",
+      "col": 5,
+      "type": "external",
+      "label": "Review result",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 103
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "from": "A",
+      "to": "B"
+    },
+    {
+      "id": "edge2",
+      "from": "B",
+      "to": "C"
+    },
+    {
+      "id": "edge3",
+      "from": "C",
+      "to": "D",
+      "label": "No"
+    },
+    {
+      "id": "edge4",
+      "from": "D",
+      "to": "B",
+      "role": "return"
+    },
+    {
+      "id": "edge5",
+      "from": "C",
+      "to": "E",
+      "label": "Yes"
+    },
+    {
+      "id": "edge6",
+      "from": "E",
+      "to": "F"
+    },
+    {
+      "id": "edge7",
+      "from": "F",
+      "to": "G",
+      "label": "Completed"
+    },
+    {
+      "id": "edge8",
+      "from": "F",
+      "to": "H",
+      "label": "No trades"
+    },
+    {
+      "id": "edge9",
+      "from": "F",
+      "to": "I",
+      "label": "Failed"
+    },
+    {
+      "id": "edge10",
+      "from": "G",
+      "to": "J"
+    },
+    {
+      "id": "edge11",
+      "from": "J",
+      "to": "K",
+      "label": "Yes, matching chart"
+    },
+    {
+      "id": "edge12",
+      "from": "J",
+      "to": "L",
+      "label": "Different symbol or timeframe"
+    },
+    {
+      "id": "edge13",
+      "from": "J",
+      "to": "M",
+      "label": "No"
+    },
+    {
+      "id": "edge14",
+      "from": "K",
+      "to": "M",
+      "role": "return"
+    },
+    {
+      "id": "edge15",
+      "from": "L",
+      "to": "M",
+      "role": "return"
+    }
+  ]
+}

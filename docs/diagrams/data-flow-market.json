@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "Market data flow",
+    "locale": "en",
+    "output": "docs/diagrams/data-flow-market.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab",
+      "revision": "a31e6724cf5abaeb6d6808b3616a71988b1cb345"
+    }
+  },
+  "stages": [
+    {
+      "label": "Source"
+    },
+    {
+      "label": "Normalize"
+    },
+    {
+      "label": "Market state"
+    },
+    {
+      "label": "Delivery"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "B",
+      "type": "external",
+      "label": "Binance",
+      "stage": 0,
+      "row": 1,
+      "sources": [
+        {
+          "path": "docs/architecture/data-flow.md",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "A",
+      "type": "backend",
+      "label": "Market adapter",
+      "stage": 1,
+      "row": 1,
+      "sources": [
+        {
+          "path": "docs/architecture/data-flow.md",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "D",
+      "type": "database",
+      "label": "Candles",
+      "stage": 2,
+      "row": 0,
+      "sources": [
+        {
+          "path": "docs/architecture/data-flow.md",
+          "line": 8
+        }
+      ]
+    },
+    {
+      "id": "H",
+      "type": "backend",
+      "label": "WebSocket hub",
+      "stage": 2,
+      "row": 2,
+      "sources": [
+        {
+          "path": "docs/architecture/data-flow.md",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "id": "W",
+      "type": "frontend",
+      "label": "Dashboard",
+      "stage": 3,
+      "row": 1,
+      "sources": [
+        {
+          "path": "docs/architecture/data-flow.md",
+          "line": 20
+        }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "flow1",
+      "from": "B",
+      "to": "A",
+      "label": "Raw candles"
+    },
+    {
+      "id": "flow2",
+      "from": "A",
+      "to": "D",
+      "label": "OHLCV state"
+    },
+    {
+      "id": "flow3",
+      "from": "A",
+      "to": "H",
+      "label": "Live update"
+    },
+    {
+      "id": "flow4",
+      "from": "D",
+      "to": "W",
+      "label": "REST initial read"
+    },
+    {
+      "id": "flow5",
+      "from": "H",
+      "to": "W",
+      "label": "WebSocket update"
+    }
+  ]
+}

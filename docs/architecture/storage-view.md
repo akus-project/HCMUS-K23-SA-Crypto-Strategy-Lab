@@ -2,6 +2,15 @@
 
 **Status:** proposed PostgreSQL logical schema from [active design data model](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md); no migrations exist. Relationships do not assert a finalized key design.
 
+**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+
+![Storage View Archify diagram](../diagrams/storage-view.png)
+
+[Explore storage view](../diagrams/storage-view.html) | [Archify source](../diagrams/storage-view.json)
+
+<details>
+<summary>Original Mermaid source</summary>
+
 ```mermaid
 erDiagram
   CANDLES {
@@ -85,5 +94,7 @@ erDiagram
   SEARCH_CANDIDATES o|--o| EXPERIMENTS : may_produce
   NEWS_ITEMS ||--o| SENTIMENT_RESULTS : may_have
 ```
+
+</details>
 
 Market owns candles; strategy owns immutable definitions; backtest owns experiments/trades; search and platform own runs/candidates/jobs; ranking owns derived leaderboard entries; news owns items/classifications/snapshots. Planned uniqueness: candle `(symbol, timeframe, open_time)`, strategy `(name, version)`, canonical news URL, candidate hash within a run. A completed experiment and its trades require consistent commit; ranking follows committed metrics and may lag. Job claims use `FOR UPDATE SKIP LOCKED`, leases, retries and idempotent completion. SQLAlchemy models remain adapters, not domain objects. Cross-context read access is through public ports. Exact foreign keys, indexes, nullable metric representation, retention and migration order remain design details to validate before implementation. [Market](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md), [backtest](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md), [leaderboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/leaderboard/spec.md).

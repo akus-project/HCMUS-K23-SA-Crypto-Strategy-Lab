@@ -2,6 +2,15 @@
 
 **Scope:** trust boundaries and explicit omissions for the proposed single-user demo. The [proposal](../../openspec/changes/bootstrap-crypto-strategy-lab/proposal.md) excludes authentication, multi-user accounts and real-money execution. No security control is verified.
 
+**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+
+![Security View Archify diagram](../diagrams/security-view.png)
+
+[Explore security view](../diagrams/security-view.html) | [Archify source](../diagrams/security-view.json)
+
+<details>
+<summary>Original Mermaid source</summary>
+
 ```mermaid
 flowchart LR
   U["Browser / untrusted requests"] -->|"REST + WebSocket input"| A["API boundary: validate symbol, timeframe, range, stop bounds"]
@@ -11,5 +20,7 @@ flowchart LR
   W -->|"Stored results"| D
   D -->|"Escaped display data"| U
 ```
+
+</details>
 
 Validate unsupported symbols/timeframes and invalid ranges before persistence. Bound run duration/candidate counts, WebSocket buffers, provider fetch size and worker capacity to prevent uncontrolled resource use. Treat RSS content and URLs as untrusted display data; do not run user-supplied strategy code. Keep database credentials and provider settings in secret-bearing environment files excluded from Git; commit only a value-free example when implemented. SQLAlchemy parameterized access stays in adapters. The design does not choose browser authentication, authorization, TLS termination, network exposure, rate limits, or a production secrets store. Any public deployment would require those choices and a spec change rather than assuming the single-user demo is safe to expose. Sources: [market scope](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md), [bounded search](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md), [AGENTS](../../AGENTS.md).

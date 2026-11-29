@@ -1,0 +1,423 @@
+{
+  "schema_version": 1,
+  "diagram_type": "class",
+  "meta": {
+    "title": "Conceptual domain model",
+    "locale": "en",
+    "output": "docs/diagrams/domain-model.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab",
+      "revision": "a31e6724cf5abaeb6d6808b3616a71988b1cb345"
+    }
+  },
+  "layout": {
+    "mode": "grid"
+  },
+  "types": [
+    {
+      "id": "MarketContext",
+      "label": "MarketContext",
+      "kind": "class",
+      "attributes": [
+        {
+          "name": "symbol"
+        },
+        {
+          "name": "timeframe"
+        },
+        {
+          "name": "dataset range"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/domain-model.md",
+          "line": 7
+        }
+      ],
+      "row": 0,
+      "col": 0
+    },
+    {
+      "id": "Candle",
+      "label": "Candle",
+      "kind": "class",
+      "attributes": [
+        {
+          "name": "open time"
+        },
+        {
+          "name": "OHLCV"
+        },
+        {
+          "name": "final flag"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/domain-model.md",
+          "line": 8
+        }
+      ],
+      "row": 0,
+      "col": 1
+    },
+    {
+      "id": "StrategyDefinition",
+      "label": "StrategyDefinition",
+      "kind": "class",
+      "attributes": [
+        {
+          "name": "name"
+        },
+        {
+          "name": "immutable version"
+        },
+        {
+          "name": "parameters"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/domain-model.md",
+          "line": 9
+        }
+      ],
+      "row": 0,
+      "col": 2
+    },
+    {
+      "id": "Composite",
+      "label": "Composite",
+      "kind": "class",
+      "attributes": [
+        {
+          "name": "child versions"
+        },
+        {
+          "name": "policy"
+        },
+        {
+          "name": "weights"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/domain-model.md",
+          "line": 10
+        }
+      ],
+      "row": 1,
+      "col": 0
+    },
+    {
+      "id": "SearchRun",
+      "label": "SearchRun",
+      "kind": "class",
+      "attributes": [
+        {
+          "name": "seed"
+        },
+        {
+          "name": "stop conditions"
+        },
+        {
+          "name": "progress"
+        },
+        {
+          "name": "state"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/domain-model.md",
+          "line": 11
+        }
+      ],
+      "row": 1,
+      "col": 1
+    },
+    {
+      "id": "Candidate",
+      "label": "Candidate",
+      "kind": "class",
+      "attributes": [
+        {
+          "name": "canonical identity"
+        },
+        {
+          "name": "state"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/domain-model.md",
+          "line": 12
+        }
+      ],
+      "row": 1,
+      "col": 2
+    },
+    {
+      "id": "Experiment",
+      "label": "Experiment",
+      "kind": "class",
+      "attributes": [
+        {
+          "name": "dataset hash"
+        },
+        {
+          "name": "engine version"
+        },
+        {
+          "name": "code revision"
+        },
+        {
+          "name": "status"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/domain-model.md",
+          "line": 13
+        }
+      ],
+      "row": 2,
+      "col": 0
+    },
+    {
+      "id": "Trade",
+      "label": "Trade",
+      "kind": "class",
+      "attributes": [
+        {
+          "name": "side"
+        },
+        {
+          "name": "entry"
+        },
+        {
+          "name": "exit"
+        },
+        {
+          "name": "fees"
+        },
+        {
+          "name": "PnL"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/domain-model.md",
+          "line": 14
+        }
+      ],
+      "row": 2,
+      "col": 1
+    },
+    {
+      "id": "Metrics",
+      "label": "Metrics",
+      "kind": "class",
+      "attributes": [
+        {
+          "name": "return"
+        },
+        {
+          "name": "win rate"
+        },
+        {
+          "name": "drawdown"
+        },
+        {
+          "name": "trade count"
+        },
+        {
+          "name": "profit factor"
+        },
+        {
+          "name": "Sharpe"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/domain-model.md",
+          "line": 15
+        }
+      ],
+      "row": 2,
+      "col": 2
+    },
+    {
+      "id": "LeaderboardEntry",
+      "label": "LeaderboardEntry",
+      "kind": "class",
+      "attributes": [
+        {
+          "name": "context"
+        },
+        {
+          "name": "rank"
+        },
+        {
+          "name": "score"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/domain-model.md",
+          "line": 16
+        }
+      ],
+      "row": 3,
+      "col": 0
+    },
+    {
+      "id": "NewsItem",
+      "label": "NewsItem",
+      "kind": "class",
+      "attributes": [
+        {
+          "name": "URL"
+        },
+        {
+          "name": "published time"
+        },
+        {
+          "name": "crawled time"
+        },
+        {
+          "name": "related coins"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/domain-model.md",
+          "line": 17
+        }
+      ],
+      "row": 3,
+      "col": 1
+    },
+    {
+      "id": "Classification",
+      "label": "Classification",
+      "kind": "class",
+      "attributes": [
+        {
+          "name": "label"
+        },
+        {
+          "name": "confidence"
+        },
+        {
+          "name": "signed score"
+        },
+        {
+          "name": "model revision"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/domain-model.md",
+          "line": 18
+        }
+      ],
+      "row": 3,
+      "col": 2
+    },
+    {
+      "id": "SentimentSnapshot",
+      "label": "SentimentSnapshot",
+      "kind": "class",
+      "attributes": [
+        {
+          "name": "coin"
+        },
+        {
+          "name": "window"
+        },
+        {
+          "name": "generated time"
+        },
+        {
+          "name": "distribution"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/domain-model.md",
+          "line": 19
+        }
+      ],
+      "row": 4,
+      "col": 0
+    }
+  ],
+  "relationships": [
+    {
+      "id": "rel1",
+      "from": "MarketContext",
+      "to": "Candle",
+      "kind": "association",
+      "label": "1 to many"
+    },
+    {
+      "id": "rel2",
+      "from": "StrategyDefinition",
+      "to": "Experiment",
+      "kind": "association",
+      "label": "1 to 0..*"
+    },
+    {
+      "id": "rel3",
+      "from": "Composite",
+      "to": "StrategyDefinition",
+      "kind": "association",
+      "label": "1 to 2..*"
+    },
+    {
+      "id": "rel4",
+      "from": "SearchRun",
+      "to": "Candidate",
+      "kind": "association",
+      "label": "1 to many"
+    },
+    {
+      "id": "rel5",
+      "from": "Candidate",
+      "to": "Experiment",
+      "kind": "association",
+      "label": "1 to 0..1"
+    },
+    {
+      "id": "rel6",
+      "from": "Experiment",
+      "to": "Trade",
+      "kind": "association",
+      "label": "1 to 0..*"
+    },
+    {
+      "id": "rel7",
+      "from": "Experiment",
+      "to": "Metrics",
+      "kind": "association",
+      "label": "1 to 1"
+    },
+    {
+      "id": "rel8",
+      "from": "LeaderboardEntry",
+      "to": "Experiment",
+      "kind": "association",
+      "label": "1 to 1"
+    },
+    {
+      "id": "rel9",
+      "from": "NewsItem",
+      "to": "Classification",
+      "kind": "association",
+      "label": "1 to 0..1"
+    }
+  ]
+}

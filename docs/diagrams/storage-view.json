@@ -1,0 +1,456 @@
+{
+  "schema_version": 1,
+  "diagram_type": "erd",
+  "meta": {
+    "title": "Proposed PostgreSQL logical schema",
+    "locale": "en",
+    "output": "docs/diagrams/storage-view.html",
+    "quality_profile": "standard",
+    "repository": {
+      "url": "https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab",
+      "revision": "a31e6724cf5abaeb6d6808b3616a71988b1cb345"
+    }
+  },
+  "layout": {
+    "mode": "grid",
+    "gapX": 64,
+    "gapY": 38
+  },
+  "entities": [
+    {
+      "id": "CANDLES",
+      "label": "candles",
+      "attributes": [
+        {
+          "name": "symbol",
+          "type": "string"
+        },
+        {
+          "name": "timeframe",
+          "type": "string"
+        },
+        {
+          "name": "open_time",
+          "type": "timestamp"
+        },
+        {
+          "name": "open",
+          "type": "decimal"
+        },
+        {
+          "name": "high",
+          "type": "decimal"
+        },
+        {
+          "name": "low",
+          "type": "decimal"
+        },
+        {
+          "name": "close",
+          "type": "decimal"
+        },
+        {
+          "name": "volume",
+          "type": "decimal"
+        },
+        {
+          "name": "is_final",
+          "type": "boolean"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/storage-view.md",
+          "line": 7
+        }
+      ],
+      "col": 0,
+      "row": 0,
+      "tag": "market"
+    },
+    {
+      "id": "STRATEGY_DEFINITIONS",
+      "label": "strategy_definitions",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "version",
+          "type": "int"
+        },
+        {
+          "name": "parameters",
+          "type": "json"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/storage-view.md",
+          "line": 18
+        }
+      ],
+      "col": 1,
+      "row": 0,
+      "tag": "strategy"
+    },
+    {
+      "id": "EXPERIMENTS",
+      "label": "experiments",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "strategy_id",
+          "type": "uuid"
+        },
+        {
+          "name": "dataset_hash",
+          "type": "string"
+        },
+        {
+          "name": "status",
+          "type": "string"
+        },
+        {
+          "name": "metrics",
+          "type": "json"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/storage-view.md",
+          "line": 24
+        }
+      ],
+      "col": 2,
+      "row": 0,
+      "tag": "experiment"
+    },
+    {
+      "id": "TRADES",
+      "label": "trades",
+      "attributes": [
+        {
+          "name": "experiment_id",
+          "type": "uuid"
+        },
+        {
+          "name": "sequence",
+          "type": "int"
+        },
+        {
+          "name": "side",
+          "type": "string"
+        },
+        {
+          "name": "pnl",
+          "type": "decimal"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/storage-view.md",
+          "line": 31
+        }
+      ],
+      "col": 2,
+      "row": 1,
+      "tag": "experiment"
+    },
+    {
+      "id": "SEARCH_RUNS",
+      "label": "search_runs",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "seed",
+          "type": "int"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "stop_conditions",
+          "type": "json"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/storage-view.md",
+          "line": 37
+        }
+      ],
+      "col": 3,
+      "row": 0,
+      "tag": "search"
+    },
+    {
+      "id": "SEARCH_CANDIDATES",
+      "label": "search_candidates",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "run_id",
+          "type": "uuid"
+        },
+        {
+          "name": "canonical_hash",
+          "type": "string"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/storage-view.md",
+          "line": 43
+        }
+      ],
+      "col": 3,
+      "row": 1,
+      "tag": "search"
+    },
+    {
+      "id": "JOBS",
+      "label": "jobs",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "type",
+          "type": "string"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "attempts",
+          "type": "int"
+        },
+        {
+          "name": "run_after",
+          "type": "timestamp"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/storage-view.md",
+          "line": 49
+        }
+      ],
+      "col": 3,
+      "row": 2,
+      "tag": "search"
+    },
+    {
+      "id": "LEADERBOARD_ENTRIES",
+      "label": "leaderboard_entries",
+      "attributes": [
+        {
+          "name": "experiment_id",
+          "type": "uuid"
+        },
+        {
+          "name": "context",
+          "type": "string"
+        },
+        {
+          "name": "score",
+          "type": "decimal"
+        },
+        {
+          "name": "rank",
+          "type": "int"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/storage-view.md",
+          "line": 56
+        }
+      ],
+      "col": 2,
+      "row": 2,
+      "tag": "experiment"
+    },
+    {
+      "id": "NEWS_ITEMS",
+      "label": "news_items",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "canonical_url",
+          "type": "string"
+        },
+        {
+          "name": "published_at",
+          "type": "timestamp"
+        },
+        {
+          "name": "crawled_at",
+          "type": "timestamp"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/storage-view.md",
+          "line": 62
+        }
+      ],
+      "col": 4,
+      "row": 0,
+      "tag": "news"
+    },
+    {
+      "id": "SENTIMENT_RESULTS",
+      "label": "sentiment_results",
+      "attributes": [
+        {
+          "name": "news_id",
+          "type": "uuid"
+        },
+        {
+          "name": "label",
+          "type": "string"
+        },
+        {
+          "name": "confidence",
+          "type": "decimal"
+        },
+        {
+          "name": "score",
+          "type": "decimal"
+        },
+        {
+          "name": "model_revision",
+          "type": "string"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/storage-view.md",
+          "line": 68
+        }
+      ],
+      "col": 4,
+      "row": 1,
+      "tag": "news"
+    },
+    {
+      "id": "SENTIMENT_SNAPSHOTS",
+      "label": "sentiment_snapshots",
+      "attributes": [
+        {
+          "name": "id",
+          "type": "uuid"
+        },
+        {
+          "name": "coin",
+          "type": "string"
+        },
+        {
+          "name": "window_start",
+          "type": "timestamp"
+        },
+        {
+          "name": "generated_at",
+          "type": "timestamp"
+        }
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/storage-view.md",
+          "line": 75
+        }
+      ],
+      "col": 4,
+      "row": 2,
+      "tag": "news"
+    }
+  ],
+  "relationships": [
+    {
+      "id": "rel1",
+      "from": "STRATEGY_DEFINITIONS",
+      "to": "EXPERIMENTS",
+      "fromCardinality": "one",
+      "toCardinality": "many",
+      "fromOptional": false,
+      "toOptional": true,
+      "label": "used by"
+    },
+    {
+      "id": "rel2",
+      "from": "EXPERIMENTS",
+      "to": "TRADES",
+      "fromCardinality": "one",
+      "toCardinality": "many",
+      "fromOptional": false,
+      "toOptional": true,
+      "label": "produces"
+    },
+    {
+      "id": "rel3",
+      "from": "EXPERIMENTS",
+      "to": "LEADERBOARD_ENTRIES",
+      "fromCardinality": "one",
+      "toCardinality": "one",
+      "fromOptional": false,
+      "toOptional": true,
+      "label": "may rank"
+    },
+    {
+      "id": "rel4",
+      "from": "SEARCH_RUNS",
+      "to": "SEARCH_CANDIDATES",
+      "fromCardinality": "one",
+      "toCardinality": "many",
+      "fromOptional": false,
+      "toOptional": true,
+      "label": "tests"
+    },
+    {
+      "id": "rel5",
+      "from": "SEARCH_CANDIDATES",
+      "to": "EXPERIMENTS",
+      "fromCardinality": "one",
+      "toCardinality": "one",
+      "fromOptional": true,
+      "toOptional": true,
+      "label": "may produce"
+    },
+    {
+      "id": "rel6",
+      "from": "NEWS_ITEMS",
+      "to": "SENTIMENT_RESULTS",
+      "fromCardinality": "one",
+      "toCardinality": "one",
+      "fromOptional": false,
+      "toOptional": true,
+      "label": "may have"
+    }
+  ]
+}

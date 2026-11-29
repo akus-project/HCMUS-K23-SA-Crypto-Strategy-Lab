@@ -6,6 +6,15 @@
 
 Show the interactions of the single dashboard user and external information providers with Crypto Strategy Lab. The boundary includes the seven capabilities in the [bootstrap proposal](../../openspec/changes/bootstrap-crypto-strategy-lab/proposal.md). No account, order execution, prompt-to-strategy, or advanced search use cases are implied. Strategy/provider extension is a developer change, not a dashboard feature.
 
+**Archify capability map.** It groups related use cases for presentation. The original UML below retains every actor association and include/extend relationship.
+
+![Use Case Diagram Archify diagram](../diagrams/use-case-diagram.png)
+
+[Explore use case diagram](../diagrams/use-case-diagram.html) | [Archify source](../diagrams/use-case-diagram.json)
+
+<details>
+<summary>Original PlantUML source</summary>
+
 ```plantuml
 @startuml
 left to right direction
@@ -53,6 +62,8 @@ Trade ..> Experiment : <<extend>>
 Sentiment ..> Configure : <<extend>>
 @enduml
 ```
+
+</details>
 
 ## Interpretation and traceability
 

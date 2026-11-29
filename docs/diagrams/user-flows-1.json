@@ -1,0 +1,236 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Overall dashboard navigation",
+    "locale": "en",
+    "output": "docs/diagrams/user-flows-1.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab",
+      "revision": "a31e6724cf5abaeb6d6808b3616a71988b1cb345"
+    },
+    "legend": {
+      "entries": {
+        "backend": {
+          "label": "System action"
+        },
+        "frontend": {
+          "label": "Dashboard"
+        },
+        "external": {
+          "label": "External source"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "lane0",
+      "label": "Primary path"
+    },
+    {
+      "id": "lane1",
+      "label": "Alternative path"
+    },
+    {
+      "id": "lane2",
+      "label": "Error or recovery"
+    },
+    {
+      "id": "lane3",
+      "label": "Further outcome"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "Start",
+      "lane": "lane0",
+      "col": 0,
+      "type": "frontend",
+      "label": "Open dashboard",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 11
+        }
+      ]
+    },
+    {
+      "id": "Nav",
+      "lane": "lane0",
+      "col": 1,
+      "type": "backend",
+      "label": "Choose workspace",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 11
+        }
+      ],
+      "icon": "decision"
+    },
+    {
+      "id": "RT",
+      "lane": "lane0",
+      "col": 2,
+      "type": "backend",
+      "label": "Realtime: view charts",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "id": "DS",
+      "lane": "lane1",
+      "col": 2,
+      "type": "backend",
+      "label": "Discovery: configure…",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 13
+        }
+      ],
+      "sublabel": "Discovery: configure strategies and…"
+    },
+    {
+      "id": "BT",
+      "lane": "lane2",
+      "col": 2,
+      "type": "backend",
+      "label": "Backtest: run or inspect a…",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 14
+        }
+      ],
+      "sublabel": "Backtest: run or inspect a result"
+    },
+    {
+      "id": "NW",
+      "lane": "lane3",
+      "col": 2,
+      "type": "backend",
+      "label": "News: view articles and…",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 15
+        }
+      ],
+      "sublabel": "News: view articles and sentiment"
+    },
+    {
+      "id": "Result",
+      "lane": "lane0",
+      "col": 3,
+      "type": "backend",
+      "label": "Inspect experiment and…",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 21
+        }
+      ],
+      "sublabel": "Inspect experiment and inputs"
+    },
+    {
+      "id": "Trades",
+      "lane": "lane0",
+      "col": 4,
+      "type": "frontend",
+      "label": "View metrics and trades",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 22
+        }
+      ]
+    },
+    {
+      "id": "Highlight",
+      "lane": "lane0",
+      "col": 5,
+      "type": "backend",
+      "label": "Highlight matching trade…",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 23
+        }
+      ],
+      "sublabel": "Highlight matching trade on chart"
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "from": "Start",
+      "to": "Nav"
+    },
+    {
+      "id": "edge2",
+      "from": "Nav",
+      "to": "RT"
+    },
+    {
+      "id": "edge3",
+      "from": "Nav",
+      "to": "DS"
+    },
+    {
+      "id": "edge4",
+      "from": "Nav",
+      "to": "BT"
+    },
+    {
+      "id": "edge5",
+      "from": "Nav",
+      "to": "NW"
+    },
+    {
+      "id": "edge6",
+      "from": "RT",
+      "to": "Nav",
+      "role": "return"
+    },
+    {
+      "id": "edge10",
+      "from": "DS",
+      "to": "BT",
+      "label": "Run backtest",
+      "role": "return"
+    },
+    {
+      "id": "edge11",
+      "from": "DS",
+      "to": "Result",
+      "label": "Select ranked result"
+    },
+    {
+      "id": "edge12",
+      "from": "Result",
+      "to": "Trades"
+    },
+    {
+      "id": "edge13",
+      "from": "Trades",
+      "to": "Highlight"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Navigation",
+      "items": [
+        "Each of the four workspaces can return to the workspace chooser.",
+        "The source flow below shows every return arrow."
+      ]
+    }
+  ]
+}

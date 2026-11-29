@@ -2,6 +2,15 @@
 
 **Scope:** component responsibilities in the proposed Python roles. Labels are logical modules, not claims about implemented files. Source: [active design decision 2](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md).
 
+**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+
+![Component View 1 Archify diagram](../diagrams/component-view-1.png)
+
+[Explore component view 1](../diagrams/component-view-1.html) | [Archify source](../diagrams/component-view-1.json)
+
+<details>
+<summary>Original Mermaid source</summary>
+
 ```mermaid
 flowchart LR
   subgraph API["FastAPI role"]
@@ -17,7 +26,18 @@ flowchart LR
   DBAdapter --> DB[("PostgreSQL")]
 ```
 
+</details>
+
 The API owns input validation, live normalization, gap recovery, initial reads, commands and bounded WebSocket fan-out. Routes may use strategy, experiment, search, ranking and news services through public interfaces. Only the market module writes live candles. Notifications from the store are hints; clients refetch after reconnect. [Market](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md), [dashboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md).
+
+**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+
+![Component View 2 Archify diagram](../diagrams/component-view-2.png)
+
+[Explore component view 2](../diagrams/component-view-2.html) | [Archify source](../diagrams/component-view-2.json)
+
+<details>
+<summary>Original Mermaid source</summary>
 
 ```mermaid
 flowchart LR
@@ -38,5 +58,7 @@ flowchart LR
   News --> DB
   News --> RSS["Configured RSS feed"]
 ```
+
+</details>
 
 Search generates distinct candidates and records stop progress. Backtest consumes immutable strategy definitions and historical candles, then persists trades and metrics; ranking owns the context read model. News owns normalized items, classifications and snapshots. The parent worker persists process-pool results; sockets and sessions do not cross process boundaries. A logical `Backtest → Rank` arrow names a dependency, not an approved direct call or event contract. Query/data ownership: market owns candles; strategy owns definitions; backtest owns experiments/trades; search owns runs/candidates; ranking owns leaderboard entries; news owns items/snapshots. All share PostgreSQL physically through adapters. [Backtest](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md), [leaderboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/leaderboard/spec.md), [news](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md).

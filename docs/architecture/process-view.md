@@ -4,6 +4,15 @@
 
 ## Live chart and recovery
 
+**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+
+![Process View 1 Archify diagram](../diagrams/process-view-1.png)
+
+[Explore process view 1](../diagrams/process-view-1.html) | [Archify source](../diagrams/process-view-1.json)
+
+<details>
+<summary>Original Mermaid source</summary>
+
 ```mermaid
 sequenceDiagram
   actor U as User
@@ -29,9 +38,20 @@ sequenceDiagram
   end
 ```
 
+</details>
+
 The API owns normalization and gap recovery. Other charts keep their selections; a single failed symbol must not halt healthy ones. The five-second close target is in the market spec, with no measured evidence.
 
 ## Backtest, search and ranking
+
+**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+
+![Process View 2 Archify diagram](../diagrams/process-view-2.png)
+
+[Explore process view 2](../diagrams/process-view-2.html) | [Archify source](../diagrams/process-view-2.json)
+
+<details>
+<summary>Original Mermaid source</summary>
 
 ```mermaid
 sequenceDiagram
@@ -65,9 +85,20 @@ sequenceDiagram
   end
 ```
 
+</details>
+
 Search skips duplicate candidates, respects a bound, and preserves progress over pause/resume. The orchestrator's scheduling relative to backtest workers is unresolved; this sequence does not assert a direct call to ranking. Backtest signal at candle close and execution at next open are selected. End-of-data liquidation is inconsistent in the design and remains open.
 
 ## News and sentiment
+
+**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+
+![Process View 3 Archify diagram](../diagrams/process-view-3.png)
+
+[Explore process view 3](../diagrams/process-view-3.html) | [Archify source](../diagrams/process-view-3.json)
+
+<details>
+<summary>Original Mermaid source</summary>
 
 ```mermaid
 sequenceDiagram
@@ -91,5 +122,7 @@ sequenceDiagram
   D-->>A: Stored view or neutral zero when no recent news
   A-->>U: News state, market/backtest remain available
 ```
+
+</details>
 
 The design chooses `ProsusAI/finbert` as a planned adapter. A failed classification must not be converted into a fabricated neutral item. Historical point-in-time use of snapshots remains unresolved.

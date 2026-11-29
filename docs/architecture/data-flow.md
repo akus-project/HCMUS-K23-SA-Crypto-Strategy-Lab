@@ -2,6 +2,23 @@
 
 **Purpose:** identify sources, transformations, destinations and transport without prescribing a message broker. Source: [active design decisions 3–10](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md).
 
+**Archify presentation views.** The market, experiment, and news paths are separated for readability. The original diagram below retains all cross-path flows.
+
+![Market data Archify diagram](../diagrams/data-flow-market.png)
+
+[Explore market data](../diagrams/data-flow-market.html) | [Archify source](../diagrams/data-flow-market.json)
+
+![Experiments and ranking Archify diagram](../diagrams/data-flow-experiments.png)
+
+[Explore experiments and ranking](../diagrams/data-flow-experiments.html) | [Archify source](../diagrams/data-flow-experiments.json)
+
+![News and sentiment Archify diagram](../diagrams/data-flow-news.png)
+
+[Explore news and sentiment](../diagrams/data-flow-news.html) | [Archify source](../diagrams/data-flow-news.json)
+
+<details>
+<summary>Original Mermaid source</summary>
+
 ```mermaid
 flowchart LR
   B["Binance HTTP + WebSocket"] -->|"Raw candles"| A["API market adapter: normalize, deduplicate, aggregate"]
@@ -20,5 +37,7 @@ flowchart LR
   H -->|"WebSocket updates"| W["React dashboard"]
   D -->|"REST initial read"| W
 ```
+
+</details>
 
 The dashboard also sends REST commands through the API (see [logical view](logical-view.md)); arrows to the dashboard here focus on result delivery. The worker writes to PostgreSQL through context-owned adapters. `NOTIFY` is not the authoritative record. Inference must have a separate capacity bound from backtests. Dataset hashes, strategy versions, parameters, fees, seed, engine version and code revision make experiment inputs traceable. The missing point-in-time sentiment identity is an open design issue. [Market](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md), [backtest](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md), [news](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md).

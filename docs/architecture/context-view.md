@@ -2,11 +2,22 @@
 
 **Purpose:** show the proposed system boundary and external information sources. [Source requirements](../../openspec/changes/bootstrap-crypto-strategy-lab/proposal.md) and [use cases](../design/use-case-diagram.md).
 
+**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+
+![Context View Archify diagram](../diagrams/context-view.png)
+
+[Explore context view](../diagrams/context-view.html) | [Archify source](../diagrams/context-view.json)
+
+<details>
+<summary>Original Mermaid source</summary>
+
 ```mermaid
 flowchart LR
   User["Researcher / single dashboard user"] -->|"Selects contexts and strategies; reviews results"| Lab["Crypto Strategy Lab\nLive charts, experiments, rankings, news sentiment"]
   Lab -->|"Historical HTTP and live WebSocket market data"| Binance["Binance market data"]
   Lab -->|"Fetches configured English RSS feed"| News["News provider, not selected"]
 ```
+
+</details>
 
 The user is the only product actor. Binance supplies market data; the chosen feed is an unresolved external dependency. No direct browser-to-Binance call, exchange order execution, user account, hosted ML API, or independent sentiment service belongs to the selected design. Arrow labels state the initiating interaction; responses return in the opposite direction. Source: [market data](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md), [news sentiment](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md), [active design](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md).

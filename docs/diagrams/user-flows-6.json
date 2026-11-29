@@ -1,0 +1,353 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "News and sentiment flow",
+    "locale": "en",
+    "output": "docs/diagrams/user-flows-6.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab",
+      "revision": "a31e6724cf5abaeb6d6808b3616a71988b1cb345"
+    },
+    "legend": {
+      "entries": {
+        "backend": {
+          "label": "System action"
+        },
+        "frontend": {
+          "label": "Dashboard"
+        },
+        "external": {
+          "label": "External source"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "lane0",
+      "label": "Primary path"
+    },
+    {
+      "id": "lane1",
+      "label": "Alternative path"
+    },
+    {
+      "id": "lane2",
+      "label": "Error or recovery"
+    },
+    {
+      "id": "lane3",
+      "label": "Further outcome"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "P",
+      "lane": "lane0",
+      "col": 0,
+      "type": "external",
+      "label": "Configured RSS feed",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 137
+        }
+      ]
+    },
+    {
+      "id": "U",
+      "lane": "lane1",
+      "col": 0,
+      "type": "frontend",
+      "label": "Open News",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 141
+        }
+      ]
+    },
+    {
+      "id": "Q",
+      "lane": "lane0",
+      "col": 1,
+      "type": "backend",
+      "label": "Normalize and dedupe",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 137
+        }
+      ]
+    },
+    {
+      "id": "V",
+      "lane": "lane1",
+      "col": 1,
+      "type": "frontend",
+      "label": "View coin and window",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 141
+        }
+      ]
+    },
+    {
+      "id": "R",
+      "lane": "lane0",
+      "col": 2,
+      "type": "backend",
+      "label": "Classify article?",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 138
+        }
+      ],
+      "icon": "decision"
+    },
+    {
+      "id": "W",
+      "lane": "lane1",
+      "col": 2,
+      "type": "backend",
+      "label": "Recent news?",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 144
+        }
+      ],
+      "icon": "decision"
+    },
+    {
+      "id": "ERR",
+      "lane": "lane2",
+      "col": 2,
+      "type": "backend",
+      "label": "Report provider failure",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 155
+        }
+      ]
+    },
+    {
+      "id": "Y",
+      "lane": "lane2",
+      "col": 3,
+      "type": "backend",
+      "label": "Neutral zero snapshot",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 145
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "lane": "lane3",
+      "col": 3,
+      "type": "backend",
+      "label": "Classification exists?",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 146
+        }
+      ],
+      "icon": "decision"
+    },
+    {
+      "id": "X",
+      "lane": "lane3",
+      "col": 4,
+      "type": "frontend",
+      "label": "Show sentiment",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 147
+        }
+      ]
+    },
+    {
+      "id": "F",
+      "lane": "lane1",
+      "col": 4,
+      "type": "frontend",
+      "label": "Show unclassified",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 148
+        }
+      ]
+    },
+    {
+      "id": "Z",
+      "lane": "lane2",
+      "col": 4,
+      "type": "backend",
+      "label": "Select article?",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 149
+        }
+      ],
+      "icon": "decision"
+    },
+    {
+      "id": "Detail",
+      "lane": "lane2",
+      "col": 5,
+      "type": "frontend",
+      "label": "View article details",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 152
+        }
+      ]
+    },
+    {
+      "id": "END",
+      "lane": "lane3",
+      "col": 5,
+      "type": "external",
+      "label": "Review news",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 153
+        }
+      ]
+    },
+    {
+      "id": "Analysis",
+      "lane": "lane0",
+      "col": 3,
+      "type": "backend",
+      "label": "Analyze or retain",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 137
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "from": "P",
+      "to": "Q"
+    },
+    {
+      "id": "edge2",
+      "from": "Q",
+      "to": "R"
+    },
+    {
+      "id": "edge5",
+      "from": "U",
+      "to": "V"
+    },
+    {
+      "id": "edge8",
+      "from": "V",
+      "to": "W"
+    },
+    {
+      "id": "edge9",
+      "from": "W",
+      "to": "Y",
+      "label": "No"
+    },
+    {
+      "id": "edge10",
+      "from": "W",
+      "to": "C",
+      "label": "Yes"
+    },
+    {
+      "id": "edge11",
+      "from": "C",
+      "to": "X",
+      "label": "Yes"
+    },
+    {
+      "id": "edge12",
+      "from": "C",
+      "to": "F",
+      "label": "No"
+    },
+    {
+      "id": "edge13",
+      "from": "X",
+      "to": "Z",
+      "role": "return"
+    },
+    {
+      "id": "edge14",
+      "from": "Y",
+      "to": "Z"
+    },
+    {
+      "id": "edge15",
+      "from": "F",
+      "to": "Z",
+      "role": "return"
+    },
+    {
+      "id": "edge16",
+      "from": "Z",
+      "to": "Detail",
+      "label": "Yes"
+    },
+    {
+      "id": "edge17",
+      "from": "Z",
+      "to": "END",
+      "label": "No"
+    },
+    {
+      "id": "edge18",
+      "from": "Detail",
+      "to": "END",
+      "role": "return"
+    },
+    {
+      "id": "edge19",
+      "from": "Q",
+      "to": "ERR",
+      "label": "Provider unavailable"
+    },
+    {
+      "id": "analysis-start",
+      "from": "R",
+      "to": "Analysis"
+    },
+    {
+      "id": "analysis-view",
+      "from": "Analysis",
+      "to": "V"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Classification alternatives",
+      "items": [
+        "Success aggregates sentiment; classifier failure retains the item unclassified.",
+        "The source flow below shows both paths and isolated failure behavior."
+      ]
+    }
+  ]
+}

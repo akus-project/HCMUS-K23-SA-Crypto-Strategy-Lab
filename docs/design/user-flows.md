@@ -6,6 +6,15 @@
 
 **Purpose and scope:** Relate the four approved workspaces and their major outcomes. The arrows show possible navigation, not a mandatory sequence.
 
+**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+
+![User Flows 1 Archify diagram](../diagrams/user-flows-1.png)
+
+[Explore user flows 1](../diagrams/user-flows-1.html) | [Archify source](../diagrams/user-flows-1.json)
+
+<details>
+<summary>Original Mermaid source</summary>
+
 ```mermaid
 flowchart TD
     Start([Open dashboard]) --> Nav{Choose workspace}
@@ -23,11 +32,22 @@ flowchart TD
     Trades --> Highlight[Highlight matching trade on chart]
 ```
 
+</details>
+
 **Nodes and relationships:** The four workspace nodes are the tabs in the mockup. The result and trade nodes are required outcomes; their exact transition or presentation is not established by the mockup. Sources: [approved mockup](mockups/crypto-strategy-lab.html), [UI audit](ui-audit.md), [leaderboard: Entry traceability](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/leaderboard/spec.md), and [dashboard: Trade selection](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md). Whether the selected leaderboard result opens the Backtest screen is unresolved.
 
 ## 2. Realtime charts
 
 **Purpose and scope:** Show independent chart selection, live updates, overlays and recovery.
+
+**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+
+![User Flows 2 Archify diagram](../diagrams/user-flows-2.png)
+
+[Explore user flows 2](../diagrams/user-flows-2.html) | [Archify source](../diagrams/user-flows-2.json)
+
+<details>
+<summary>Original Mermaid source</summary>
 
 ```mermaid
 flowchart TD
@@ -50,11 +70,22 @@ flowchart TD
     M --> B
 ```
 
+</details>
+
 **Nodes and relationships:** One chart's selection does not reload the other charts; the dashboard supports up to four. Recovery and stale display apply to the affected stream; other streams continue. Sources: [realtime dashboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md), [market data](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md), [Realtime screen](mockups/screens/01-realtime.jpg). Loading and empty designs are called for by the [UI workflow](figma-workflow.md), but exact behavior for an empty historical response remains unspecified.
 
 ## 3. Strategy configuration and bounded discovery
 
 **Purpose and scope:** Show selecting strategies, combining them and running, monitoring or pausing a bounded search.
+
+**Archify setup view.** The original flow below retains search progress, pause/resume, failure, and completion paths. See also the [search run lifecycle](../architecture/state-machines.md#search-run).
+
+![User Flows 3 Archify diagram](../diagrams/user-flows-3.png)
+
+[Explore user flows 3](../diagrams/user-flows-3.html) | [Archify source](../diagrams/user-flows-3.json)
+
+<details>
+<summary>Original Mermaid source</summary>
 
 ```mermaid
 flowchart TD
@@ -80,11 +111,22 @@ flowchart TD
     R --> T[View context leaderboard]
 ```
 
+</details>
+
 **Nodes and relationships:** The generator skips duplicate candidates, and resume does not retest completed candidates. Missing strategy input produces HOLD; changing parameters creates a new version. An individual strategy can be backtested; whether a single selection is valid as a *search space* is not explicitly specified. Sources: [strategy engine](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-engine/spec.md), [strategy search](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md), [Discovery screen](mockups/screens/02-discovery.jpg). Placement and details of pause/resume and stop-condition controls remain open.
 
 ## 4. Backtest and trade inspection
 
 **Purpose and scope:** Show the user-requested simulation, outcomes and selection of a trade.
+
+**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+
+![User Flows 4 Archify diagram](../diagrams/user-flows-4.png)
+
+[Explore user flows 4](../diagrams/user-flows-4.html) | [Archify source](../diagrams/user-flows-4.json)
+
+<details>
+<summary>Original Mermaid source</summary>
 
 ```mermaid
 flowchart TD
@@ -105,11 +147,22 @@ flowchart TD
     L --> M
 ```
 
+</details>
+
 **Nodes and relationships:** Signals use a closed candle and execute at the next open; fees and slippage apply on entry and exit. A result records dataset identity, strategy version and parameters, execution assumptions, seed, engine version and code revision. Sources: [backtesting](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md), [dashboard: Trade selection](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md), [Backtest screen](mockups/screens/03-backtest.jpg). Failure presentation, progress and the exact way to inspect all recorded inputs are not specified. Net P/L and other metrics follow the existing design, not fictional values shown in the mockup.
 
 ## 5. Leaderboard and experiment traceability
 
 **Purpose and scope:** Show comparable results, sorting and the inspection of the evidence behind a rank.
+
+**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+
+![User Flows 5 Archify diagram](../diagrams/user-flows-5.png)
+
+[Explore user flows 5](../diagrams/user-flows-5.html) | [Archify source](../diagrams/user-flows-5.json)
+
+<details>
+<summary>Original Mermaid source</summary>
 
 ```mermaid
 flowchart TD
@@ -126,11 +179,22 @@ flowchart TD
     I --> J[Review metrics and trades]
 ```
 
+</details>
+
 **Nodes and relationships:** Different contexts are not mixed; failed, incomplete or invalid results are excluded. The default K is 10, and a requested K is configurable. Score ties use return, drawdown, then completion time. Score changes re-rank stored results without rerunning backtests; no user control for changing the formula is specified. Sources: [leaderboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/leaderboard/spec.md), [backtesting](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md), [Discovery screen](mockups/screens/02-discovery.jpg). Empty-state copy, controls for K and dataset context, and entry-detail presentation need design review.
 
 ## 6. News and sentiment
 
 **Purpose and scope:** Show the user-visible news and sentiment outcomes, including isolated provider and classifier failures.
+
+**Archify presentation view.** The original flow below distinguishes successful classification, unclassified items, empty windows, and provider failure.
+
+![User Flows 6 Archify diagram](../diagrams/user-flows-6.png)
+
+[Explore user flows 6](../diagrams/user-flows-6.html) | [Archify source](../diagrams/user-flows-6.json)
+
+<details>
+<summary>Original Mermaid source</summary>
 
 ```mermaid
 flowchart TD
@@ -154,6 +218,8 @@ flowchart TD
     Detail --> END
     Q -->|Provider unavailable| ERR[Report news failure; charts and backtests continue]
 ```
+
+</details>
 
 **Nodes and relationships:** Collection is background activity, not a user-started crawl. A neutral zero snapshot applies when there is no news in the window; an item that failed classification remains unclassified. The exact response when news exists but no item has a classification is unspecified beyond retaining the items and reporting failure. The distribution and snapshot are required; the exact controls for choosing coin and window are unresolved. A sentiment strategy can be selected as part of strategy configuration, but the semantics of the mockup's “Use in strategy” button are not specified. Sources: [news sentiment](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md), [News screen](mockups/screens/04-news.jpg), [proposal](../../openspec/changes/bootstrap-crypto-strategy-lab/proposal.md).
 

@@ -1,0 +1,300 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "C4 L3: Worker role components",
+    "locale": "en",
+    "output": "docs/diagrams/component-view-2.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab",
+      "revision": "a31e6724cf5abaeb6d6808b3616a71988b1cb345"
+    }
+  },
+  "components": [
+    {
+      "id": "Claim",
+      "type": "backend",
+      "label": "Durable job claim / lease",
+      "pos": [
+        40,
+        270
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/component-view.md",
+          "line": 25
+        }
+      ]
+    },
+    {
+      "id": "Search",
+      "type": "backend",
+      "label": "Bounded search / random…",
+      "pos": [
+        310,
+        45
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/component-view.md",
+          "line": 25
+        }
+      ],
+      "sublabel": "Bounded search / random generator"
+    },
+    {
+      "id": "Backtest",
+      "type": "backend",
+      "label": "Backtest / evaluator",
+      "pos": [
+        310,
+        240
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/component-view.md",
+          "line": 26
+        }
+      ]
+    },
+    {
+      "id": "News",
+      "type": "backend",
+      "label": "News collection / sentiment",
+      "pos": [
+        310,
+        465
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/component-view.md",
+          "line": 27
+        }
+      ]
+    },
+    {
+      "id": "Strategy",
+      "type": "backend",
+      "label": "Strategy registry / composites",
+      "pos": [
+        600,
+        240
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/component-view.md",
+          "line": 29
+        }
+      ]
+    },
+    {
+      "id": "Rank",
+      "type": "backend",
+      "label": "Leaderboard ranking",
+      "pos": [
+        600,
+        45
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/component-view.md",
+          "line": 30
+        }
+      ]
+    },
+    {
+      "id": "Process",
+      "type": "backend",
+      "label": "Bounded process pool",
+      "pos": [
+        600,
+        410
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/component-view.md",
+          "line": 32
+        }
+      ]
+    },
+    {
+      "id": "Model",
+      "type": "backend",
+      "label": "Separately bounded FinBERT…",
+      "pos": [
+        600,
+        570
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/component-view.md",
+          "line": 33
+        }
+      ],
+      "sublabel": "Separately bounded FinBERT adapter"
+    },
+    {
+      "id": "DB",
+      "type": "database",
+      "label": "PostgreSQL",
+      "pos": [
+        900,
+        240
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/component-view.md",
+          "line": 35
+        }
+      ]
+    },
+    {
+      "id": "RSS",
+      "type": "external",
+      "label": "Configured RSS feed",
+      "pos": [
+        900,
+        570
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/component-view.md",
+          "line": 39
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "edge1",
+      "from": "Claim",
+      "to": "Search"
+    },
+    {
+      "id": "edge2",
+      "from": "Claim",
+      "to": "Backtest"
+    },
+    {
+      "id": "edge3",
+      "from": "Claim",
+      "to": "News"
+    },
+    {
+      "id": "edge4",
+      "from": "Search",
+      "to": "Claim",
+      "label": "\"Candidate jobs\""
+    },
+    {
+      "id": "edge5",
+      "from": "Backtest",
+      "to": "Strategy",
+      "label": "\"Pure analyze(context)\""
+    },
+    {
+      "id": "edge6",
+      "from": "Backtest",
+      "to": "Rank",
+      "label": "\"Completed metrics\""
+    },
+    {
+      "id": "edge7",
+      "from": "News",
+      "to": "Strategy",
+      "label": "\"Sentiment snapshot\""
+    },
+    {
+      "id": "edge8",
+      "from": "Backtest",
+      "to": "Process"
+    },
+    {
+      "id": "edge9",
+      "from": "News",
+      "to": "Model"
+    },
+    {
+      "id": "edge10",
+      "from": "Claim",
+      "to": "DB"
+    },
+    {
+      "id": "edge11",
+      "from": "Backtest",
+      "to": "DB"
+    },
+    {
+      "id": "edge12",
+      "from": "Rank",
+      "to": "DB"
+    },
+    {
+      "id": "edge13",
+      "from": "News",
+      "to": "DB"
+    },
+    {
+      "id": "edge14",
+      "from": "News",
+      "to": "RSS"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Worker role",
+      "wraps": [
+        "Claim",
+        "Search",
+        "Backtest",
+        "News",
+        "Strategy",
+        "Rank",
+        "Process",
+        "Model"
+      ]
+    }
+  ]
+}

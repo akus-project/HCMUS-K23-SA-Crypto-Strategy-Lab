@@ -2,6 +2,15 @@
 
 **Purpose:** show the chosen runtime split and communication boundaries. This is not an Azure deployment claim. Source: [active design decisions 1, 3, 4, 8, 10, 11](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md).
 
+**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+
+![Logical View Archify diagram](../diagrams/logical-view.png)
+
+[Explore logical view](../diagrams/logical-view.html) | [Archify source](../diagrams/logical-view.json)
+
+<details>
+<summary>Original Mermaid source</summary>
+
 ```mermaid
 flowchart LR
   User["Dashboard user"] -->|"Browser interaction"| Web["React / TypeScript dashboard\nVite, Lightweight Charts"]
@@ -13,5 +22,7 @@ flowchart LR
   API -->|"Historical HTTP; live WebSocket"| Binance["Binance"]
   Worker -->|"HTTP RSS fetch"| RSS["Configured feed"]
 ```
+
+</details>
 
 The API and worker are separate processes of **one Python package**, not independent services. PostgreSQL is the durable handoff; transient `LISTEN/NOTIFY` signals API fan-out, and reconnecting clients refetch state. The API alone writes live candles. CPU-heavy backtests use a bounded process pool in the worker; model inference has separate bounded capacity and never runs on the API event loop. FastAPI and SQLAlchemy stay at adapter boundaries. Static web asset hosting and Azure placement are not selected. References: [market](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md), [search](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md), [UI approval](../design/approvals.md).
