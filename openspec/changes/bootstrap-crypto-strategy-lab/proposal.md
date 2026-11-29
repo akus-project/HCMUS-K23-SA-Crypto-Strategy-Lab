@@ -10,7 +10,7 @@ verification loop that every later feature builds on.
 
 ## What Changes
 
-- Establish a Go modular monolith with two runtime roles: an HTTP/WebSocket API and a
+- Establish a Python/FastAPI modular monolith with two runtime roles: an HTTP/WebSocket API and a
   background worker.
 - Ingest normalized market data for BTCUSDT and ETHUSDT: 1m base candles aggregated to
   5m, 15m, 1h, and 4h, with historical backfill, a live Binance stream, reconnect, and
@@ -26,13 +26,13 @@ verification loop that every later feature builds on.
   explicit stop conditions and progress reporting.
 - Add a leaderboard keyed by symbol, timeframe, and dataset, ranked by a documented score
   with a Top-K view, raw metrics, and sortable views.
-- Add a news pipeline with a provider port, normalized news storage, an in-Go sentiment
+- Add a news pipeline with a provider port, normalized news storage, a pretrained sentiment
   classifier, sentiment snapshots, sentiment distribution, and a sentiment strategy.
 - Add Postgres persistence, a durable job queue, structured logs and metrics, and GitHub
   Actions verification.
 
 **Out of scope:** real-money order execution, authentication and multi-user accounts,
-additional exchanges, domain-guided, genetic, or LLM-based search, stop loss, take profit,
+additional exchanges, domain-guided, genetic, Bayesian, or LLM-based search, stop loss, take profit,
 trailing stop, position sizing, leverage, SMC and Wyckoff strategies, microservices, Kafka
 or Redis, runtime model training, and a mobile client.
 
@@ -61,7 +61,7 @@ None. This is the first change and no capabilities exist yet.
 
 ## Impact
 
-This change introduces the Go backend, React/TypeScript dashboard, Postgres schema,
+This change introduces the Python/FastAPI backend, React/TypeScript dashboard, Postgres schema,
 Binance integration, and GitHub Actions workflows. There is no existing application code
 or spec to migrate. The change is intentionally large for a greenfield bootstrap; it will
 be implemented as a walking skeleton plus phased increments so each architectural
@@ -77,3 +77,10 @@ boundary is proven before the next module is added.
   available so a different ranking can be applied without re-running backtests.
 - Live Binance is the demo data path. A recorded-candle replay adapter exists for
   deterministic tests and CI, not as a second demo path.
+
+## Verification
+
+Planned checks are `CI / spec`, `CI / lint`, `CI / unit`, `CI / integration`,
+`CI / build`, `CI / web`, and `CI / docs`. Local checks run in Ubuntu/Docker;
+passing Actions run URLs are required before implementation tasks are complete.
+No CI workflow exists yet, so these are planned gates, not passing evidence.

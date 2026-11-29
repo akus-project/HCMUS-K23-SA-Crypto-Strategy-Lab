@@ -3,7 +3,7 @@ schema: spec-driven
 # Project context is injected into every OpenSpec planning step.
 # Keep only constraints an agent cannot infer by reading the code.
 context: |
-  Confirmed stack: React, TypeScript, Vite and Lightweight Charts; Go; PostgreSQL; Azure.
+  Confirmed stack: React, TypeScript, Vite and Lightweight Charts; Python/FastAPI; PostgreSQL; Azure.
   Local development uses Docker on Ubuntu. Do not invent setup commands or dependency versions.
   The project brief and course sources in ../sources/ define the architecture problem; preserve every applicable requirement and distinguish examples from mandatory MVP scope.
   Keep market and news provider formats behind boundaries, strategy and search logic replaceable, and experiment inputs and versions traceable. Plan recovery, bounded work and evidence for asynchronous flows.

@@ -1,0 +1,137 @@
+﻿# Crypto Strategy Lab: Architecture Summary
+
+Crypto Strategy Lab is a single-user research dashboard for ingesting crypto market
+and news data, combining strategies, running reproducible backtests, and ranking results.
+The project demonstrates architecture quality rather than trading profitability.
+
+This summary reflects the owner-approved Python/FastAPI revision of 2026-11-29.
+The authoritative scope is the proposal and seven delta specs under
+`openspec/changes/bootstrap-crypto-strategy-lab/`; implementation decisions are in
+`design.md`. This document does not establish additional course requirements.
+
+## Stack and Runtime Boundaries
+
+- React, TypeScript, Vite, and Lightweight Charts form a thin frontend.
+- One Python package/image provides an API role and a worker role. FastAPI/Uvicorn owns
+  HTTP/WebSocket delivery; the API role owns the single live Binance ingester.
+- PostgreSQL stores candles, versions, experiments, trades, search state, durable jobs,
+  leaderboard entries, news, and sentiment. SQLAlchemy and async psycopg implement storage.
+- Workers use bounded process execution for backtests and separate bounded capacity for
+  sentiment. Strategies, simulation, and evaluation never run in UI components.
+- Docker on Ubuntu remains the local environment; Azure remains the cloud choice.
+  Exact setup commands, package versions, and Azure deployment are not yet established.
+
+```mermaid
+flowchart TD
+    Binance[Binance REST and WebSocket] --> Market[API role: market adapter and ingestion]
+    Market --> DB[(PostgreSQL)]
+    Market --> Hub[API role: WebSocket hub]
+    UI[React dashboard] -->|REST commands and queries| API[FastAPI]
+    API --> DB
+    Hub -->|Candles and state updates| UI
+    Registry[Pure strategies and explicit registry] --> Search[Worker: bounded random search]
+    Search -->|Persist candidates and jobs| DB
+    DB -->|Claim durable jobs| Dispatcher[Worker dispatcher]
+    Dispatcher --> Pool[Bounded backtest process pool]
+    Pool -->|Trades and metrics| Dispatcher
+    Dispatcher -->|Commit results and ranking| DB
+    DB -.->|NOTIFY then refetch| Hub
+    RSS[English RSS provider] --> News[Worker: news adapter and storage]
+    News --> DB
+    News --> Model[Separately bounded FinBERT inference]
+    Model -->|Versioned sentiment and snapshots| DB
+    DB -->|Frozen dataset and available context| Dispatcher
+```
+
+The event dispatcher is local to a process. A process pool returns results to its parent;
+it does not share an asyncio.Queue or an in-memory EventBus with the API. Notifications
+follow committed data and are not the durable work record.
+
+## Functional Modules
+
+| Module | Documented MVP behavior |
+|---|---|
+| Market data | BTCUSDT and ETHUSDT; 1m base candles aggregated to 5m/15m/1h/4h; historical backfill, reconnect, gaps, deduplication, and symbol failure isolation |
+| Dashboard | Up to four independent charts, volume, overlays, signals, entry/exit markers, matching-trade highlighting, stale and error states |
+| Strategy contract | Pure BUY/SELL/HOLD decisions from supplied context; missing required inputs return HOLD |
+| Registry | Explicit startup registration and immutable definitions; new code requires deployment/restart |
+| Composite strategies | Majority with tie-to-HOLD and weighted scores with configurable thresholds |
+| Search | Seeded random candidates, deduplication, explicit stop conditions, progress, pause/resume, and candidate failure isolation |
+| Backtesting | One simulated long/short position; next-candle-open execution; reversals, fees, slippage, final close, and reproducible trades |
+| Evaluation | Total return, net P/L, win rate, maximum drawdown, trade count, profit factor, and Sharpe; documented empty/null cases |
+| Leaderboard | Context-scoped Top-K (default 10), documented score and tie-breaks, raw metrics, sortable views, and re-ranking without rerunning backtests |
+| News | One English RSS provider, normalized articles, canonical-URL deduplication, published/crawl timestamps, and provider failure isolation |
+| Sentiment | Pretrained financial classification, signed score separate from confidence, published-time snapshots and distributions, plus a sentiment strategy |
+
+## Search, Backtest, and Ranking Flow
+
+1. A user starts a search for a symbol, timeframe, frozen dataset, seed, and stop limits.
+2. The worker generates unique candidates from registered strategies and parameters and
+   persists them before queuing durable backtest jobs.
+3. A dispatcher claims jobs with bounded in-flight work, loads the inputs, and submits
+   picklable inputs to process workers. Strategies perform no I/O.
+4. Simulation emits trades; the evaluator computes metrics independently of strategy type.
+5. The parent commits experiment/trade results and updates the context's leaderboard.
+6. PostgreSQL notifies the API, which pushes changes over WebSocket. Reconnecting clients
+   refetch state; missing a notification does not lose the experiment.
+7. The loop stops at a configured candidate, time, or no-improvement limit. Pause stops
+   new submissions; persisted progress and expired-job recovery avoid losing completed work.
+
+No search runs without a stop condition. One failed candidate or news/model failure
+must not stop unrelated charts or technical backtests.
+
+## Ranking and Reproducibility
+
+Only comparable symbol/timeframe/dataset-range results share a leaderboard. The default
+score normalizes return, win rate, and risk before applying weights of 0.5, 0.2, and 0.3;
+see `design.md` for exact units and clamp functions. Ties use higher total return, lower
+maximum drawdown, then earlier completion. Raw percentage values must not be combined
+without the documented normalization.
+
+Retain immutable strategy definitions and parameters; dataset content hashes and range;
+fees/slippage; seed; engine version; code revision; and resulting trades/metrics.
+Sentiment results also identify the pinned model and score-mapping version. A new
+strategy parameter set creates a new version; changed data cannot reuse an old result.
+
+FinBERT confidence is in [0,1]. The adapter derives signed direction from
+`P(positive) - P(negative)`, using zero for neutral classification. No news yields a
+neutral snapshot; inference failure leaves an item unclassified. The strategy reads
+snapshots and never calls the model.
+
+## MVP Boundaries and Approved UI
+
+Included: both supported symbols, four technical strategies, composites, simulated
+long/short backtests, random search, durable jobs, leaderboard, RSS sentiment, and the
+sentiment strategy integrated through the same contract.
+
+Extensions: additional exchanges/symbols, MACD/SMC/Wyckoff, domain-guided/genetic/Bayesian/
+LLM search, runtime hot-loading, stop-loss/take-profit/trailing-stop, configurable sizing,
+leverage/margin/funding, real-money execution, accounts, external brokers, and microservices.
+A replaceability scenario is not a commitment to implement each extension in the MVP.
+
+UI v0.1 remains approved: `docs/design/mockups/crypto-strategy-lab.html`, tokens in
+`docs/design/design-tokens.json`, approval in `docs/design/approvals.md`. Realtime,
+Discovery, Backtest, and News screens retain their approved layout. Component libraries
+do not authorize new screens, visual changes, or out-of-scope controls.
+
+## Architecture Evidence and Deliverables
+
+- Contract and import-boundary checks demonstrate new strategy/provider implementations
+  without engine changes and prevent strategies from importing I/O adapters.
+- Golden backtests and stored input snapshots prove simulation and rerun behavior.
+- Integration checks cover durable queue concurrency/recovery, reconnect/backfill,
+  failure isolation, search bounds, and leaderboard updates.
+- A path toward 100,000 candidates requires measured CPU, memory, serialization, queue,
+  and database evidence; worker count alone is not a capacity proof.
+- README, architecture diagrams, ADRs, demo script, and the approved UI pack remain
+  deliverables. ADRs explain the two roles, durable queue/process pool, explicit registry,
+  aggregation, execution assumptions, WebSocket backpressure, and sentiment boundary.
+- Local checks run in Ubuntu/Docker; required Actions jobs are `CI / spec`, `CI / lint`,
+  `CI / unit`, `CI / integration`, `CI / build`, `CI / web`, and `CI / docs`.
+
+The repository is still planning-only. There is no application or CI workflow yet.
+Checkboxes require implementation and linked verification evidence, not documentation
+claims. Python/package compatibility, model revision/license/footprint, RSS source,
+concurrency limits, measured capacity, and Azure deployment remain open implementation
+planning details. Course section references from the original report have not been
+verified against the reference PDF or unavailable `../sources` directory.
