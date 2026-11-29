@@ -1,0 +1,15 @@
+# Architectural decisions
+
+These short records summarize decisions already present in the [active OpenSpec design](../../../openspec/changes/bootstrap-crypto-strategy-lab/design.md). They are documentation for review, not independent approval or implementation evidence. For the complete rejected alternatives, API surface, dependency inventory and trade-offs, read that design. Open questions are collected in the [architecture overview](../README.md#decisions-that-remain-open).
+
+| Decision | Why now / when applicable | Rejected approach | Consequence |
+|---|---|---|---|
+| [ADR-001: Python package and two roles](001-python-two-roles.md) | Rich chart backend and sentiment inference, with realtime separated from CPU work | Go plus Python sidecar; one in-memory process | Shared release; bounded background work required |
+| [ADR-002: PostgreSQL queue](002-postgres-queue.md) | Durable search/backtest orchestration with one stateful dependency | Redis/RabbitMQ/Kafka or in-memory queue | Database contention and recovery semantics need tests |
+| [ADR-003: ports and startup registry](003-ports-and-registry.md) | Add strategies/providers without changing evaluation | Dynamic loading or provider formats in core | Deployment/restart for new strategy; contract tests |
+| [ADR-004: market stream and aggregation](004-market-stream.md) | One normalized source for live and historical candles | Independent streams per timeframe | Aggregation writes and reconnect/backfill work |
+| [ADR-005: pretrained sentiment](005-sentiment.md) | News MVP without training pipeline | Custom training or hosted inference | Model assets, license and throughput need review |
+| [ADR-006: backtest execution](006-backtest-execution.md) | Comparable, replayable historical results | Opaque backtesting library | Explicit execution rules; simulated short is optimistic |
+| [ADR-007: WebSocket backpressure](007-websocket-backpressure.md) | Four live charts without unbounded client buffers | Polling or unbounded fan-out | Conflation can skip intermediate open-candle updates |
+
+The selected React/TypeScript dashboard, eventual leaderboard read model and explicit backtest execution semantics are also recorded in the active design. New ADRs should be added only when a decision is resolved, with its source and approval distinguished from a proposal.
