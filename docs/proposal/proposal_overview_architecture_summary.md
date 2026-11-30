@@ -17,6 +17,19 @@
 - Docker on Ubuntu remains the local environment; Azure remains the cloud choice.
   Exact setup commands, package versions, and Azure deployment are not yet established.
 
+**Archify presentation views.** The combined topology is shown as container and worker component views. The original source below retains all connections.
+
+![Proposed dashboard, API, worker, and PostgreSQL containers](../artifacts/archify/structure/logical-view.png)
+
+[Explore c4 container view](../artifacts/archify/structure/logical-view.html) | [Archify source](../artifacts/archify/structure/logical-view.json)
+
+![Proposed worker role components and dependencies](../artifacts/archify/structure/component-view-2.png)
+
+[Explore worker component view](../artifacts/archify/structure/component-view-2.html) | [Archify source](../artifacts/archify/structure/component-view-2.json)
+
+<details>
+<summary>Original Mermaid source</summary>
+
 ```mermaid
 flowchart TD
     Binance[Binance REST and WebSocket] --> Market[API role: market adapter and ingestion]
@@ -39,12 +52,23 @@ flowchart TD
     DB -->|Frozen dataset and available context| Dispatcher
 ```
 
+</details>
+
 - **API role:** Owns Binance ingestion, REST endpoints, and WebSocket fan-out.
 - **Worker role:** Runs search, durable jobs, bounded backtests, and separately bounded sentiment inference.
 - **PostgreSQL:** Stores state and durable work; notifications follow committed changes.
 - **Process boundary:** Pool results return to the parent; in-memory queues and event dispatchers are process-local.
 
 ## Feature Breakdown
+
+**Archify presentation view.** The original source below retains the complete topology and wording.
+
+![MVP capability tree Archify diagram](../artifacts/archify/capabilities/proposal-feature-tree.png)
+
+[Explore mvp capability tree](../artifacts/archify/capabilities/proposal-feature-tree.html) | [Archify source](../artifacts/archify/capabilities/proposal-feature-tree.json)
+
+<details>
+<summary>Original Mermaid source</summary>
 
 ```mermaid
 flowchart TD
@@ -60,6 +84,8 @@ flowchart TD
     News --> Sentiment[Sentiment strategy]
 ```
 
+</details>
+
 - **Market and charts:** Historical and live candles feed independently selected chart contexts.
 - **Strategy composition:** Technical and sentiment strategies produce signals individually or in composites.
 - **Discovery:** Random search evaluates candidates within explicit limits.
@@ -67,6 +93,19 @@ flowchart TD
 - **News:** Classified articles produce snapshots and sentiment signals.
 
 ## Market Data and Dashboard Flow
+
+**Archify presentation views.** The data path and recovery lifecycle are shown separately. The original source below retains the aggregation and REST branches.
+
+![Market data flow Archify diagram](../artifacts/archify/data/data-flow-market.png)
+
+[Explore market data flow](../artifacts/archify/data/data-flow-market.html) | [Archify source](../artifacts/archify/data/data-flow-market.json)
+
+![Proposed market stream recovery states](../artifacts/archify/process/state-machines-2-market.png)
+
+[Explore market recovery lifecycle](../artifacts/archify/process/state-machines-2-market.html) | [Archify source](../artifacts/archify/process/state-machines-2-market.json)
+
+<details>
+<summary>Original Mermaid source</summary>
 
 ```mermaid
 flowchart LR
@@ -82,10 +121,21 @@ flowchart LR
     Recovery --> Base
 ```
 
+</details>
+
 - The adapter normalizes BTCUSDT and ETHUSDT data; stored candle identities prevent duplicates.
 - Each chart receives its selected context. Disconnections leave the latest candles visible with a stale indicator.
 
 ## Strategy Composition
+
+**Archify presentation view.** Four technical strategies are grouped in the image. The original source below names each one.
+
+![Strategy composition Archify diagram](../artifacts/archify/capabilities/proposal-strategy-composition.png)
+
+[Explore strategy composition](../artifacts/archify/capabilities/proposal-strategy-composition.html) | [Archify source](../artifacts/archify/capabilities/proposal-strategy-composition.json)
+
+<details>
+<summary>Original Mermaid source</summary>
 
 ```mermaid
 flowchart LR
@@ -100,10 +150,21 @@ flowchart LR
     Signal --> Engine[Backtest engine]
 ```
 
+</details>
+
 - Strategies consume supplied context and remain independent of database and network access.
 - Missing required input returns HOLD; majority ties return HOLD. Definitions and parameters are versioned.
 
 ## News and Sentiment Flow
+
+**Archify presentation view.** The original source below retains the complete topology and wording.
+
+![News data flow Archify diagram](../artifacts/archify/data/data-flow-news.png)
+
+[Explore news data flow](../artifacts/archify/data/data-flow-news.html) | [Archify source](../artifacts/archify/data/data-flow-news.json)
+
+<details>
+<summary>Original Mermaid source</summary>
 
 ```mermaid
 flowchart LR
@@ -115,6 +176,8 @@ flowchart LR
     Snapshot --> UI[News dashboard]
     Snapshot --> Strategy[Sentiment strategy]
 ```
+
+</details>
 
 - Confidence is distinct from signed direction; neutral classifications use a zero signed score.
 - Articles remain stored without a sentiment result if inference fails. Empty windows produce neutral snapshots.
@@ -137,6 +200,15 @@ flowchart LR
 
 ## Search, Backtest, and Ranking Flow
 
+**Archify presentation view.** The original source below retains the complete topology and wording.
+
+![Proposed search, backtest, and ranking sequence](../artifacts/archify/process/process-view-2.png)
+
+[Explore search and backtest sequence](../artifacts/archify/process/process-view-2.html) | [Archify source](../artifacts/archify/process/process-view-2.json)
+
+<details>
+<summary>Original Mermaid source</summary>
+
 ```mermaid
 sequenceDiagram
     actor User
@@ -154,6 +226,8 @@ sequenceDiagram
     DB-->>API: Notify after commit
     API-->>User: Push progress and leaderboard
 ```
+
+</details>
 
 - The sequence shows one candidate; the worker repeats within the run’s configured stop conditions.
 - PostgreSQL holds durable progress. Reconnecting clients refetch state and expired work can be reclaimed.

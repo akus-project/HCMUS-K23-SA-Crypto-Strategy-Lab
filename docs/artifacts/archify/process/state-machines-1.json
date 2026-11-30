@@ -1,0 +1,96 @@
+{
+  "schema_version": 3,
+  "diagram_type": "lifecycle",
+  "meta": {
+    "title": "Search run lifecycle",
+    "locale": "en",
+    "output": "docs/artifacts/archify/process/state-machines-1.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab",
+      "revision": "a31e6724cf5abaeb6d6808b3616a71988b1cb345"
+    }
+  },
+  "mainPath": [
+    "Running",
+    "Completed"
+  ],
+  "states": [
+    {
+      "id": "Running",
+      "type": "start",
+      "label": "Running",
+      "sources": [
+        {
+          "path": "docs/architecture/state-machines.md",
+          "line": 9
+        }
+      ]
+    },
+    {
+      "id": "Paused",
+      "type": "waiting",
+      "label": "Paused",
+      "sources": [
+        {
+          "path": "docs/architecture/state-machines.md",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "id": "Completed",
+      "type": "success",
+      "label": "Completed",
+      "sources": [
+        {
+          "path": "docs/architecture/state-machines.md",
+          "line": 12
+        }
+      ]
+    },
+    {
+      "id": "Failed",
+      "type": "failure",
+      "label": "Failed",
+      "sources": [
+        {
+          "path": "docs/architecture/state-machines.md",
+          "line": 13
+        }
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "id": "trans1",
+      "from": "Running",
+      "to": "Paused",
+      "label": "pause"
+    },
+    {
+      "id": "trans2",
+      "from": "Paused",
+      "to": "Running",
+      "label": "resume"
+    },
+    {
+      "id": "trans3",
+      "from": "Running",
+      "to": "Completed",
+      "label": "stop condition reached"
+    },
+    {
+      "id": "trans4",
+      "from": "Running",
+      "to": "Failed",
+      "label": "cannot make progress"
+    },
+    {
+      "id": "trans5",
+      "from": "Running",
+      "to": "Running",
+      "label": "success or isolated failure"
+    }
+  ]
+}

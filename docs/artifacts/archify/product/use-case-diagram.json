@@ -1,0 +1,281 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Product use cases: capability map",
+    "locale": "en",
+    "output": "docs/artifacts/archify/product/use-case-diagram.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab",
+      "revision": "a31e6724cf5abaeb6d6808b3616a71988b1cb345"
+    }
+  },
+  "components": [
+    {
+      "id": "User",
+      "type": "external",
+      "label": "Dashboard user",
+      "sublabel": "Single product actor",
+      "pos": [
+        40,
+        270
+      ],
+      "size": [
+        220,
+        72
+      ],
+      "sources": [
+        {
+          "path": "docs/design/use-case-diagram.md",
+          "line": 12,
+          "end_line": 12
+        }
+      ]
+    },
+    {
+      "id": "Charts",
+      "type": "frontend",
+      "label": "Realtime charts",
+      "sublabel": "Select context, overlays, trade markers",
+      "pos": [
+        330,
+        40
+      ],
+      "size": [
+        220,
+        72
+      ],
+      "sources": [
+        {
+          "path": "docs/design/use-case-diagram.md",
+          "line": 16,
+          "end_line": 18
+        }
+      ]
+    },
+    {
+      "id": "Strategy",
+      "type": "backend",
+      "label": "Strategy configuration",
+      "sublabel": "Individual, composite, sentiment",
+      "pos": [
+        330,
+        190
+      ],
+      "size": [
+        220,
+        72
+      ],
+      "sources": [
+        {
+          "path": "docs/design/use-case-diagram.md",
+          "line": 19,
+          "end_line": 19
+        },
+        {
+          "path": "docs/design/use-case-diagram.md",
+          "line": 29,
+          "end_line": 29
+        }
+      ]
+    },
+    {
+      "id": "Backtest",
+      "type": "backend",
+      "label": "Backtest",
+      "sublabel": "Run and inspect experiments and trades",
+      "pos": [
+        330,
+        340
+      ],
+      "size": [
+        220,
+        72
+      ],
+      "sources": [
+        {
+          "path": "docs/design/use-case-diagram.md",
+          "line": 20,
+          "end_line": 22
+        }
+      ]
+    },
+    {
+      "id": "Search",
+      "type": "backend",
+      "label": "Bounded search",
+      "sublabel": "Progress, pause, resume",
+      "pos": [
+        330,
+        490
+      ],
+      "size": [
+        220,
+        72
+      ],
+      "sources": [
+        {
+          "path": "docs/design/use-case-diagram.md",
+          "line": 23,
+          "end_line": 25
+        }
+      ]
+    },
+    {
+      "id": "Leaderboard",
+      "type": "backend",
+      "label": "Leaderboard",
+      "sublabel": "Sort and inspect ranked inputs",
+      "pos": [
+        640,
+        340
+      ],
+      "size": [
+        220,
+        72
+      ],
+      "sources": [
+        {
+          "path": "docs/design/use-case-diagram.md",
+          "line": 26,
+          "end_line": 27
+        }
+      ]
+    },
+    {
+      "id": "News",
+      "type": "backend",
+      "label": "News and sentiment",
+      "sublabel": "View, collect and classify",
+      "pos": [
+        640,
+        490
+      ],
+      "size": [
+        220,
+        72
+      ],
+      "sources": [
+        {
+          "path": "docs/design/use-case-diagram.md",
+          "line": 28,
+          "end_line": 28
+        },
+        {
+          "path": "docs/design/use-case-diagram.md",
+          "line": 31,
+          "end_line": 31
+        }
+      ]
+    },
+    {
+      "id": "Binance",
+      "type": "external",
+      "label": "Binance",
+      "sublabel": "Market data provider",
+      "pos": [
+        950,
+        40
+      ],
+      "size": [
+        220,
+        72
+      ],
+      "sources": [
+        {
+          "path": "docs/design/use-case-diagram.md",
+          "line": 13,
+          "end_line": 13
+        }
+      ]
+    },
+    {
+      "id": "NewsProvider",
+      "type": "external",
+      "label": "News provider",
+      "sublabel": "Configured RSS source",
+      "pos": [
+        950,
+        490
+      ],
+      "size": [
+        220,
+        72
+      ],
+      "sources": [
+        {
+          "path": "docs/design/use-case-diagram.md",
+          "line": 14,
+          "end_line": 14
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "use1",
+      "from": "User",
+      "to": "Charts"
+    },
+    {
+      "id": "use2",
+      "from": "User",
+      "to": "Strategy"
+    },
+    {
+      "id": "use3",
+      "from": "User",
+      "to": "Backtest"
+    },
+    {
+      "id": "use4",
+      "from": "User",
+      "to": "Search"
+    },
+    {
+      "id": "use5",
+      "from": "User",
+      "to": "Leaderboard"
+    },
+    {
+      "id": "use6",
+      "from": "User",
+      "to": "News"
+    },
+    {
+      "id": "market-data",
+      "from": "Charts",
+      "to": "Binance",
+      "label": "Uses market data"
+    },
+    {
+      "id": "news-source",
+      "from": "News",
+      "to": "NewsProvider",
+      "label": "Collects RSS"
+    },
+    {
+      "id": "search-backtest",
+      "from": "Search",
+      "to": "Backtest",
+      "label": "includes evaluation"
+    },
+    {
+      "id": "ranked-inspection",
+      "from": "Leaderboard",
+      "to": "Backtest",
+      "label": "inspect result"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "UML source of truth",
+      "items": [
+        "The PlantUML below retains every individual use case and include/extend relationship.",
+        "This map groups them into six presentation capabilities."
+      ]
+    }
+  ]
+}

@@ -1,0 +1,174 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "Process: news and sentiment",
+    "locale": "en",
+    "output": "docs/artifacts/archify/process/process-view-3.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab",
+      "revision": "a31e6724cf5abaeb6d6808b3616a71988b1cb345"
+    }
+  },
+  "participants": [
+    {
+      "id": "F",
+      "type": "external",
+      "label": "Configured RSS feed",
+      "sources": [
+        {
+          "path": "docs/architecture/process-view.md",
+          "line": 74
+        }
+      ]
+    },
+    {
+      "id": "N",
+      "type": "backend",
+      "label": "Worker / news",
+      "sources": [
+        {
+          "path": "docs/architecture/process-view.md",
+          "line": 75
+        }
+      ]
+    },
+    {
+      "id": "M",
+      "type": "backend",
+      "label": "Bounded FinBERT adapter",
+      "sources": [
+        {
+          "path": "docs/architecture/process-view.md",
+          "line": 76
+        }
+      ]
+    },
+    {
+      "id": "D",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sources": [
+        {
+          "path": "docs/architecture/process-view.md",
+          "line": 77
+        }
+      ]
+    },
+    {
+      "id": "A",
+      "type": "backend",
+      "label": "API",
+      "sources": [
+        {
+          "path": "docs/architecture/process-view.md",
+          "line": 78
+        }
+      ]
+    },
+    {
+      "id": "U",
+      "type": "external",
+      "label": "User",
+      "sources": [
+        {
+          "path": "docs/architecture/process-view.md",
+          "line": 79
+        }
+      ]
+    }
+  ],
+  "messages": [
+    {
+      "id": "msg1",
+      "from": "F",
+      "to": "N",
+      "y": 160,
+      "label": "Feed items",
+      "variant": "return"
+    },
+    {
+      "id": "msg2",
+      "from": "N",
+      "to": "D",
+      "y": 205,
+      "label": "Normalize and deduplicate by URL",
+      "variant": "default"
+    },
+    {
+      "id": "msg3",
+      "from": "N",
+      "to": "M",
+      "y": 250,
+      "label": "Classify article text",
+      "variant": "default"
+    },
+    {
+      "id": "msg4",
+      "from": "M",
+      "to": "N",
+      "y": 295,
+      "label": "Label, confidence, signed score",
+      "variant": "return"
+    },
+    {
+      "id": "msg5",
+      "from": "N",
+      "to": "D",
+      "y": 340,
+      "label": "Store classification + snapshot",
+      "variant": "default"
+    },
+    {
+      "id": "msg6",
+      "from": "N",
+      "to": "D",
+      "y": 385,
+      "label": "Retain unclassified item",
+      "variant": "default"
+    },
+    {
+      "id": "msg7",
+      "from": "U",
+      "to": "A",
+      "y": 430,
+      "label": "View news/sentiment",
+      "variant": "default"
+    },
+    {
+      "id": "msg8",
+      "from": "A",
+      "to": "D",
+      "y": 475,
+      "label": "Read items, distribution, snapshot",
+      "variant": "default"
+    },
+    {
+      "id": "msg9",
+      "from": "D",
+      "to": "A",
+      "y": 520,
+      "label": "Stored view or neutral zero when no recent news",
+      "variant": "return"
+    },
+    {
+      "id": "msg10",
+      "from": "A",
+      "to": "U",
+      "y": 565,
+      "label": "News state, market/backtest remain available",
+      "variant": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "amber",
+      "title": "Branch reading",
+      "items": [
+        "Bracketed conditions represent exclusive alternatives, not consecutive execution.",
+        "The linked source sequence retains the full message text."
+      ]
+    }
+  ]
+}
