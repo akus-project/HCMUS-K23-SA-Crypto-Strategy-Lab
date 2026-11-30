@@ -1,4 +1,4 @@
-FROM python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64
+FROM python:3.12.16-slim-bookworm@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64 AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -8,9 +8,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 RUN python -m pip install --no-cache-dir --root-user-action=ignore uv==0.13.10
-COPY pyproject.toml uv.lock ./
-COPY src ./src
+COPY backend/pyproject.toml backend/uv.lock ./
+COPY backend/src ./src
+COPY migrations ./migrations
+
+FROM base AS dev
+RUN uv sync --locked --extra dev --no-editable
+ENV PATH="/app/.venv/bin:${PATH}"
+
+FROM base AS runtime
 RUN uv sync --locked --no-dev --no-editable
+ENV PATH="/app/.venv/bin:${PATH}"
 
 USER 10001:10001
 EXPOSE 8000
