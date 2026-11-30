@@ -20,7 +20,7 @@ The API normalizes Binance data before it reaches the browser. Workers claim job
 2. [Context](architecture/context-view.md), [containers](architecture/logical-view.md), and [components](architecture/component-view.md) explain actors, runtime roles, and module ownership.
 3. [Process](architecture/process-view.md), [data flow](architecture/data-flow.md), and [states](architecture/state-machines.md) follow live data, experiments, jobs, and failure paths.
 4. [Domain model](architecture/domain-model.md) and [storage](architecture/storage-view.md) explain records and the proposed logical schema.
-5. [Architecture overview](architecture/README.md), [quality attributes](architecture/quality-attributes.md), [operations](architecture/deployment-view.md), and [ADRs](architecture/adr/README.md) explain trade-offs and open decisions.
+5. [Architecture overview](architecture/README.md), [quality attributes](architecture/quality-attributes.md), [operations](architecture/deployment-view.md), [ADRs](architecture/adr/README.md), and the [decision gates](architecture/decision-gates.md) explain trade-offs and open decisions.
 
 ## Documentation map
 
@@ -98,4 +98,4 @@ Each diagram link opens its PNG. The JSON is the editable Archify source; the sa
 
 The [OpenSpec proposal](../openspec/changes/bootstrap-crypto-strategy-lab/proposal.md) defines scope; its [design](../openspec/changes/bootstrap-crypto-strategy-lab/design.md) records the selected architecture. The proposed capability specs cover [market data](../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md), [realtime dashboard](../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md), [strategy engine](../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-engine/spec.md), [backtesting](../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md), [search](../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md), [leaderboard](../openspec/changes/bootstrap-crypto-strategy-lab/specs/leaderboard/spec.md), and [news sentiment](../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md). No living spec is in `openspec/specs/` yet.
 
-The [ADR index](architecture/adr/README.md) summarizes selected decisions. [Architecture open decisions](architecture/README.md#decisions-that-remain-open) include end-of-data backtest semantics, historical sentiment provenance, nullable ranking metrics, job scheduling, and Azure placement. Diagrams do not settle these questions.
+The [ADR index](architecture/adr/README.md) summarizes selected decisions. [Architecture decision gates](architecture/decision-gates.md) track unresolved capability decisions and when they must be settled. The end-of-data backtest rule has been accepted and is recorded in ADR-006. Diagrams do not settle requirements or open decisions.

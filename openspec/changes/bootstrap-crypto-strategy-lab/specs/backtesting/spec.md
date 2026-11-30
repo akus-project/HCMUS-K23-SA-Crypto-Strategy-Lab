@@ -53,6 +53,18 @@ execute a signal at the next candle open after the signal candle closes.
 - **WHEN** a signal is generated from a candle close
 - **THEN** the entry or exit executes at the next candle open, not at the signal candle's close
 
+### Requirement: End-of-data position closure
+
+The system SHALL close any open position at the final candle close, applying the configured
+exit slippage and fee. The closure SHALL be included in closed-trade metrics and SHALL
+increment the closed-trade count.
+
+#### Scenario: Open position at end of dataset
+
+- **GIVEN** a position remains open when the final candle closes
+- **WHEN** the backtest completes
+- **THEN** the system closes it at the final candle close after exit slippage, applies the exit fee, records a closed trade, and includes it in net profit or loss, win rate, and trade count
+
 ### Requirement: Performance metrics
 
 The system SHALL compute total return, net profit or loss in quote currency, win rate,

@@ -208,7 +208,7 @@ The engine walks candles in ascending open-time order:
 - Long and short are simulated; shorting is not a real borrow.
 - Position notional is 100% of current equity, with no leverage.
 - A reversal closes the current position and opens the opposite.
-- An open position at the end is marked to market at the final close.
+- Any open position is force-closed at the final candle close. The closure applies the configured exit slippage and fee, is included in closed-trade metrics, and increments the closed-trade count.
 - Fees and slippage are configured in basis points per side.
 - Experiments store a dataset content hash so a changed candle set cannot reuse an old
   result.
@@ -497,9 +497,10 @@ The change creates the module, the package tree above, SQL migrations, CI workfl
 React dashboard, and the operational files (`Dockerfile`, `docker-compose.yml`, `.env.example`,
 `README.md`, `docs/adr/`). Entrypoints are `backend/src/lab/api.py`,
 `backend/src/lab/worker.py`, `migrations/`, `web/`, and `.github/workflows/`.
-No application code exists to migrate or delete. This revision replaces the Go
-package/binary, Goose/depguard, and custom trained sentiment design. Generated skills
-are left unchanged.
+No application code exists to migrate or delete. This specification supersedes the
+earlier draft's proposed Go module/binary, Goose/depguard tooling, and custom-trained
+sentiment design; none of those are part of the active architecture. Generated skills are
+left unchanged.
 
 ## Risks / Trade-offs
 
@@ -553,16 +554,20 @@ this change are additive. Compose volumes can be recreated for a clean demo.
   `docs/design/mockups/crypto-strategy-lab.html`, and the approval record in
   `docs/design/approvals.md`.
 
-## Reviewed Findings and Open Decisions
+## Decision Gates
 
-The owner approved Python/FastAPI on 2026-11-29 and this documentation revision set.
-Vite, the approved UI, random-only MVP search, durable jobs, and the sentiment strategy
-remain in scope. The two reports summarize the plan; OpenSpec artifacts own behavior
-and implementation decisions.
+Python/FastAPI was approved on 2026-11-29. The repository owner approved force-closing
+any open backtest position at the final candle close, with exit fees/slippage applied and
+the result counted as a closed trade, on 2026-11-30. Vite, the approved UI, random-only
+MVP search, durable jobs, and the sentiment strategy remain in scope.
 
-Still to verify: compatible Python/package versions and Linux wheels; pinned FinBERT
-revision, license and model footprint; initial RSS source and content availability;
-bounded backtest/inference concurrency and measured capacity; exact Azure deployment.
-Section references in the reports are not proof of course requirements: the configured
-`../sources` directory is unavailable. The reference PDF in `docs/proposal/` remains a
-source for a separate requirements audit. No new Azure topology is selected here.
+No unresolved decision blocks the repository scaffold and harness in PR2: that work is
+limited to the already selected stack and module boundaries and does not implement
+capability-specific semantics. Decisions listed in
+[`docs/architecture/decision-gates.md`](../../../docs/architecture/decision-gates.md)
+must be resolved at their stated gates before the affected capability is implemented.
+Package compatibility and Linux wheel availability are validation inputs for dependency
+selection during bootstrap, not approval to install dependencies in this change. The
+course brief is available at `docs/proposal/Crypto Strategy Lab – Reference.pdf`; the
+configured external `../sources` directory is unavailable in this checkout, so traceability
+uses the repository copy and records the course brief's explicit MVP scope.
