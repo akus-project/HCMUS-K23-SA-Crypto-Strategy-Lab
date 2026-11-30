@@ -2,11 +2,11 @@
 
 **Scope:** trust boundaries and explicit omissions for the proposed single-user demo. The [proposal](../../openspec/changes/bootstrap-crypto-strategy-lab/proposal.md) excludes authentication, multi-user accounts and real-money execution. No security control is verified.
 
-**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+The trust view marks external inputs and the limits of the single-user demo.
 
-![Security View Archify diagram](../diagrams/security-view.png)
+![Proposed trust boundaries for external providers and stored data](../artifacts/archify/operations/security-view.png)
 
-[Explore security view](../diagrams/security-view.html) | [Archify source](../diagrams/security-view.json)
+[Explore security view](../artifacts/archify/operations/security-view.html) | [Archify source](../artifacts/archify/operations/security-view.json)
 
 <details>
 <summary>Original Mermaid source</summary>

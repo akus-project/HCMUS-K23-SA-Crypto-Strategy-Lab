@@ -4,11 +4,11 @@
 
 ## Search run
 
-**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+The run lifecycle shows progress, pause/resume, and terminal states.
 
-![State Machines 1 Archify diagram](../diagrams/state-machines-1.png)
+![Proposed search-run state transitions](../artifacts/archify/process/state-machines-1.png)
 
-[Explore state machines 1](../diagrams/state-machines-1.html) | [Archify source](../diagrams/state-machines-1.json)
+[Explore state machines 1](../artifacts/archify/process/state-machines-1.html) | [Archify source](../artifacts/archify/process/state-machines-1.json)
 
 <details>
 <summary>Original Mermaid source</summary>
@@ -31,15 +31,15 @@ The spec requires state, tested count, current candidate and failure count. A fa
 
 ## Market stream and durable job
 
-**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+The market lifecycle shows stream loss and backfill before live delivery resumes.
 
-![Market stream Archify diagram](../diagrams/state-machines-2-market.png)
+![Proposed market stream recovery states](../artifacts/archify/process/state-machines-2-market.png)
 
-[Explore market stream](../diagrams/state-machines-2-market.html) | [Archify source](../diagrams/state-machines-2-market.json)
+[Explore market stream](../artifacts/archify/process/state-machines-2-market.html) | [Archify source](../artifacts/archify/process/state-machines-2-market.json)
 
-![Durable job Archify diagram](../diagrams/state-machines-2-job.png)
+![Proposed durable-job state transitions](../artifacts/archify/process/state-machines-2-job.png)
 
-[Explore durable job](../diagrams/state-machines-2-job.html) | [Archify source](../diagrams/state-machines-2-job.json)
+[Explore durable job](../artifacts/archify/process/state-machines-2-job.html) | [Archify source](../artifacts/archify/process/state-machines-2-job.json)
 
 <details>
 <summary>Original Mermaid source</summary>

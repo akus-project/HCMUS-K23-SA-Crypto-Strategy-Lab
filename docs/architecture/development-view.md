@@ -2,6 +2,12 @@
 
 **Scope:** planned source organization and verification workflow from [active design decision 2](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md), [AGENTS](../../AGENTS.md) and [GitHub workflow](../../openspec/github-issues.md). The directories below are proposed and do not currently exist.
 
+The worker component view illustrates the proposed module boundary; the source tree below has not been created.
+
+![Proposed component view 2 diagram](../artifacts/archify/structure/component-view-2.png)
+
+[Editable Archify source](../artifacts/archify/structure/component-view-2.json) | [Interactive view](../artifacts/archify/structure/component-view-2.html)
+
 ```text
 backend/pyproject.toml
 backend/src/lab/{api.py,worker.py,kernel/,market/,strategy/,backtest/,search/,leaderboard/,news/,platform/}

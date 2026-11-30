@@ -2,6 +2,12 @@
 
 These short records summarize decisions already present in the [active OpenSpec design](../../../openspec/changes/bootstrap-crypto-strategy-lab/design.md). They are documentation for review, not independent approval or implementation evidence. For the complete rejected alternatives, API surface, dependency inventory and trade-offs, read that design. Open questions are collected in the [architecture overview](../README.md#decisions-that-remain-open).
 
+The container view locates the principal decisions in one proposed runtime. Each record below explains why its boundary was selected.
+
+![Proposed logical view diagram](../../artifacts/archify/structure/logical-view.png)
+
+[Editable Archify source](../../artifacts/archify/structure/logical-view.json) | [Interactive view](../../artifacts/archify/structure/logical-view.html)
+
 | Decision | Why now / when applicable | Rejected approach | Consequence |
 |---|---|---|---|
 | [ADR-001: Python package and two roles](001-python-two-roles.md) | Rich chart backend and sentiment inference, with realtime separated from CPU work | Go plus Python sidecar; one in-memory process | Shared release; bounded background work required |

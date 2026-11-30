@@ -1,5 +1,13 @@
 # ADR-006: explicit backtest execution and simulated short
 
+Why the backtest engine uses explicit execution rules; the end-of-data rule remains unresolved and nothing is implemented.
+
+The sequence places signal evaluation before persisted trades, metrics, and ranking.
+
+![Proposed process view 2 diagram](../../artifacts/archify/process/process-view-2.png)
+
+[Editable Archify source](../../artifacts/archify/process/process-view-2.json) | [Interactive view](../../artifacts/archify/process/process-view-2.html)
+
 **Status:** selected in active OpenSpec design, with an unresolved end-of-data rule; unimplemented.
 
 **Decision:** Evaluate a strategy after candle N closes and execute at candle N+1 open, with configured per-side fees/slippage, at most one position, and reversal closing before opening the opposite side. The Python engine and evaluator remain explicit modules rather than an opaque backtesting DSL.

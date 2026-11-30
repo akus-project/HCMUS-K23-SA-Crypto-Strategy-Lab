@@ -2,11 +2,11 @@
 
 **Purpose:** show the proposed system boundary and external information sources. [Source requirements](../../openspec/changes/bootstrap-crypto-strategy-lab/proposal.md) and [use cases](../design/use-case-diagram.md).
 
-**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+The context view identifies the researcher, the lab boundary, and the two external data sources. The original Mermaid block below retains the exact edge labels.
 
-![Context View Archify diagram](../diagrams/context-view.png)
+![Proposed researcher and external provider boundary](../artifacts/archify/structure/context-view.png)
 
-[Explore context view](../diagrams/context-view.html) | [Archify source](../diagrams/context-view.json)
+[Explore context view](../artifacts/archify/structure/context-view.html) | [Archify source](../artifacts/archify/structure/context-view.json)
 
 <details>
 <summary>Original Mermaid source</summary>

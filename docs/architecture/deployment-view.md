@@ -2,11 +2,11 @@
 
 **Scope:** selected local demo topology only. Azure is a chosen stack name in [config](../../openspec/config.yaml), with no approved Azure resource plan. No image, Compose file, or environment currently exists. Source: [active design decisions 1, 3, 4, 8](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md).
 
-**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+This view shows the selected local demo topology; it does not specify an Azure deployment.
 
-![Deployment View Archify diagram](../diagrams/deployment-view.png)
+![Proposed local Docker deployment topology](../artifacts/archify/operations/deployment-view.png)
 
-[Explore deployment view](../diagrams/deployment-view.html) | [Archify source](../diagrams/deployment-view.json)
+[Explore deployment view](../artifacts/archify/operations/deployment-view.html) | [Archify source](../artifacts/archify/operations/deployment-view.json)
 
 <details>
 <summary>Original Mermaid source</summary>

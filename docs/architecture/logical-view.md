@@ -2,11 +2,11 @@
 
 **Purpose:** show the chosen runtime split and communication boundaries. This is not an Azure deployment claim. Source: [active design decisions 1, 3, 4, 8, 10, 11](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md).
 
-**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+The container view separates the browser, API, worker, PostgreSQL, and external providers. The original Mermaid block below retains protocol labels.
 
-![Logical View Archify diagram](../diagrams/logical-view.png)
+![Proposed dashboard, API, worker, and PostgreSQL containers](../artifacts/archify/structure/logical-view.png)
 
-[Explore logical view](../diagrams/logical-view.html) | [Archify source](../diagrams/logical-view.json)
+[Explore logical view](../artifacts/archify/structure/logical-view.html) | [Archify source](../artifacts/archify/structure/logical-view.json)
 
 <details>
 <summary>Original Mermaid source</summary>

@@ -6,11 +6,11 @@
 
 **Purpose and scope:** Relate the four approved workspaces and their major outcomes. The arrows show possible navigation, not a mandatory sequence.
 
-**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+The overview connects the four approved workspaces with result and trade inspection.
 
-![User Flows 1 Archify diagram](../diagrams/user-flows-1.png)
+![Proposed navigation between four product workspaces](../artifacts/archify/product/user-flows-1.png)
 
-[Explore user flows 1](../diagrams/user-flows-1.html) | [Archify source](../diagrams/user-flows-1.json)
+[Explore user flows 1](../artifacts/archify/product/user-flows-1.html) | [Archify source](../artifacts/archify/product/user-flows-1.json)
 
 <details>
 <summary>Original Mermaid source</summary>
@@ -40,11 +40,11 @@ flowchart TD
 
 **Purpose and scope:** Show independent chart selection, live updates, overlays and recovery.
 
-**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+The realtime flow follows chart selection, live updates, and recovery.
 
-![User Flows 2 Archify diagram](../diagrams/user-flows-2.png)
+![Proposed realtime chart selection and recovery flow](../artifacts/archify/product/user-flows-2.png)
 
-[Explore user flows 2](../diagrams/user-flows-2.html) | [Archify source](../diagrams/user-flows-2.json)
+[Explore user flows 2](../artifacts/archify/product/user-flows-2.html) | [Archify source](../artifacts/archify/product/user-flows-2.json)
 
 <details>
 <summary>Original Mermaid source</summary>
@@ -80,9 +80,9 @@ flowchart TD
 
 **Archify setup view.** The original flow below retains search progress, pause/resume, failure, and completion paths. See also the [search run lifecycle](../architecture/state-machines.md#search-run).
 
-![User Flows 3 Archify diagram](../diagrams/user-flows-3.png)
+![Proposed strategy setup and bounded discovery flow](../artifacts/archify/product/user-flows-3.png)
 
-[Explore user flows 3](../diagrams/user-flows-3.html) | [Archify source](../diagrams/user-flows-3.json)
+[Explore user flows 3](../artifacts/archify/product/user-flows-3.html) | [Archify source](../artifacts/archify/product/user-flows-3.json)
 
 <details>
 <summary>Original Mermaid source</summary>
@@ -119,11 +119,11 @@ flowchart TD
 
 **Purpose and scope:** Show the user-requested simulation, outcomes and selection of a trade.
 
-**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+The backtest flow follows a request through result and trade inspection.
 
-![User Flows 4 Archify diagram](../diagrams/user-flows-4.png)
+![Proposed backtest and trade inspection flow](../artifacts/archify/product/user-flows-4.png)
 
-[Explore user flows 4](../diagrams/user-flows-4.html) | [Archify source](../diagrams/user-flows-4.json)
+[Explore user flows 4](../artifacts/archify/product/user-flows-4.html) | [Archify source](../artifacts/archify/product/user-flows-4.json)
 
 <details>
 <summary>Original Mermaid source</summary>
@@ -155,11 +155,11 @@ flowchart TD
 
 **Purpose and scope:** Show comparable results, sorting and the inspection of the evidence behind a rank.
 
-**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+The leaderboard flow follows context ranking to a traceable experiment.
 
-![User Flows 5 Archify diagram](../diagrams/user-flows-5.png)
+![Proposed leaderboard and experiment traceability flow](../artifacts/archify/product/user-flows-5.png)
 
-[Explore user flows 5](../diagrams/user-flows-5.html) | [Archify source](../diagrams/user-flows-5.json)
+[Explore user flows 5](../artifacts/archify/product/user-flows-5.html) | [Archify source](../artifacts/archify/product/user-flows-5.json)
 
 <details>
 <summary>Original Mermaid source</summary>
@@ -189,9 +189,9 @@ flowchart TD
 
 **Archify presentation view.** The original flow below distinguishes successful classification, unclassified items, empty windows, and provider failure.
 
-![User Flows 6 Archify diagram](../diagrams/user-flows-6.png)
+![Proposed news and sentiment flow](../artifacts/archify/product/user-flows-6.png)
 
-[Explore user flows 6](../diagrams/user-flows-6.html) | [Archify source](../diagrams/user-flows-6.json)
+[Explore user flows 6](../artifacts/archify/product/user-flows-6.html) | [Archify source](../artifacts/archify/product/user-flows-6.json)
 
 <details>
 <summary>Original Mermaid source</summary>

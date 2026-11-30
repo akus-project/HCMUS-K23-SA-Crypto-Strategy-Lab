@@ -1,6 +1,12 @@
 # Quality attributes
 
-**Scope:** proposed, falsifiable scenarios from the [course brief](../../../sources/Crypto Strategy Lab – Đồ án cuối kỳ.pdf) and [active design](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md). No measurement or CI result exists. Targets below come from specs or the design; missing targets are explicit.
+**Scope:** proposed, falsifiable scenarios from the [course brief](../proposal/Crypto%20Strategy%20Lab%20%E2%80%93%20Reference.pdf) and [active design](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md). No measurement or CI result exists. Targets below come from specs or the design; missing targets are explicit.
+
+The capacity view shows where the quality scenarios need bounded work and observation. The numbers in the table are requirements or proposed checks, not measurements.
+
+![Proposed scalability view diagram](../artifacts/archify/operations/scalability-view.png)
+
+[Editable Archify source](../artifacts/archify/operations/scalability-view.json) | [Interactive view](../artifacts/archify/operations/scalability-view.html)
 
 | Attribute and stimulus | Expected response | Proposed verification and evidence | Trade-off |
 |---|---|---|---|

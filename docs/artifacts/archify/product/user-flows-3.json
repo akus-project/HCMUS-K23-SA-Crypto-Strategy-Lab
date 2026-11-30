@@ -1,0 +1,243 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Strategy setup and search entry",
+    "locale": "en",
+    "output": "docs/artifacts/archify/product/user-flows-3.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab",
+      "revision": "a31e6724cf5abaeb6d6808b3616a71988b1cb345"
+    },
+    "legend": {
+      "entries": {
+        "backend": {
+          "label": "System action"
+        },
+        "frontend": {
+          "label": "Dashboard"
+        },
+        "external": {
+          "label": "External source"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "lane0",
+      "label": "Strategy setup"
+    },
+    {
+      "id": "lane1",
+      "label": "Alternative or error",
+      "variant": "exception"
+    },
+    {
+      "id": "lane2",
+      "label": "Search entry"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "A",
+      "lane": "lane0",
+      "col": 0,
+      "type": "frontend",
+      "label": "Open Discovery",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 61
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "lane": "lane0",
+      "col": 1,
+      "type": "backend",
+      "label": "Select strategies",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 61
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "lane": "lane0",
+      "col": 2,
+      "type": "backend",
+      "label": "Combine strategies?",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 62
+        }
+      ],
+      "icon": "decision"
+    },
+    {
+      "id": "D",
+      "lane": "lane0",
+      "col": 3,
+      "type": "backend",
+      "label": "Choose composite policy",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 63
+        }
+      ]
+    },
+    {
+      "id": "E",
+      "lane": "lane1",
+      "col": 3,
+      "type": "backend",
+      "label": "Use one strategy",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 64
+        }
+      ]
+    },
+    {
+      "id": "F",
+      "lane": "lane0",
+      "col": 4,
+      "type": "backend",
+      "label": "Set search bounds",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 65
+        }
+      ]
+    },
+    {
+      "id": "BT",
+      "lane": "lane1",
+      "col": 4,
+      "type": "external",
+      "label": "Continue to Backtest",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 66
+        }
+      ]
+    },
+    {
+      "id": "G",
+      "lane": "lane0",
+      "col": 5,
+      "type": "backend",
+      "label": "Stop condition set?",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 67
+        }
+      ],
+      "icon": "decision"
+    },
+    {
+      "id": "H",
+      "lane": "lane1",
+      "col": 5,
+      "type": "backend",
+      "label": "Reject run",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 68
+        }
+      ]
+    },
+    {
+      "id": "I",
+      "lane": "lane2",
+      "col": 5,
+      "type": "backend",
+      "label": "Evaluate candidates",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 70
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "from": "A",
+      "to": "B"
+    },
+    {
+      "id": "edge2",
+      "from": "B",
+      "to": "C"
+    },
+    {
+      "id": "edge3",
+      "from": "C",
+      "to": "D",
+      "label": "Yes"
+    },
+    {
+      "id": "edge4",
+      "from": "C",
+      "to": "E",
+      "label": "No"
+    },
+    {
+      "id": "edge5",
+      "from": "D",
+      "to": "F"
+    },
+    {
+      "id": "edge6",
+      "from": "E",
+      "to": "BT"
+    },
+    {
+      "id": "edge7",
+      "from": "F",
+      "to": "G"
+    },
+    {
+      "id": "edge8",
+      "from": "G",
+      "to": "H",
+      "label": "No"
+    },
+    {
+      "id": "edge9",
+      "from": "H",
+      "to": "F",
+      "role": "return"
+    },
+    {
+      "id": "edge10",
+      "from": "G",
+      "to": "I",
+      "label": "Yes"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Run continuation",
+      "items": [
+        "Candidate progress, pause and resume, failure, completion, and ranking continue in the detailed source flow below.",
+        "The search run lifecycle view also shows its status transitions."
+      ]
+    }
+  ]
+}

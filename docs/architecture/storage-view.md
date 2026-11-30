@@ -2,11 +2,11 @@
 
 **Status:** proposed PostgreSQL logical schema from [active design data model](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md); no migrations exist. Relationships do not assert a finalized key design.
 
-**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+The logical ERD groups proposed PostgreSQL records by ownership; it is not a migration or final physical schema.
 
-![Storage View Archify diagram](../diagrams/storage-view.png)
+![Proposed logical PostgreSQL entity relationship diagram](../artifacts/archify/data/storage-view.png)
 
-[Explore storage view](../diagrams/storage-view.html) | [Archify source](../diagrams/storage-view.json)
+[Explore storage view](../artifacts/archify/data/storage-view.html) | [Archify source](../artifacts/archify/data/storage-view.json)
 
 <details>
 <summary>Original Mermaid source</summary>

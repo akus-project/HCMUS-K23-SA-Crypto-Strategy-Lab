@@ -1,5 +1,13 @@
 # ADR-001: Python package with API and worker roles
 
+Why the API and worker run as separate roles from one Python package; this is a design decision, not implemented behavior.
+
+The diagram shows the two roles from one Python package and their shared PostgreSQL boundary.
+
+![Proposed logical view diagram](../../artifacts/archify/structure/logical-view.png)
+
+[Editable Archify source](../../artifacts/archify/structure/logical-view.json) | [Interactive view](../../artifacts/archify/structure/logical-view.html)
+
 **Status:** selected in active OpenSpec design, 2026-11-29; unimplemented.
 
 **Context:** The dashboard needs live HTTP/WebSocket delivery while backtests and FinBERT inference consume CPU and memory.

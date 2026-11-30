@@ -1,0 +1,202 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "C4 L2: Logical containers",
+    "locale": "en",
+    "output": "docs/artifacts/archify/structure/logical-view.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab",
+      "revision": "a31e6724cf5abaeb6d6808b3616a71988b1cb345"
+    }
+  },
+  "components": [
+    {
+      "id": "User",
+      "type": "external",
+      "label": "Dashboard user",
+      "pos": [
+        40,
+        220
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/logical-view.md",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "Web",
+      "type": "frontend",
+      "label": "React dashboard",
+      "pos": [
+        310,
+        220
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/logical-view.md",
+          "line": 7
+        }
+      ],
+      "sublabel": "TypeScript, Vite, charts"
+    },
+    {
+      "id": "API",
+      "type": "backend",
+      "label": "FastAPI API",
+      "pos": [
+        600,
+        220
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/logical-view.md",
+          "line": 9
+        }
+      ],
+      "sublabel": "HTTP, WS, live ingest"
+    },
+    {
+      "id": "DB",
+      "type": "database",
+      "label": "PostgreSQL",
+      "pos": [
+        900,
+        220
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/logical-view.md",
+          "line": 10
+        }
+      ],
+      "sublabel": "State and durable jobs"
+    },
+    {
+      "id": "Worker",
+      "type": "backend",
+      "label": "Python worker",
+      "pos": [
+        600,
+        430
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/logical-view.md",
+          "line": 11
+        }
+      ],
+      "sublabel": "Search, backtest, news"
+    },
+    {
+      "id": "Binance",
+      "type": "external",
+      "label": "Binance",
+      "pos": [
+        900,
+        45
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/logical-view.md",
+          "line": 13
+        }
+      ]
+    },
+    {
+      "id": "RSS",
+      "type": "external",
+      "label": "Configured feed",
+      "pos": [
+        900,
+        535
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/logical-view.md",
+          "line": 14
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "edge1",
+      "from": "User",
+      "to": "Web",
+      "label": "Browser"
+    },
+    {
+      "id": "edge2",
+      "from": "Web",
+      "to": "API",
+      "label": "REST + WebSocket"
+    },
+    {
+      "id": "edge3",
+      "from": "API",
+      "to": "DB",
+      "label": "SQL reads, writes, jobs"
+    },
+    {
+      "id": "edge4",
+      "from": "Worker",
+      "to": "DB",
+      "label": "Claims, results, NOTIFY"
+    },
+    {
+      "id": "edge5",
+      "from": "API",
+      "to": "Binance",
+      "label": "HTTP + live stream"
+    },
+    {
+      "id": "edge6",
+      "from": "Worker",
+      "to": "RSS",
+      "label": "RSS fetch"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Crypto Strategy Lab",
+      "wraps": [
+        "API",
+        "DB",
+        "Worker"
+      ]
+    }
+  ]
+}

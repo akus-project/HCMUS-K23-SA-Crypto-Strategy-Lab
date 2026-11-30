@@ -2,11 +2,11 @@
 
 **Scope:** conceptual entities and invariants from the seven [delta specs](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/) and [design](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md). This is not a physical schema.
 
-**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+This conceptual model shows the records needed to trace a strategy from definition to experiment, trade, ranking, and news classification.
 
-![Domain Model Archify diagram](../diagrams/domain-model.png)
+![Conceptual strategy, experiment, ranking, and news entities](../artifacts/archify/data/domain-model.png)
 
-[Explore domain model](../diagrams/domain-model.html) | [Archify source](../diagrams/domain-model.json)
+[Explore domain model](../artifacts/archify/data/domain-model.html) | [Archify source](../artifacts/archify/data/domain-model.json)
 
 <details>
 <summary>Original Mermaid source</summary>

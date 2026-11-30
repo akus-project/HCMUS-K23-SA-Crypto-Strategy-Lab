@@ -1,0 +1,190 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Deployment View",
+    "locale": "en",
+    "output": "docs/artifacts/archify/operations/deployment-view.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab",
+      "revision": "a31e6724cf5abaeb6d6808b3616a71988b1cb345"
+    }
+  },
+  "components": [
+    {
+      "id": "Browser",
+      "type": "external",
+      "label": "User browser: React dashboard",
+      "pos": [
+        40,
+        220
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/deployment-view.md",
+          "line": 7
+        }
+      ]
+    },
+    {
+      "id": "API",
+      "type": "backend",
+      "label": "FastAPI API",
+      "pos": [
+        310,
+        220
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/deployment-view.md",
+          "line": 7
+        }
+      ],
+      "sublabel": "Compose, live ingestion"
+    },
+    {
+      "id": "DB",
+      "type": "database",
+      "label": "PostgreSQL",
+      "pos": [
+        600,
+        220
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/deployment-view.md",
+          "line": 8
+        }
+      ],
+      "sublabel": "Durable state and jobs"
+    },
+    {
+      "id": "Worker",
+      "type": "backend",
+      "label": "Python worker",
+      "pos": [
+        310,
+        430
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/deployment-view.md",
+          "line": 9
+        }
+      ],
+      "sublabel": "Bounded compute + model"
+    },
+    {
+      "id": "Binance",
+      "type": "external",
+      "label": "Binance",
+      "pos": [
+        900,
+        45
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/deployment-view.md",
+          "line": 10
+        }
+      ]
+    },
+    {
+      "id": "Feed",
+      "type": "external",
+      "label": "Configured news feed",
+      "pos": [
+        900,
+        535
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/deployment-view.md",
+          "line": 11
+        }
+      ]
+    },
+    {
+      "id": "Assets",
+      "type": "frontend",
+      "label": "Vite build output",
+      "pos": [
+        40,
+        430
+      ],
+      "size": [
+        200,
+        70
+      ],
+      "sources": [
+        {
+          "path": "docs/architecture/deployment-view.md",
+          "line": 12
+        }
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "edge1",
+      "from": "Browser",
+      "to": "API",
+      "label": "\"HTTP REST / WebSocket\""
+    },
+    {
+      "id": "edge2",
+      "from": "API",
+      "to": "DB",
+      "label": "\"SQL / LISTEN\""
+    },
+    {
+      "id": "edge3",
+      "from": "Worker",
+      "to": "DB",
+      "label": "\"SQL / NOTIFY\""
+    },
+    {
+      "id": "edge4",
+      "from": "API",
+      "to": "Binance",
+      "label": "\"Outbound HTTP + WebSocket\""
+    },
+    {
+      "id": "edge5",
+      "from": "Worker",
+      "to": "Feed",
+      "label": "\"Outbound HTTPS RSS\""
+    },
+    {
+      "id": "edge6",
+      "from": "Browser",
+      "to": "Assets",
+      "label": "\"Static assets: host undecided\""
+    }
+  ]
+}

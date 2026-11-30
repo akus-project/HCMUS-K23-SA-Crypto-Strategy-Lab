@@ -1,8 +1,16 @@
 ﻿# Crypto Strategy Lab: Frameworks and Libraries
 
+This inventory explains planned technology choices and where they belong; it is not an installed dependency list.
+
 - **Decision:** Python/FastAPI approved on 2026-11-29.
 - **Requirements:** `openspec/changes/bootstrap-crypto-strategy-lab/specs/`.
 - **Architecture and trade-offs:** the change’s `design.md`.
+
+This runtime view places the proposed libraries in the browser, API, worker, and storage roles. Package versions remain unverified.
+
+![Proposed logical view diagram](../artifacts/archify/structure/logical-view.png)
+
+[Editable Archify source](../artifacts/archify/structure/logical-view.json) | [Interactive view](../artifacts/archify/structure/logical-view.html)
 
 ## Selected Stack
 

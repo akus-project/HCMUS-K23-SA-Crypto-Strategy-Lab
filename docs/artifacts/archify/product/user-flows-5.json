@@ -1,0 +1,249 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Leaderboard and traceability",
+    "locale": "en",
+    "output": "docs/artifacts/archify/product/user-flows-5.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab",
+      "revision": "a31e6724cf5abaeb6d6808b3616a71988b1cb345"
+    },
+    "legend": {
+      "entries": {
+        "backend": {
+          "label": "System action"
+        },
+        "frontend": {
+          "label": "Dashboard"
+        },
+        "external": {
+          "label": "External source"
+        }
+      }
+    }
+  },
+  "lanes": [
+    {
+      "id": "lane0",
+      "label": "Primary path"
+    },
+    {
+      "id": "lane1",
+      "label": "Alternative path"
+    },
+    {
+      "id": "lane2",
+      "label": "Error or recovery"
+    },
+    {
+      "id": "lane3",
+      "label": "Further outcome"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "A",
+      "lane": "lane0",
+      "col": 0,
+      "type": "frontend",
+      "label": "Open leaderboard",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 116
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "lane": "lane0",
+      "col": 1,
+      "type": "backend",
+      "label": "Select context",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 116
+        }
+      ],
+      "sublabel": "Symbol, timeframe, dataset"
+    },
+    {
+      "id": "C",
+      "lane": "lane0",
+      "col": 2,
+      "type": "backend",
+      "label": "Completed results?",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 117
+        }
+      ],
+      "sublabel": "Valid completed results exist?",
+      "icon": "decision"
+    },
+    {
+      "id": "D",
+      "lane": "lane0",
+      "col": 3,
+      "type": "backend",
+      "label": "No ranked entries",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 118
+        }
+      ]
+    },
+    {
+      "id": "E",
+      "lane": "lane1",
+      "col": 3,
+      "type": "frontend",
+      "label": "View Top-K + metrics",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 119
+        }
+      ],
+      "sublabel": "View Top-K, score and metrics"
+    },
+    {
+      "id": "F",
+      "lane": "lane0",
+      "col": 4,
+      "type": "backend",
+      "label": "User action or update",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 120
+        }
+      ],
+      "icon": "decision"
+    },
+    {
+      "id": "G",
+      "lane": "lane0",
+      "col": 5,
+      "type": "frontend",
+      "label": "Sort stored results",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 121
+        }
+      ],
+      "sublabel": "Show reordered stored results"
+    },
+    {
+      "id": "H",
+      "lane": "lane1",
+      "col": 5,
+      "type": "backend",
+      "label": "Update without reload",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 123
+        }
+      ],
+      "sublabel": "Update ranking without reload"
+    },
+    {
+      "id": "I",
+      "lane": "lane2",
+      "col": 5,
+      "type": "frontend",
+      "label": "Inspect experiment",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 125
+        }
+      ],
+      "sublabel": "Version, parameters, dataset"
+    },
+    {
+      "id": "J",
+      "lane": "lane3",
+      "col": 5,
+      "type": "backend",
+      "label": "Review metrics and trades",
+      "sources": [
+        {
+          "path": "docs/design/user-flows.md",
+          "line": 126
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "from": "A",
+      "to": "B"
+    },
+    {
+      "id": "edge2",
+      "from": "B",
+      "to": "C"
+    },
+    {
+      "id": "edge3",
+      "from": "C",
+      "to": "D",
+      "label": "No"
+    },
+    {
+      "id": "edge4",
+      "from": "C",
+      "to": "E",
+      "label": "Yes"
+    },
+    {
+      "id": "edge5",
+      "from": "E",
+      "to": "F"
+    },
+    {
+      "id": "edge6",
+      "from": "F",
+      "to": "G",
+      "label": "Sort by supported metric"
+    },
+    {
+      "id": "edge7",
+      "from": "G",
+      "to": "F",
+      "role": "return"
+    },
+    {
+      "id": "edge8",
+      "from": "F",
+      "to": "H",
+      "label": "New experiment completes"
+    },
+    {
+      "id": "edge9",
+      "from": "H",
+      "to": "F",
+      "role": "return"
+    },
+    {
+      "id": "edge10",
+      "from": "F",
+      "to": "I",
+      "label": "Select entry"
+    },
+    {
+      "id": "edge11",
+      "from": "I",
+      "to": "J"
+    }
+  ]
+}

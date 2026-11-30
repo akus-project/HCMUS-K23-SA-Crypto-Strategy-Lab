@@ -4,11 +4,11 @@
 
 ## Live chart and recovery
 
-**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+The live-chart sequence follows subscription, candle delivery, disconnect, and recovery.
 
-![Process View 1 Archify diagram](../diagrams/process-view-1.png)
+![Proposed live-chart subscription and recovery sequence](../artifacts/archify/process/process-view-1.png)
 
-[Explore process view 1](../diagrams/process-view-1.html) | [Archify source](../diagrams/process-view-1.json)
+[Explore process view 1](../artifacts/archify/process/process-view-1.html) | [Archify source](../artifacts/archify/process/process-view-1.json)
 
 <details>
 <summary>Original Mermaid source</summary>
@@ -44,11 +44,11 @@ The API owns normalization and gap recovery. Other charts keep their selections;
 
 ## Backtest, search and ranking
 
-**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+The search/backtest sequence follows job creation, bounded execution, persistence, and ranking.
 
-![Process View 2 Archify diagram](../diagrams/process-view-2.png)
+![Proposed search, backtest, and ranking sequence](../artifacts/archify/process/process-view-2.png)
 
-[Explore process view 2](../diagrams/process-view-2.html) | [Archify source](../diagrams/process-view-2.json)
+[Explore process view 2](../artifacts/archify/process/process-view-2.html) | [Archify source](../artifacts/archify/process/process-view-2.json)
 
 <details>
 <summary>Original Mermaid source</summary>
@@ -91,11 +91,11 @@ Search skips duplicate candidates, respects a bound, and preserves progress over
 
 ## News and sentiment
 
-**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+The news sequence follows collection, classification, and snapshot delivery.
 
-![Process View 3 Archify diagram](../diagrams/process-view-3.png)
+![Proposed news collection and sentiment sequence](../artifacts/archify/process/process-view-3.png)
 
-[Explore process view 3](../diagrams/process-view-3.html) | [Archify source](../diagrams/process-view-3.json)
+[Explore process view 3](../artifacts/archify/process/process-view-3.html) | [Archify source](../artifacts/archify/process/process-view-3.json)
 
 <details>
 <summary>Original Mermaid source</summary>

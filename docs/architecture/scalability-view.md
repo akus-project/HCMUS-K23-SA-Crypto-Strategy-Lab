@@ -2,11 +2,11 @@
 
 **Status:** design reasoning, no benchmark or capacity claim. Source: [course brief](../../../sources/Crypto Strategy Lab – Đồ án cuối kỳ.pdf) section 43 and [active design decision 8](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md).
 
-**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+The capacity view identifies the points where work and client updates must remain bounded.
 
-![Scalability View Archify diagram](../diagrams/scalability-view.png)
+![Proposed capacity limits across API, workers, and clients](../artifacts/archify/operations/scalability-view.png)
 
-[Explore scalability view](../diagrams/scalability-view.html) | [Archify source](../diagrams/scalability-view.json)
+[Explore scalability view](../artifacts/archify/operations/scalability-view.html) | [Archify source](../artifacts/archify/operations/scalability-view.json)
 
 <details>
 <summary>Original Mermaid source</summary>

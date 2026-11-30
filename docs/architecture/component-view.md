@@ -2,11 +2,11 @@
 
 **Scope:** component responsibilities in the proposed Python roles. Labels are logical modules, not claims about implemented files. Source: [active design decision 2](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md).
 
-**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+The API view shows request handling, live market ingestion, storage, and WebSocket delivery.
 
-![Component View 1 Archify diagram](../diagrams/component-view-1.png)
+![Proposed API role components and dependencies](../artifacts/archify/structure/component-view-1.png)
 
-[Explore component view 1](../diagrams/component-view-1.html) | [Archify source](../diagrams/component-view-1.json)
+[Explore component view 1](../artifacts/archify/structure/component-view-1.html) | [Archify source](../artifacts/archify/structure/component-view-1.json)
 
 <details>
 <summary>Original Mermaid source</summary>
@@ -30,11 +30,11 @@ flowchart LR
 
 The API owns input validation, live normalization, gap recovery, initial reads, commands and bounded WebSocket fan-out. Routes may use strategy, experiment, search, ranking and news services through public interfaces. Only the market module writes live candles. Notifications from the store are hints; clients refetch after reconnect. [Market](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md), [dashboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md).
 
-**Archify presentation view.** The original diagram source below preserves the detailed labels and paths for requirements review.
+The worker view shows durable job claims, bounded computation, ranking, and sentiment.
 
-![Component View 2 Archify diagram](../diagrams/component-view-2.png)
+![Proposed worker role components and dependencies](../artifacts/archify/structure/component-view-2.png)
 
-[Explore component view 2](../diagrams/component-view-2.html) | [Archify source](../diagrams/component-view-2.json)
+[Explore component view 2](../artifacts/archify/structure/component-view-2.html) | [Archify source](../artifacts/archify/structure/component-view-2.json)
 
 <details>
 <summary>Original Mermaid source</summary>

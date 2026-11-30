@@ -8,9 +8,9 @@ Show the interactions of the single dashboard user and external information prov
 
 **Archify capability map.** It groups related use cases for presentation. The original UML below retains every actor association and include/extend relationship.
 
-![Use Case Diagram Archify diagram](../diagrams/use-case-diagram.png)
+![Proposed researcher use cases and system boundary](../artifacts/archify/product/use-case-diagram.png)
 
-[Explore use case diagram](../diagrams/use-case-diagram.html) | [Archify source](../diagrams/use-case-diagram.json)
+[Explore use case diagram](../artifacts/archify/product/use-case-diagram.html) | [Archify source](../artifacts/archify/product/use-case-diagram.json)
 
 <details>
 <summary>Original PlantUML source</summary>

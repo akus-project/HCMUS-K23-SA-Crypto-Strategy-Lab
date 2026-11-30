@@ -1,5 +1,13 @@
 # ADR-007: WebSocket delivery and bounded client buffers
 
+Why live delivery needs bounded client queues and reconnect handling; this is a design decision, not implemented behavior.
+
+The live-chart sequence shows why fan-out and reconnect behavior need bounded client buffers.
+
+![Proposed process view 1 diagram](../../artifacts/archify/process/process-view-1.png)
+
+[Editable Archify source](../../artifacts/archify/process/process-view-1.json) | [Interactive view](../../artifacts/archify/process/process-view-1.html)
+
 **Status:** selected in active OpenSpec design; unimplemented.
 
 **Decision:** The browser uses one WebSocket connection with topic subscriptions. The API hub fans out live candles and UI-visible changes; each client has bounded buffering and slow-client conflation/drop. Initial state and recovery use REST/refetch.

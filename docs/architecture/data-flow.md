@@ -4,17 +4,17 @@
 
 **Archify presentation views.** The market, experiment, and news paths are separated for readability. The original diagram below retains all cross-path flows.
 
-![Market data Archify diagram](../diagrams/data-flow-market.png)
+![Market data Archify diagram](../artifacts/archify/data/data-flow-market.png)
 
-[Explore market data](../diagrams/data-flow-market.html) | [Archify source](../diagrams/data-flow-market.json)
+[Explore market data](../artifacts/archify/data/data-flow-market.html) | [Archify source](../artifacts/archify/data/data-flow-market.json)
 
-![Experiments and ranking Archify diagram](../diagrams/data-flow-experiments.png)
+![Experiments and ranking Archify diagram](../artifacts/archify/data/data-flow-experiments.png)
 
-[Explore experiments and ranking](../diagrams/data-flow-experiments.html) | [Archify source](../diagrams/data-flow-experiments.json)
+[Explore experiments and ranking](../artifacts/archify/data/data-flow-experiments.html) | [Archify source](../artifacts/archify/data/data-flow-experiments.json)
 
-![News and sentiment Archify diagram](../diagrams/data-flow-news.png)
+![News and sentiment Archify diagram](../artifacts/archify/data/data-flow-news.png)
 
-[Explore news and sentiment](../diagrams/data-flow-news.html) | [Archify source](../diagrams/data-flow-news.json)
+[Explore news and sentiment](../artifacts/archify/data/data-flow-news.html) | [Archify source](../artifacts/archify/data/data-flow-news.json)
 
 <details>
 <summary>Original Mermaid source</summary>

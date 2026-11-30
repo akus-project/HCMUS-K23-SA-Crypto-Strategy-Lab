@@ -19,13 +19,13 @@
 
 **Archify presentation views.** The combined topology is shown as container and worker component views. The original source below retains all connections.
 
-![C4 container view Archify diagram](../diagrams/logical-view.png)
+![Proposed dashboard, API, worker, and PostgreSQL containers](../artifacts/archify/structure/logical-view.png)
 
-[Explore c4 container view](../diagrams/logical-view.html) | [Archify source](../diagrams/logical-view.json)
+[Explore c4 container view](../artifacts/archify/structure/logical-view.html) | [Archify source](../artifacts/archify/structure/logical-view.json)
 
-![Worker component view Archify diagram](../diagrams/component-view-2.png)
+![Proposed worker role components and dependencies](../artifacts/archify/structure/component-view-2.png)
 
-[Explore worker component view](../diagrams/component-view-2.html) | [Archify source](../diagrams/component-view-2.json)
+[Explore worker component view](../artifacts/archify/structure/component-view-2.html) | [Archify source](../artifacts/archify/structure/component-view-2.json)
 
 <details>
 <summary>Original Mermaid source</summary>
@@ -63,9 +63,9 @@ flowchart TD
 
 **Archify presentation view.** The original source below retains the complete topology and wording.
 
-![MVP capability tree Archify diagram](../diagrams/proposal-feature-tree.png)
+![MVP capability tree Archify diagram](../artifacts/archify/capabilities/proposal-feature-tree.png)
 
-[Explore mvp capability tree](../diagrams/proposal-feature-tree.html) | [Archify source](../diagrams/proposal-feature-tree.json)
+[Explore mvp capability tree](../artifacts/archify/capabilities/proposal-feature-tree.html) | [Archify source](../artifacts/archify/capabilities/proposal-feature-tree.json)
 
 <details>
 <summary>Original Mermaid source</summary>
@@ -96,13 +96,13 @@ flowchart TD
 
 **Archify presentation views.** The data path and recovery lifecycle are shown separately. The original source below retains the aggregation and REST branches.
 
-![Market data flow Archify diagram](../diagrams/data-flow-market.png)
+![Market data flow Archify diagram](../artifacts/archify/data/data-flow-market.png)
 
-[Explore market data flow](../diagrams/data-flow-market.html) | [Archify source](../diagrams/data-flow-market.json)
+[Explore market data flow](../artifacts/archify/data/data-flow-market.html) | [Archify source](../artifacts/archify/data/data-flow-market.json)
 
-![Market recovery lifecycle Archify diagram](../diagrams/state-machines-2-market.png)
+![Proposed market stream recovery states](../artifacts/archify/process/state-machines-2-market.png)
 
-[Explore market recovery lifecycle](../diagrams/state-machines-2-market.html) | [Archify source](../diagrams/state-machines-2-market.json)
+[Explore market recovery lifecycle](../artifacts/archify/process/state-machines-2-market.html) | [Archify source](../artifacts/archify/process/state-machines-2-market.json)
 
 <details>
 <summary>Original Mermaid source</summary>
@@ -130,9 +130,9 @@ flowchart LR
 
 **Archify presentation view.** Four technical strategies are grouped in the image. The original source below names each one.
 
-![Strategy composition Archify diagram](../diagrams/proposal-strategy-composition.png)
+![Strategy composition Archify diagram](../artifacts/archify/capabilities/proposal-strategy-composition.png)
 
-[Explore strategy composition](../diagrams/proposal-strategy-composition.html) | [Archify source](../diagrams/proposal-strategy-composition.json)
+[Explore strategy composition](../artifacts/archify/capabilities/proposal-strategy-composition.html) | [Archify source](../artifacts/archify/capabilities/proposal-strategy-composition.json)
 
 <details>
 <summary>Original Mermaid source</summary>
@@ -159,9 +159,9 @@ flowchart LR
 
 **Archify presentation view.** The original source below retains the complete topology and wording.
 
-![News data flow Archify diagram](../diagrams/data-flow-news.png)
+![News data flow Archify diagram](../artifacts/archify/data/data-flow-news.png)
 
-[Explore news data flow](../diagrams/data-flow-news.html) | [Archify source](../diagrams/data-flow-news.json)
+[Explore news data flow](../artifacts/archify/data/data-flow-news.html) | [Archify source](../artifacts/archify/data/data-flow-news.json)
 
 <details>
 <summary>Original Mermaid source</summary>
@@ -202,9 +202,9 @@ flowchart LR
 
 **Archify presentation view.** The original source below retains the complete topology and wording.
 
-![Search and backtest sequence Archify diagram](../diagrams/process-view-2.png)
+![Proposed search, backtest, and ranking sequence](../artifacts/archify/process/process-view-2.png)
 
-[Explore search and backtest sequence](../diagrams/process-view-2.html) | [Archify source](../diagrams/process-view-2.json)
+[Explore search and backtest sequence](../artifacts/archify/process/process-view-2.html) | [Archify source](../artifacts/archify/process/process-view-2.json)
 
 <details>
 <summary>Original Mermaid source</summary>
