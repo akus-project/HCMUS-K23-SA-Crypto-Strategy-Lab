@@ -8,7 +8,7 @@ departing from and why.
 
 - Chosen stack: React, TypeScript, Vite, Lightweight Charts; Python/FastAPI; PostgreSQL; Azure.
 - Local development uses Docker on Ubuntu. Record exact setup commands when implemented.
-- The repository has a minimal runtime scaffold and local Make harness; PR3 owns GitHub Actions, and business features remain unimplemented.
+- The repository has a minimal runtime scaffold and local Make harness; `.github/workflows/ci.yml` owns PR checks, and business features remain unimplemented.
 - Repository tooling: OpenSpec (`schema: spec-driven`), Markdown, Git, and the GitHub CLI (`gh`).
 - `openspec/specs/` describes current behavior; `openspec/changes/` holds proposed work;
   `openspec/changes/archive/` is history.
@@ -31,10 +31,11 @@ Run from the repository root.
 - `openspec validate "<name>" --type change` — validate a change.
 - `gh issue view <number> --repo <owner/repo> --json number,title,state,body,url` — task checklist.
 - Resolve `<owner/repo>` from `git remote get-url origin`.
-- CI workflows remain out of scope until PR3. Use `make setup` and the local targets below; keep
-  OpenSpec tasks unchecked until their named Actions checks exist and pass.
-- Local gates: `make spec`, `lint`, `typecheck`, `unit`, `integration`, `build`, `web`, `docs`,
-  or `make validate` for the full sequence (Ubuntu/WSL with Docker).
+- CI uses `.github/workflows/ci.yml`; preserve its seven stable check names, full-SHA-pinned
+  actions, read-only token, and disposable test credentials. Use `make setup` and the local
+  targets below; keep OpenSpec tasks unchecked until their named Actions checks pass.
+- Local gates: `make spec`, `lint`, `typecheck`, `security`, `unit`, `integration`, `build`,
+  `web`, `docs`, or `make validate` for the full sequence (Ubuntu/WSL with Docker).
 
 ## Conventions
 

@@ -2,7 +2,7 @@
 
 This hub is the entry point for reviewing the proposed product and system. Read the diagram first, then follow the view for the behavior or decision you need. The [course brief](proposal/Crypto%20Strategy%20Lab%20%E2%80%93%20Reference.pdf), [active OpenSpec change](../openspec/changes/bootstrap-crypto-strategy-lab/), and [approved UI record](design/approvals.md) provide the underlying requirements and decisions.
 
-**Status:** The Python/FastAPI architecture is selected in the active design, and UI mockup v0.1 is approved. The seven capability specs describe proposed behavior. There is no application code, migration, running service, CI workflow, or measured performance. The architecture diagrams show an intended system.
+**Status:** The Python/FastAPI architecture is selected in the active design, and UI mockup v0.1 is approved. The seven capability specs describe proposed behavior. PR2 supplies a minimal application scaffold, migration framework, and Docker Compose development stack; PR3 adds seven pull-request quality gates. Business capabilities and measured performance are not yet implemented. The architecture diagrams show the intended product system.
 
 ## System at a glance
 

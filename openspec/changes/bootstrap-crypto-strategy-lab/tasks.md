@@ -2,9 +2,9 @@
 
 This checklist decomposes the active change into three ordered workstreams. All boxes are
 unchecked until the implementation exists and its stated evidence has been reviewed. The
-required Actions jobs named below are planned; none exists in the repository yet. Each
-task requires the listed local verification and passing linked Actions run before it is
-complete. Keep this checklist and Issue #1's `## Implementation Checklist` identical.
+required Actions jobs are defined in `.github/workflows/ci.yml`. Each task requires the
+listed local verification and passing linked Actions run before it is complete. Keep this
+checklist and Issue #1's `## Implementation Checklist` identical.
 
 For each behavior task in workstream 3, write the acceptance/contract tests first and run
 them to demonstrate the expected failure before implementing the behavior. Then make the
@@ -78,9 +78,18 @@ and invalid OpenSpec requirement. No GitHub Actions workflow exists in PR2 scope
 local results do not satisfy the named Actions checks. Leave 1.1-1.3 and all subsequent
 checklist items unchecked until the required PR3 checks pass and their run URLs are recorded.
 
-PR3 should add the planned `CI / spec`, `CI / lint`, `CI / unit`, `CI / integration`,
-`CI / build`, `CI / web`, and `CI / docs` workflows using the documented local commands.
-The local command mapping is `spec` → OpenSpec validation; `lint` → Python and web lint,
+PR3 defines `CI / spec`, `CI / lint`, `CI / unit`, `CI / integration`, `CI / build`,
+`CI / web`, and `CI / docs` using the documented local commands. Local PR3 verification on
+2026-12-01 used a fresh Compose project and disposable database credentials: `make validate`
+passed, including 8 unit and 5 PostgreSQL integration tests, image builds, web health/HTTP
+smoke, and links in 69 Markdown files. OpenSpec 1.13.1 validation passed. `make security`
+ran Trivy 0.76.2 and reported zero high/critical dependency findings and no detected secrets.
+A generated ignored `.env` with disposable random passwords also passed the scan. A temporary
+synthetic AWS key identifier caused `make security` to exit 1 with one critical secret
+finding; the temporary file was removed. `actionlint` 1.7.12 passed against
+`.github/workflows/ci.yml`. These local results do not satisfy the required Actions run
+evidence. Keep tasks 0.1-3.15 unchecked until their required Actions checks pass and URLs
+are recorded. The local command mapping is `spec` → OpenSpec validation; `lint` → Python and web lint,
 format, type, and import-boundary checks; `unit` → backend and documentation-checker unit
 tests; `integration` → PostgreSQL-backed service tests; `build` → Docker images; `web` →
 web image build plus HTTP smoke check; `docs` → Markdown link/anchor validation. Do not
