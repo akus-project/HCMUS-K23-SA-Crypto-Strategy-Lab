@@ -3,19 +3,32 @@
 .env.*
 !.env.example
 
-# OS
-.DS_Store
-Thumbs.db
+# Python environments and generated output
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
 
-# Go
-/bin/
-/dist/
-*.test
-
-# Frontend
+# JavaScript packages and builds
 node_modules/
 web/node_modules/
 web/dist/
+web/.vite/
+npm-debug.log*
 
-# Local output
+# Local worktrees and agent scratch
+.worktrees/
+.superpowers/
+
+# OS and local output
+.DS_Store
+Thumbs.db
 *.log
+/dist/
