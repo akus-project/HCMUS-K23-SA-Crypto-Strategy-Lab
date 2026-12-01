@@ -1,0 +1,1 @@
+"""Strategy search bounded context."""

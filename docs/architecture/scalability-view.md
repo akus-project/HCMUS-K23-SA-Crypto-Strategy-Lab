@@ -1,6 +1,6 @@
 # Scalability view
 
-**Status:** design reasoning, no benchmark or capacity claim. Source: [course brief](../../../sources/Crypto Strategy Lab – Đồ án cuối kỳ.pdf) section 43 and [active design decision 8](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md).
+**Status:** design reasoning, no benchmark or capacity claim. Source: [course brief](../proposal/Crypto%20Strategy%20Lab%20%E2%80%93%20Reference.pdf) section 43 and [active design decision 8](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md).
 
 The capacity view identifies the points where work and client updates must remain bounded.
 

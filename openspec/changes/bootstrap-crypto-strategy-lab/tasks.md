@@ -1,10 +1,9 @@
 # Implementation Tasks
 
-This checklist decomposes the active change into three ordered workstreams. All boxes are
-unchecked until the implementation exists and its stated evidence has been reviewed. The
-required Actions jobs named below are planned; none exists in the repository yet. Each
-task requires the listed local verification and passing linked Actions run before it is
-complete. Keep this checklist and Issue #1's `## Implementation Checklist` identical.
+This checklist decomposes the active change into three ordered workstreams. Check a task only
+after its implementation and local verification evidence are reviewed and its required
+Actions jobs pass. Keep this checklist and Issue #1's `## Implementation Checklist`
+identical.
 
 For each behavior task in workstream 3, write the acceptance/contract tests first and run
 them to demonstrate the expected failure before implementing the behavior. Then make the
@@ -12,19 +11,19 @@ smallest implementation that passes; do not weaken or skip the tests.
 
 ## 0. Specification readiness
 
-- [ ] 0.1 Reconcile the course MVP, approved architecture, capability specs, ADRs, and implementation plan. Refs: course brief; proposal; all seven capability specs; design; ADR-001-007. Acceptance: every MVP capability maps to a specification, architecture reference, task, falsifiable acceptance outcome, and verification job; no contradictory Go implementation direction or unresolved PR2 blocker remains. Verify: OpenSpec change validation, documentation link check, and full diff review. Required Actions check: `CI / spec`.
+- [x] 0.1 Reconcile the course MVP, approved architecture, capability specs, ADRs, and implementation plan. Refs: course brief; proposal; all seven capability specs; design; ADR-001-007. Acceptance: every MVP capability maps to a specification, architecture reference, task, falsifiable acceptance outcome, and verification job; no contradictory Go implementation direction or unresolved PR2 blocker remains. Verify: OpenSpec change validation, documentation link check, and full diff review. Required Actions check: `CI / spec`.
 
 ## 1. Repository scaffold and engineering harness
 
-- [ ] 1.1 Create the approved Python/FastAPI and React/TypeScript/Vite modular-monolith skeleton with API and worker entrypoints, module boundaries, and base configuration. Refs: design decisions 1, 2, 11; `AGENTS.md`. Prerequisite: owner approval of the reconciled specification baseline. Acceptance: the API and worker start from their documented entrypoints; lint/type tools enforce inward dependencies and strategy purity without adding an unapproved service or runtime. Verify: startup smoke checks and import-boundary tests. Required Actions check: `CI / lint`, `CI / build`.
-- [ ] 1.2 Add local Docker Compose services for the API, worker, and PostgreSQL plus value-free environment example and secret exclusions. Refs: design decisions 1, 3, 4; deployment view. Depends on: 1.1. Acceptance: a clean Ubuntu/Docker setup reaches healthy API, worker, and database states using documented commands; no credential is committed. Verify: Compose startup, health/readiness checks, and clean-environment setup. Required Actions check: `CI / integration`.
-- [ ] 1.3 Establish documented local commands, database connection/migration tooling, and a minimal test fixture workflow without adding capability-specific tables or behavior. Refs: `AGENTS.md`; design decisions 2, 3, 12. Depends on: 1.1, 1.2. Acceptance: a contributor can run the documented formatting, static analysis, unit, integration, and build commands from Ubuntu/Docker; migration tooling reports current state on an empty database. Verify: execute each documented command on a clean environment. Required Actions check: `CI / docs`, `CI / integration`.
+- [x] 1.1 Create the approved Python/FastAPI and React/TypeScript/Vite modular-monolith skeleton with API and worker entrypoints, module boundaries, and base configuration. Refs: design decisions 1, 2, 11; `AGENTS.md`. Prerequisite: owner approval of the reconciled specification baseline. Acceptance: the API and worker start from their documented entrypoints; lint/type tools enforce inward dependencies and strategy purity without adding an unapproved service or runtime. Verify: startup smoke checks and import-boundary tests. Required Actions check: `CI / lint`, `CI / build`.
+- [x] 1.2 Add local Docker Compose services for the API, worker, and PostgreSQL plus value-free environment example and secret exclusions. Refs: design decisions 1, 3, 4; deployment view. Depends on: 1.1. Acceptance: a clean Ubuntu/Docker setup reaches healthy API, worker, and database states using documented commands; no credential is committed. Verify: Compose startup, health/readiness checks, and clean-environment setup. Required Actions check: `CI / integration`.
+- [x] 1.3 Establish documented local commands, database connection/migration tooling, and a minimal test fixture workflow without adding capability-specific tables or behavior. Refs: `AGENTS.md`; design decisions 2, 3, 12. Depends on: 1.1, 1.2. Acceptance: a contributor can run the documented formatting, static analysis, unit, integration, and build commands from Ubuntu/Docker; migration tooling reports current state on an empty database. Verify: execute each documented command on a clean environment. Required Actions check: `CI / docs`, `CI / integration`.
 
 ## 2. CI and automated quality gates
 
-- [ ] 2.1 Add pull-request Actions gates for OpenSpec validation and Python lint/type/import-boundary checks. Refs: design decisions 2, 12; `AGENTS.md`. Depends on: 1.1. Acceptance: `CI / spec` fails on an invalid OpenSpec change and `CI / lint` fails on a deliberate formatting, type, or forbidden-import defect. Verify: demonstrate each gate rejects a controlled defect, then restore it and confirm pass. Required Actions checks: `CI / spec`, `CI / lint`.
-- [ ] 2.2 Add unit, contract, and PostgreSQL-backed integration Actions jobs. Refs: all capability specs; design decisions 2, 3, 12. Depends on: 1.2. Acceptance: `CI / unit` and `CI / integration` execute the declared suites against deterministic fixtures and a real test database; each job fails for a controlled assertion or service failure. Verify: introduce and remove controlled failures and retain run URLs. Required Actions checks: `CI / unit`, `CI / integration`.
-- [ ] 2.3 Add backend image build, frontend production-build and runtime smoke, and documentation validation Actions jobs. Refs: realtime-dashboard; design decision 12; docs standards in `AGENTS.md`. Depends on: 1.1, 1.2. Acceptance: `CI / build`, `CI / web`, and `CI / docs` run on pull requests; the build job rejects backend-image and frontend-build defects, the web job rejects a failed health/HTTP smoke check, and docs rejects a broken link. Verify: demonstrate the local commands reject controlled defects, restore them, and confirm clean Actions runs. Required Actions checks: `CI / build`, `CI / web`, `CI / docs`.
+- [x] 2.1 Add pull-request Actions gates for OpenSpec validation and Python lint/type/import-boundary checks. Refs: design decisions 2, 12; `AGENTS.md`. Depends on: 1.1. Acceptance: `CI / spec` fails on an invalid OpenSpec change and `CI / lint` fails on a deliberate formatting, type, or forbidden-import defect. Verify: demonstrate each gate rejects a controlled defect, then restore it and confirm pass. Required Actions checks: `CI / spec`, `CI / lint`.
+- [x] 2.2 Add unit, contract, and PostgreSQL-backed integration Actions jobs. Refs: all capability specs; design decisions 2, 3, 12. Depends on: 1.2. Acceptance: `CI / unit` and `CI / integration` execute the declared suites against deterministic fixtures and a real test database; each job fails for a controlled assertion or service failure. Verify: introduce and remove controlled failures and retain run URLs. Required Actions checks: `CI / unit`, `CI / integration`.
+- [x] 2.3 Add backend image build, frontend production-build and runtime smoke, and documentation validation Actions jobs. Refs: realtime-dashboard; design decision 12; docs standards in `AGENTS.md`. Depends on: 1.1, 1.2. Acceptance: `CI / build`, `CI / web`, and `CI / docs` run on pull requests; the build job rejects backend-image and frontend-build defects, the web job rejects a failed health/HTTP smoke check, and docs rejects a broken link. Verify: demonstrate the local commands reject controlled defects, restore them, and confirm clean Actions runs. Required Actions checks: `CI / build`, `CI / web`, `CI / docs`.
 
 ## 3. Incremental business-feature implementation
 
@@ -58,3 +57,43 @@ smallest implementation that passes; do not weaken or skip the tests.
 The capability spec scenarios remain the acceptance source. Task completion additionally
 requires matching evidence in source, tests, local verification, and the named passing
 Actions run; a checkbox alone is not evidence.
+
+## PR2 local evidence and PR3 handoff
+
+Verified on 2026-12-01 from Ubuntu 24.04 in WSL with Docker Engine 28.5.2 and Docker Compose
+2.40.3. `make setup`, `make up`, `make status`, and `make validate` completed. Validation
+reported OpenSpec change valid; Ruff and formatting checks passed; Import Linter kept the
+kernel dependency contract; mypy reported no issues in 13 source files; unit tests passed
+(8); PostgreSQL-backed integration tests passed (5); Docker builds for API, worker,
+migrations, and web completed; frontend ESLint, Prettier, TypeScript, and Vite checks passed
+inside the web image; local Markdown links validated in 68 files. Compose services reached
+healthy state. Earlier in this PR2 work, stopping PostgreSQL caused API readiness to return
+503 while liveness remained 200 and the worker database probe failed; restoring PostgreSQL
+returned readiness to healthy.
+
+Controlled negative probes were detected and then removed: Ruff unused import, mypy type
+error, failing pytest assertion, invalid TypeScript assignment, broken local Markdown link,
+and invalid OpenSpec requirement. PR2 did not include a GitHub Actions workflow, so these
+local results alone did not satisfy the named checks. PR3 subsequently verifies tasks
+0.1-2.3 with passing Actions jobs and recorded run evidence below; business tasks 3.1-3.15
+remain unchecked.
+
+PR3 defines `CI / spec`, `CI / lint`, `CI / unit`, `CI / integration`, `CI / build`,
+`CI / web`, and `CI / docs` using the documented local commands. Local PR3 verification on
+2026-12-01 used a fresh Compose project and disposable database credentials: `make validate`
+passed, including 8 unit and 5 PostgreSQL integration tests, image builds, web health/HTTP
+smoke, and links in 69 Markdown files. OpenSpec 1.13.1 validation passed. `make security`
+ran Trivy 0.76.2 and reported zero high/critical dependency findings and no detected secrets.
+A generated ignored `.env` with disposable random passwords also passed the scan. A temporary
+synthetic AWS key identifier caused `make security` to exit 1 with one critical secret
+finding; the temporary file was removed. `actionlint` 1.7.12 passed against
+`.github/workflows/ci.yml`. The first Actions run passed six jobs and exposed a Ruff cache
+permission error on the runner-owned source mount. The second run passed Ruff after its cache
+was moved to `/tmp`, then exposed the same restriction in Import Linter. The Makefile now
+places both Ruff and Import Linter caches in `/tmp`. The PR3 Actions run passed all
+seven jobs on 2026-12-01: [run 46566897072](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/46566897072). Local defect probes recorded above cover OpenSpec, Python lint/type, unit assertions, frontend type checking, broken links, and secret scanning. Additional controlled probes made `make build` fail on an invalid Dockerfile command and `make integration` fail on an injected assertion (with the five unaffected integration tests passing); both temporary defects were removed. After fixing the runner cache paths, these commands and the full suite passed locally. Tasks 0.1-2.3 are complete with their required Actions jobs and local evidence reviewed. Business implementation tasks 3.1-3.15 remain unchecked. The local command
+mapping is `spec` → OpenSpec validation; `lint` → Python and web lint,
+format, type, and import-boundary checks; `unit` → backend and documentation-checker unit
+tests; `integration` → PostgreSQL-backed service tests; `build` → Docker images; `web` →
+web image build plus HTTP smoke check; `docs` → Markdown link/anchor validation. Do not
+mark any task complete from a checklist state alone.

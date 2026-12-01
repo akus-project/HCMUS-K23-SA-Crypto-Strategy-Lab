@@ -2,10 +2,10 @@
 
 ## Context
 
-This is a greenfield repository: it contains OpenSpec planning structure and repository
-conventions, but no application code, tests, migrations, or frontend. The proposal defines
-the motivation and scope; the delta specs define observable behavior. This document
-defines how the system is structured to satisfy those specs.
+This document was established before the repository scaffold. PR2 now provides minimal
+application entrypoints, tests, migrations, and a web shell. The proposal defines the
+motivation and scope; the delta specs define observable behavior. This document defines
+how the system is structured to satisfy those specs.
 
 Fixed constraints from the decision phase:
 
@@ -66,7 +66,8 @@ Fixed constraints from the decision phase:
 
 ## Reuse Inventory
 
-There is no application code to reuse. The design reuses:
+At the design baseline, no application code was available for reuse; PR2 added the
+minimal runtime scaffold around these boundaries. The design reuses:
 
 - `openspec/config.yaml` for artifact and apply rules
 - `openspec/github-issues.md` for issue, branch, commit, PR, and CI conventions
@@ -355,13 +356,43 @@ WebSocket clients. Search-run status, candidates tested, and the current top str
 context are exposed through the status API and the dashboard. Health and readiness
 endpoints are separate.
 
-GitHub Actions jobs: `spec`, `lint`, `unit`, `integration`, `build`, `web`, and
-`docs`. Architecture rules, contract tests, golden backtests, reconnect simulation, queue
-concurrency, process-pool recovery, and news failure isolation run there. Local checks
-run in Ubuntu/Docker. Planned tools are pytest, Ruff, mypy, and Import Linter. Required
-Actions job names are `CI / spec`, `CI / lint`, `CI / unit`, `CI / integration`,
-`CI / build`, `CI / web`, and `CI / docs`. No workflow exists yet; none of these gates
-is currently verified.
+The existing Make targets are the local and workflow verification interface. One `CI`
+workflow runs seven independent Ubuntu 24.04 jobs (`spec`, `lint`, `unit`, `integration`,
+`build`, `web`, and `docs`) on pull requests and pushes to `main`; the externally visible
+check names are `CI / spec`, `CI / lint`, `CI / unit`, `CI / integration`, `CI / build`,
+`CI / web`, and `CI / docs`. Each invokes the corresponding Make targets. The lint job
+also runs `make security`, which scans the lockfiles and checked-out files for secrets and
+fixable high/critical vulnerabilities, including development dependencies. Local Trivy
+uses a pinned container image; CI calls the same command and caches only its vulnerability
+database. Ruff, Import Linter, and mypy cache files are placed in the validator's writable
+temporary filesystem rather than the runner-owned source mount. OpenSpec validation
+installs the same pinned CLI version used by this project.
+
+The workflow grants only `contents: read`, disables persisted checkout credentials, pins
+actions to full commit SHAs, gives Compose disposable test-only database passwords, and
+cancels superseded runs for the same pull request. Jobs run independently to provide
+parallel feedback; no project dependency trees or Docker layers are cached. The only
+reusable caches are the npm registry cache and Trivy vulnerability database. Branch
+protection and required-check settings remain repository-level controls and are not
+changed by this workflow.
+
+- **Reuse inventory:** `Makefile`, pinned Dockerfiles, `backend/uv.lock`,
+  `web/package-lock.json`, the installed OpenSpec CLI version, and the existing local
+  validation targets.
+- **Chosen approach:** keep one workflow and seven stable named jobs so OpenSpec's task
+  requirements can point to distinct checks; use full-SHA-pinned actions and read-only
+  workflow permissions; route local and CI security scans through the same `make security`
+  target.
+- **Alternative rejected:** one serial job would make independent failures wait for
+  unrelated checks and would not provide the separately named gates required by tasks
+  2.1-2.3. Caching installed dependencies or Docker layers is unnecessary for this small
+  pinned project and would widen cache reuse without a demonstrated need.
+- **New files:** `.github/workflows/ci.yml` and `trivy.yaml`. The Makefile gains the
+  `security` and complete `validate` steps. No application dependency, API, or schema is
+  added; no existing implementation is deleted.
+- **Verification:** OpenSpec, formatting/lint/import boundaries, static types, security,
+  unit and PostgreSQL integration tests, image builds, web health/HTTP smoke, and Markdown
+  links. The Actions run URLs are recorded in the linked issue when these checks pass.
 
 ## Domain Events
 
@@ -497,7 +528,8 @@ The change creates the module, the package tree above, SQL migrations, CI workfl
 React dashboard, and the operational files (`Dockerfile`, `docker-compose.yml`, `.env.example`,
 `README.md`, `docs/adr/`). Entrypoints are `backend/src/lab/api.py`,
 `backend/src/lab/worker.py`, `migrations/`, `web/`, and `.github/workflows/`.
-No application code exists to migrate or delete. This specification supersedes the
+No prior capability implementation is replaced; PR2 adds only the minimal runtime
+scaffold. This specification supersedes the
 earlier draft's proposed Go module/binary, Goose/depguard tooling, and custom-trained
 sentiment design; none of those are part of the active architecture. Generated skills are
 left unchanged.
