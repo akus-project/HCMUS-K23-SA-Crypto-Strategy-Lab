@@ -35,15 +35,14 @@ async def test_strategy_catalog_exposes_registered_parameter_schemas() -> None:
 
     assert response.status_code == 200
     strategies = response.json()["strategies"]
-    assert [strategy["id"] for strategy in strategies] == [
-        "moving_average",
-        "rsi",
-        "bollinger_bands",
-        "support_resistance",
-    ]
-    moving_average = strategies[0]["parameter_schema"]
-    assert moving_average["type"] == "object"
-    assert moving_average["properties"]["fast_window"] == {
-        "type": "integer",
-        "minimum": 1,
+    expected_parameters = {
+        "moving_average": {"fast_window", "slow_window"},
+        "rsi": {"period", "oversold", "overbought"},
+        "bollinger_bands": {"period", "standard_deviations"},
+        "support_resistance": {"lookback"},
     }
+    assert [strategy["id"] for strategy in strategies] == list(expected_parameters)
+    for strategy in strategies:
+        schema = strategy["parameter_schema"]
+        assert schema["type"] == "object"
+        assert set(schema["properties"]) == expected_parameters[strategy["id"]]
