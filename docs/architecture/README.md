@@ -1,6 +1,6 @@
 # Crypto Strategy Lab architecture
 
-This page explains the selected boundaries, their rationale, and the decisions still open. Use the [documentation hub](../README.md) for the diagram catalog and reading order. The [active OpenSpec design](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md) selects Python/FastAPI; the [proposal](../../openspec/changes/bootstrap-crypto-strategy-lab/proposal.md) and seven delta specs define intended behavior. PR2 adds the minimal application scaffold and empty Alembic baseline; PR3 adds the GitHub Actions workflow. Business capabilities, deployment, and measured performance remain unimplemented.
+This page explains the selected boundaries, their rationale, and the decisions still open. Use the [documentation hub](../README.md) for the diagram catalog and reading order. The [active OpenSpec design](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md) selects Python/FastAPI; the [proposal](../../openspec/changes/bootstrap-crypto-strategy-lab/proposal.md) and seven delta specs define intended behavior. PR2 adds the minimal application scaffold and empty Alembic baseline; PR3 adds the GitHub Actions workflow. Business capabilities and measured performance remain incomplete. See the proposed [evolutionary architecture roadmap](evolution-roadmap.md) for evidence gates beyond the MVP; it does not alter approved design decisions.
 
 ## Runtime boundaries
 

@@ -20,7 +20,7 @@ The API normalizes Binance data before it reaches the browser. Workers claim job
 2. [Context](architecture/context-view.md), [containers](architecture/logical-view.md), and [components](architecture/component-view.md) explain actors, runtime roles, and module ownership.
 3. [Process](architecture/process-view.md), [data flow](architecture/data-flow.md), and [states](architecture/state-machines.md) follow live data, experiments, jobs, and failure paths.
 4. [Domain model](architecture/domain-model.md) and [storage](architecture/storage-view.md) explain records and the proposed logical schema.
-5. [Architecture overview](architecture/README.md), [quality attributes](architecture/quality-attributes.md), [operations](architecture/deployment-view.md), [ADRs](architecture/adr/README.md), and the [decision gates](architecture/decision-gates.md) explain trade-offs and open decisions.
+5. [Architecture overview](architecture/README.md), [quality attributes](architecture/quality-attributes.md), [operations](architecture/deployment-view.md), [ADRs](architecture/adr/README.md), and the [decision gates](architecture/decision-gates.md) explain trade-offs and open decisions. The proposed [evolutionary roadmap](architecture/evolution-roadmap.md) shows measurable gates from the MVP through performance optimization, distributed processing, and high availability.
 
 ## Documentation map
 
@@ -29,7 +29,7 @@ The API normalizes Binance data before it reaches the browser. Workers claim job
 | Product and approved UI | [Use cases](design/use-case-diagram.md), [user flows](design/user-flows.md), [UI audit](design/ui-audit.md), [mockup](design/mockups/crypto-strategy-lab.html), [approval](design/approvals.md) |
 | System structure | [Architecture overview](architecture/README.md), [context](architecture/context-view.md), [containers](architecture/logical-view.md), [components](architecture/component-view.md), [development](architecture/development-view.md) |
 | Behavior and data | [Process](architecture/process-view.md), [states](architecture/state-machines.md), [data flow](architecture/data-flow.md), [domain](architecture/domain-model.md), [storage](architecture/storage-view.md) |
-| Operations and quality | [Deployment](architecture/deployment-view.md), [security](architecture/security-view.md), [scalability](architecture/scalability-view.md), [observability](architecture/observability-view.md), [quality attributes](architecture/quality-attributes.md) |
+| Operations and quality | [Deployment](architecture/deployment-view.md), [security](architecture/security-view.md), [scalability](architecture/scalability-view.md), [observability](architecture/observability-view.md), [quality attributes](architecture/quality-attributes.md), [evolution roadmap](architecture/evolution-roadmap.md) |
 | Decisions and proposal | [ADRs](architecture/adr/README.md), [architecture summary](proposal/proposal_overview_architecture_summary.md), [planned libraries](proposal/frameworks_libraries_suggestion.md) |
 | Editable diagrams | [Archify artifact guide](artifacts/archify/README.md) |
 
