@@ -17,16 +17,21 @@ const server = createServer(async (request, response) => {
     return;
   }
 
-  let pathname = "/";
+  let pathname;
   try {
-    pathname = decodeURIComponent(new URL(request.url ?? "/", "http://localhost").pathname);
+    pathname = decodeURIComponent(
+      new URL(request.url ?? "/", "http://localhost").pathname,
+    );
   } catch {
     response.writeHead(400).end();
     return;
   }
   const requestedPath = pathname === "/" ? "/index.html" : pathname;
   const filePath = resolve(root, `.${requestedPath}`);
-  if (!filePath.startsWith(`${root}${sep}`) && filePath !== resolve(root, "index.html")) {
+  if (
+    !filePath.startsWith(`${root}${sep}`) &&
+    filePath !== resolve(root, "index.html")
+  ) {
     response.writeHead(404).end();
     return;
   }
@@ -34,7 +39,8 @@ const server = createServer(async (request, response) => {
   try {
     const content = await readFile(filePath);
     response.writeHead(200, {
-      "Content-Type": contentTypes.get(extname(filePath)) ?? "application/octet-stream",
+      "Content-Type":
+        contentTypes.get(extname(filePath)) ?? "application/octet-stream",
       "X-Content-Type-Options": "nosniff",
     });
     response.end(request.method === "HEAD" ? undefined : content);

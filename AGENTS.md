@@ -8,7 +8,7 @@ departing from and why.
 
 - Chosen stack: React, TypeScript, Vite, Lightweight Charts; Python/FastAPI; PostgreSQL; Azure.
 - Local development uses Docker on Ubuntu. Record exact setup commands when implemented.
-- The repository has no application code, build, test suite, or GitHub Actions workflow yet.
+- The repository has a minimal runtime scaffold and local Make harness; PR3 owns GitHub Actions, and business features remain unimplemented.
 - Repository tooling: OpenSpec (`schema: spec-driven`), Markdown, Git, and the GitHub CLI (`gh`).
 - `openspec/specs/` describes current behavior; `openspec/changes/` holds proposed work;
   `openspec/changes/archive/` is history.
@@ -31,8 +31,10 @@ Run from the repository root.
 - `openspec validate "<name>" --type change` — validate a change.
 - `gh issue view <number> --repo <owner/repo> --json number,title,state,body,url` — task checklist.
 - Resolve `<owner/repo>` from `git remote get-url origin`.
-- When the first code lands, add required jobs under `.github/workflows/` and record their names
-  here and in the change's tasks. Until then, do not invent verification commands.
+- CI workflows remain out of scope until PR3. Use `make setup` and the local targets below; keep
+  OpenSpec tasks unchecked until their named Actions checks exist and pass.
+- Local gates: `make spec`, `lint`, `typecheck`, `unit`, `integration`, `build`, `web`, `docs`,
+  or `make validate` for the full sequence (Ubuntu/WSL with Docker).
 
 ## Conventions
 

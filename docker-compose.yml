@@ -134,11 +134,17 @@ services:
       DATABASE_URL: postgresql://lab_app:${DB_PASSWORD}@db:5432/crypto_strategy_lab
       API_BASE_URL: http://api:8000
       WEB_BASE_URL: http://web:4173
-      PYTHONPATH: /workspace/backend/src
+      PYTHONPATH: /workspace:/workspace/backend/src
       PYTHONDONTWRITEBYTECODE: "1"
     volumes:
+      - ./README.md:/workspace/README.md:ro
+      - ./AGENTS.md:/workspace/AGENTS.md:ro
+      - ./.agents:/workspace/.agents:ro
+      - ./docs:/workspace/docs:ro
+      - ./openspec:/workspace/openspec:ro
       - ./backend:/workspace/backend
       - ./migrations:/workspace/migrations:ro
+      - ./scripts:/workspace/scripts
     depends_on:
       db:
         condition: service_healthy
