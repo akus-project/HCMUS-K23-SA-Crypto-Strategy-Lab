@@ -1,6 +1,6 @@
 # Storage view
 
-**Status:** proposed PostgreSQL logical schema from [active design data model](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md); no migrations exist. Relationships do not assert a finalized key design.
+**Status:** proposed PostgreSQL logical schema from [active design data model](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md); PR2 provides only an empty Alembic baseline, with no capability tables. Relationships do not assert a finalized key design.
 
 The logical ERD groups proposed PostgreSQL records by ownership; it is not a migration or final physical schema.
 

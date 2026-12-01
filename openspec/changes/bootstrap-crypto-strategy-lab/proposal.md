@@ -80,7 +80,8 @@ boundary is proven before the next module is added.
 
 ## Verification
 
-Planned checks are `CI / spec`, `CI / lint`, `CI / unit`, `CI / integration`,
-`CI / build`, `CI / web`, and `CI / docs`. Local checks run in Ubuntu/Docker;
-passing Actions run URLs are required before implementation tasks are complete.
-No CI workflow exists yet, so these are planned gates, not passing evidence.
+The PR3 workflow implements `CI / spec`, `CI / lint`, `CI / unit`, `CI / integration`,
+`CI / build`, `CI / web`, and `CI / docs`. All seven passed on 2026-12-01 in [Actions
+run 46565138639](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/46565138639).
+Local checks run in Ubuntu/Docker. Business implementation tasks still require their
+named passing Actions jobs and capability-specific evidence.
