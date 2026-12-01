@@ -58,7 +58,7 @@ The course exercise uses periodic REST polling in its V1/V2 example. This reposi
 
 ## V2 → V3 — Distributed processing and independent fan-out
 
-**Workload assumption:** test 1,000 peak REST RPS, 10,000 concurrent users, up to 10,000 WebSocket connections at the stated 80% assumption, 20 pairs, and 30 feeds. The course profile proposes p95 REST below 500 ms and AI completion within 60 seconds; both are proposed test targets, not measured or approved SLOs.
+**Workload assumption:** test 1,000 peak REST RPS, 10,000 concurrent users, 8,000 WebSocket connections at the stated 80% assumption (with 10,000 as the all-users stress case), 20 pairs, and 30 feeds. The course profile proposes p95 REST below 500 ms and AI completion within 60 seconds; both are proposed test targets, not measured or approved SLOs.
 
 **Trigger and bottlenecks:** move beyond V2 after profiling shows that API CPU remains above 70% at the target load after optimization, WebSocket connections/fan-out consume enough event-loop or memory capacity to degrade REST p95, PostgreSQL queue contention or queue age misses job deadlines at the maximum safe worker count, or one workload class starves another. Scale the saturated resource only; do not infer a need for microservices from DAU alone.
 
