@@ -26,6 +26,34 @@ Provider adapters normalize external data before application services or the bro
 
 The [repository copy of the course brief](../proposal/Crypto%20Strategy%20Lab%20%E2%80%93%20Reference.pdf) prioritizes modifiability, realtime recovery, traceable experiments, and an explainable architecture. Its technology examples do not require microservices or a broker. The [quality attributes](quality-attributes.md) turn these drivers into review scenarios. [ADRs](adr/README.md) record selected patterns and trade-offs.
 
+## Course-to-implementation traceability
+
+The OpenSpec delta specs define the observable acceptance scenarios. Task IDs below point
+to the implementation checklist in the active change; task-level acceptance criteria name
+the evidence required before completion. Required Actions jobs are planned checks and do
+not exist yet.
+
+| Course MVP requirement | Capability specification | Architecture and decision record | Tasks | Acceptance and verification |
+|---|---|---|---|---|
+| Binance market data, historical candles, realtime updates, recovery | [Market data](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md) | [Components](component-view.md), [data flow](data-flow.md), [ADR-004](adr/004-market-stream.md) | 3.1-3.2 | Closed-range, aggregation, reconnect, gap recovery, and idempotency scenarios; `CI / integration` |
+| Realtime dashboard with up to four charts, indicators, volume, and trade markers | [Realtime dashboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md) | [Containers](logical-view.md), [process](process-view.md), [approved UI v0.1](../design/approvals.md) | 3.3, 3.11 | Four independent chart states, overlays, volume, trade selection, and connection/error states; `CI / web` |
+| Four strategies, composable policies, versioned definitions | [Strategy engine](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-engine/spec.md) | [Domain model](domain-model.md), [ADR-003](adr/003-ports-and-registry.md) | 3.4-3.5 | Contract, built-in signal, combination, and immutable-version scenarios; `CI / unit`, `CI / integration` |
+| Historical backtest, long/short, fees/slippage, metrics, reproducible experiments | [Backtesting](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md) | [Process](process-view.md), [storage](storage-view.md), [ADR-006](adr/006-backtest-execution.md) | 3.6-3.7 | Golden trade/metric fixtures including final-candle closure and repeatable dataset hashes; `CI / unit`, `CI / integration` |
+| Bounded random strategy search with progress and pause/resume | [Search](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md) | [Process](process-view.md), [states](state-machines.md), [ADR-002](adr/002-postgres-queue.md) | 3.8-3.9 | Seeded generation, stop conditions, failure isolation, fairness, and pause/resume recovery; `CI / integration` |
+| Context-scoped Top-K results, sortable metrics, experiment inspection | [Leaderboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/leaderboard/spec.md) | [Data flow](data-flow.md), [storage](storage-view.md) | 3.10-3.11 | Rank, tie-break, null policy, sorting, updates, and traceability scenarios; `CI / unit`, `CI / integration`, `CI / web` |
+| Collect/store news, classify sentiment, show distribution, use sentiment strategy | [News and sentiment](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md) | [Process](process-view.md), [data flow](data-flow.md), [ADR-005](adr/005-sentiment.md) | 3.12-3.14 | Normalization, point-in-time inputs, model identity, distribution, strategy, and failure isolation; `CI / integration` |
+
+Cross-cutting repository setup and verification precede capability work: tasks 1.1–1.3
+establish the scaffold and harness, while tasks 2.1–2.3 add the named CI gates. See
+[`tasks.md`](../../openspec/changes/bootstrap-crypto-strategy-lab/tasks.md) for dependencies,
+measurable acceptance criteria, and all required verification jobs.
+
 ## Decisions that remain open
 
-The active design describes the final backtest position both as marked to market and as closed; exit fees and trade count need one rule. Historical sentiment needs point-in-time inputs and a model identity for reproducible sentiment backtests. Null Sharpe and profit-factor ranking, queue scheduling under bounded worker capacity, RSS content availability, model licensing and packaging, and Azure deployment remain unresolved. The approved [UI mockup](../design/mockups/crypto-strategy-lab.html) does not show every required pause/resume, traceability, or error control. Preserve these gaps during implementation review rather than letting a simplified diagram decide them.
+The final-candle backtest rule is settled: force-close with exit costs and count it as a
+closed trade ([ADR-006](adr/006-backtest-execution.md)). Capability-specific unresolved
+decisions and their resolution gates are tracked in the
+[decision register](decision-gates.md); none blocks the repository scaffold and harness.
+The approved [UI mockup](../design/mockups/crypto-strategy-lab.html) remains the visual
+source of truth. Any material layout, component, or feature change requires a new approval
+under the existing [UI workflow](../design/figma-workflow.md).

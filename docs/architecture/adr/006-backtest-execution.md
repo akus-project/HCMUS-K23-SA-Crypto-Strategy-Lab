@@ -1,6 +1,6 @@
 # ADR-006: explicit backtest execution and simulated short
 
-Why the backtest engine uses explicit execution rules; the end-of-data rule remains unresolved and nothing is implemented.
+Why the backtest engine uses explicit execution rules; nothing is implemented.
 
 The sequence places signal evaluation before persisted trades, metrics, and ranking.
 
@@ -8,10 +8,10 @@ The sequence places signal evaluation before persisted trades, metrics, and rank
 
 [Editable Archify source](../../artifacts/archify/process/process-view-2.json) | [Interactive view](../../artifacts/archify/process/process-view-2.html)
 
-**Status:** selected in active OpenSpec design, with an unresolved end-of-data rule; unimplemented.
+**Status:** accepted in the active OpenSpec design; unimplemented.
 
 **Decision:** Evaluate a strategy after candle N closes and execute at candle N+1 open, with configured per-side fees/slippage, at most one position, and reversal closing before opening the opposite side. The Python engine and evaluator remain explicit modules rather than an opaque backtesting DSL.
 
 **Why and when:** The course asks for explainable trade and metric results and strategy-independent evaluation. Explicit rules support golden tests and reruns using saved inputs.
 
-**Consequences:** Shorting on spot candles is a simulation without borrow, funding, liquidation or margin costs; short returns can be optimistic. The design describes the final position as both marked to market and closed at final close. Its exit fee, trade count and metric treatment need a human decision before implementation. Source: [design](../../../openspec/changes/bootstrap-crypto-strategy-lab/design.md), [backtest spec](../../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md).
+**Consequences:** Shorting on spot candles is a simulation without borrow, funding, liquidation or margin costs; short returns can be optimistic. An open position is force-closed at the last candle close, with exit slippage and fees applied, and included as a closed trade in metrics. The owner accepted this rule on 2026-11-30. Source: [design](../../../openspec/changes/bootstrap-crypto-strategy-lab/design.md), [backtest spec](../../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md).
