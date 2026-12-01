@@ -18,7 +18,7 @@ def test_postgres_answers_select_one() -> None:
         assert connection.execute("SELECT 1").fetchone() == (1,)
 
 
-def test_empty_migration_is_idempotent_and_creates_no_domain_tables() -> None:
+def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
     command = ["alembic", "-c", str(ALEMBIC_CONFIG), "upgrade", "head"]
     subprocess.run(command, check=True, capture_output=True, text=True)
     subprocess.run(command, check=True, capture_output=True, text=True)
@@ -33,8 +33,8 @@ def test_empty_migration_is_idempotent_and_creates_no_domain_tables() -> None:
             "SELECT rolsuper FROM pg_roles WHERE rolname = current_user"
         ).fetchone()[0]
 
-    assert tables == []
-    assert applied_revisions == [("0001_empty_baseline",)]
+    assert tables == [("strategy_definitions",)]
+    assert applied_revisions == [("0002_strategy_definitions",)]
     assert is_superuser is False
 
 

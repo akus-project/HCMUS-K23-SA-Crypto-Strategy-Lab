@@ -216,10 +216,18 @@ The engine walks candles in ascending open-time order:
 - Indicators are computed once per dataset and parameter set and reused across candidates;
   this is the main performance lever as search volume grows.
 
-pandas and pandas-ta compute indicators behind the indicator boundary; rolling min/max
-supplies support/resistance without SciPy. Indicators must use only data available at
-the signal time. The engine and evaluator remain custom Python modules so execution
-rules and strategy boundaries are explicit, rather than coupled to a backtesting DSL.
+The built-in strategies calculate their initial indicator set with Python's standard
+library so the core engine does not add a numerical dependency. Moving average uses simple
+rolling means; RSI uses the arithmetic mean of gains and losses over the configured period
+(with a flat window at 50, a no-loss window at 100, and a no-gain window at 0); Bollinger
+Bands use the population standard deviation; support/resistance uses the previous configured
+number of candle highs and lows, excluding the current candle. These choices are implementation
+conventions for deterministic fixtures, not additional product requirements. Each strategy
+reads only candles in its context. The engine and evaluator remain custom Python modules so
+execution rules and strategy boundaries are explicit, rather than coupled to a backtesting DSL. The current strategy calls derive values from their supplied candle context; the
+dataset/parameter-level precomputation and reuse described by the performance driver remains
+the evaluator's responsibility in task 3.6, which depends on the market history contract in
+task 3.1.
 
 - **Why:** explicit, testable behavior that produces comparable metrics.
 - **Alternatives considered:** vectorized backtesting is faster but obscures execution
@@ -498,7 +506,6 @@ this change.
 |---|---|
 | `fastapi`, `uvicorn` | HTTP/WebSocket API and server; validation stays at the boundary |
 | `httpx`, `websockets` | Async Binance/RSS HTTP and exchange WebSocket transport |
-| `pandas`, `pandas-ta` | Indicator calculations behind the indicator boundary |
 | `sqlalchemy`, `psycopg` | Persistence and async PostgreSQL connections |
 | `alembic` | Versioned database migrations, replacing the planned Goose tool |
 | `feedparser` | RSS parsing behind NewsProvider |
