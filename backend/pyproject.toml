@@ -59,10 +59,31 @@ modules = ["lab.kernel"]
 name = "Strategy logic has no infrastructure dependencies"
 type = "forbidden"
 source_modules = [
+  "lab.strategy",
   "lab.strategy.domain",
   "lab.strategy.builtins",
   "lab.strategy.composite",
   "lab.strategy.registry",
   "lab.strategy.definitions",
+  "lab.strategy.resolution",
 ]
-forbidden_modules = ["lab.strategy.persistence", "lab.platform", "lab.api", "fastapi", "sqlalchemy", "psycopg"]
+forbidden_modules = [
+  "lab.strategy.persistence",
+  "lab.platform",
+  "lab.api",
+  "fastapi",
+  "sqlalchemy",
+  "psycopg",
+  "socket",
+  "urllib",
+  "http",
+  "httpx",
+  "requests",
+  "asyncio",
+  "subprocess",
+  "time",
+  "datetime",
+  "os",
+  "pathlib",
+]
+ignore_imports = ["lab.strategy.persistence -> psycopg"]

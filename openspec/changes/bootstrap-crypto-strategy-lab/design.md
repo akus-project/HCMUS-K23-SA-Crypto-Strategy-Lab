@@ -224,10 +224,12 @@ Bands use the population standard deviation; support/resistance uses the previou
 number of candle highs and lows, excluding the current candle. These choices are implementation
 conventions for deterministic fixtures, not additional product requirements. Each strategy
 reads only candles in its context. The engine and evaluator remain custom Python modules so
-execution rules and strategy boundaries are explicit, rather than coupled to a backtesting DSL. The current strategy calls derive values from their supplied candle context; the
-dataset/parameter-level precomputation and reuse described by the performance driver remains
-the evaluator's responsibility in task 3.6, which depends on the market history contract in
-task 3.1.
+execution rules and strategy boundaries are explicit, rather than coupled to a backtesting DSL.
+A supplied context may reuse these scalar cache keys: `sma:<window>`, `rsi:<period>`,
+`bollinger_bands:<period>:<standard-deviations>:lower|upper`, and
+`support_resistance:<lookback>:support|resistance`. Missing cached values fall back to the
+strategy's bounded candle calculation; invalid supplied values produce HOLD. Task 3.6 owns
+dataset/parameter-level cache construction and reuse after the task 3.1 market history contract.
 
 - **Why:** explicit, testable behavior that produces comparable metrics.
 - **Alternatives considered:** vectorized backtesting is faster but obscures execution
@@ -429,8 +431,13 @@ Key tables and constraints:
 
 - `candles(symbol, timeframe, open_time, open, high, low, close, volume, is_final)` with
   primary key `(symbol, timeframe, open_time)`.
-- `strategy_definitions(id, name, version, category, params_schema, params, created_at)`
-  with unique `(name, version)`; rows are immutable.
+- `strategy_definitions(strategy_id, version, strategy_type, name, category, params_schema,
+  parameters, created_at)` with primary key `(strategy_id, version)`, unique `(name, version)`,
+  object-valued JSON schema/parameters, and append-only rows. An idempotent Compose bootstrap job
+  creates or reconciles the migrator and runtime roles before Alembic on both new and existing local
+  volumes; it preserves stored data, transfers the existing Alembic ledger to the migrator, and
+  revokes runtime schema creation. The local migrator role owns schema objects; the runtime role has
+  SELECT/INSERT only for strategy definitions and cannot change schema objects.
 - `experiments(id, symbol, timeframe, dataset_start, dataset_end, dataset_hash,
   strategy_definition_id, combination, fees_bps, slippage_bps, seed, engine_version,
   code_revision, status, metrics, created_at, completed_at)`.

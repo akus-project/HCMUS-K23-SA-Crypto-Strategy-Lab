@@ -9,6 +9,22 @@ from statistics import fmean, pstdev
 from lab.strategy.domain import Signal, StrategyContext, closes
 
 
+def _cached(context: StrategyContext, *keys: str) -> tuple[bool, tuple[float, ...] | None]:
+    indicators = context.indicators
+    if indicators is None:
+        return False, None
+    present = tuple(key for key in keys if key in indicators)
+    values = tuple(indicators[key] for key in present)
+    if any(
+        isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value)
+        for value in values
+    ):
+        return True, None
+    if len(present) != len(keys):
+        return False, None
+    return True, tuple(float(value) for value in values)
+
+
 def _positive_integer(name: str, value: int) -> None:
     if type(value) is not int or value < 1:
         raise ValueError(f"{name} must be a positive integer")
@@ -26,10 +42,17 @@ class MovingAverageStrategy:
             raise ValueError("fast_window must be less than slow_window")
 
     def analyze(self, context: StrategyContext) -> Signal:
-        values = closes(context)
-        if values is None or len(values) < self.slow_window:
-            return Signal.HOLD
-        fast, slow = fmean(values[-self.fast_window :]), fmean(values[-self.slow_window :])
+        found, cached = _cached(context, f"sma:{self.fast_window}", f"sma:{self.slow_window}")
+        if found:
+            if cached is None:
+                return Signal.HOLD
+            fast, slow = cached
+        else:
+            values = closes(context, self.slow_window)
+            if values is None or len(values) < self.slow_window:
+                return Signal.HOLD
+            fast = fmean(values[-self.fast_window :])
+            slow = fmean(values[-self.slow_window :])
         return Signal.BUY if fast > slow else Signal.SELL if fast < slow else Signal.HOLD
 
 
@@ -47,18 +70,27 @@ class RsiStrategy:
             raise ValueError("RSI thresholds must satisfy 0 <= oversold < overbought <= 100")
 
     def analyze(self, context: StrategyContext) -> Signal:
-        values = closes(context)
-        if values is None or len(values) < self.period + 1:
-            return Signal.HOLD
-        window = values[-self.period - 1 :]
-        changes = [right - left for left, right in zip(window, window[1:], strict=False)]
-        gain, loss = fmean([max(x, 0.0) for x in changes]), fmean([max(-x, 0.0) for x in changes])
-        if loss == 0:
-            rsi = 50.0 if gain == 0 else 100.0
-        elif gain == 0:
-            rsi = 0.0
+        found, cached = _cached(context, f"rsi:{self.period}")
+        if found:
+            if cached is None or not 0 <= cached[0] <= 100:
+                return Signal.HOLD
+            rsi = cached[0]
         else:
-            rsi = 100.0 - 100.0 / (1.0 + gain / loss)
+            values = closes(context, self.period + 1)
+            if values is None or len(values) < self.period + 1:
+                return Signal.HOLD
+            window = values[-self.period - 1 :]
+            changes = [right - left for left, right in zip(window, window[1:], strict=False)]
+            gain, loss = (
+                fmean([max(x, 0.0) for x in changes]),
+                fmean([max(-x, 0.0) for x in changes]),
+            )
+            if loss == 0:
+                rsi = 50.0 if gain == 0 else 100.0
+            elif gain == 0:
+                rsi = 0.0
+            else:
+                rsi = 100.0 - 100.0 / (1.0 + gain / loss)
         return (
             Signal.BUY
             if rsi <= self.oversold
@@ -79,14 +111,25 @@ class BollingerBandsStrategy:
             raise ValueError("standard_deviations must be finite and positive")
 
     def analyze(self, context: StrategyContext) -> Signal:
-        values = closes(context)
-        if values is None or len(values) < self.period:
-            return Signal.HOLD
-        window = values[-self.period :]
-        mean, deviation = fmean(window), pstdev(window)
-        lower = mean - self.standard_deviations * deviation
-        upper = mean + self.standard_deviations * deviation
-        price = window[-1]
+        key = f"bollinger_bands:{self.period}:{float(self.standard_deviations)}"
+        found, cached = _cached(context, f"{key}:lower", f"{key}:upper")
+        if found:
+            if cached is None or cached[0] > cached[1]:
+                return Signal.HOLD
+            lower, upper = cached
+            price_value = context.candles[-1].close if context.candles else None
+            if price_value is None:
+                return Signal.HOLD
+            price = price_value
+        else:
+            values = closes(context, self.period)
+            if values is None or len(values) < self.period:
+                return Signal.HOLD
+            window = values[-self.period :]
+            mean, deviation = fmean(window), pstdev(window)
+            lower = mean - self.standard_deviations * deviation
+            upper = mean + self.standard_deviations * deviation
+            price = window[-1]
         if lower == upper:
             return Signal.HOLD
         return Signal.BUY if price <= lower else Signal.SELL if price >= upper else Signal.HOLD
@@ -100,29 +143,28 @@ class SupportResistanceStrategy:
         _positive_integer("lookback", self.lookback)
 
     def analyze(self, context: StrategyContext) -> Signal:
-        if len(context.candles) <= self.lookback:
-            return Signal.HOLD
-        prior = context.candles[-self.lookback - 1 : -1]
-        values = closes(context)
-        if values is None:
-            return Signal.HOLD
-        highs: list[float] = []
-        lows: list[float] = []
-        for candle in prior:
-            high = getattr(candle, "high", None)
-            low = getattr(candle, "low", None)
-            if (
-                isinstance(high, bool)
-                or not isinstance(high, (int, float))
-                or not isfinite(high)
-                or isinstance(low, bool)
-                or not isinstance(low, (int, float))
-                or not isfinite(low)
-            ):
-                return Signal.HOLD
-            highs.append(float(high))
-            lows.append(float(low))
-        price = values[-1]
-        return (
-            Signal.BUY if price > max(highs) else Signal.SELL if price < min(lows) else Signal.HOLD
+        found, cached = _cached(
+            context,
+            f"support_resistance:{self.lookback}:support",
+            f"support_resistance:{self.lookback}:resistance",
         )
+        if found:
+            if cached is None or cached[0] > cached[1] or not context.candles:
+                return Signal.HOLD
+            support, resistance = cached
+        else:
+            if len(context.candles) <= self.lookback:
+                return Signal.HOLD
+            prior = context.candles[-self.lookback - 1 : -1]
+            highs: list[float] = []
+            lows: list[float] = []
+            for candle in prior:
+                if candle.high is None or candle.low is None:
+                    return Signal.HOLD
+                highs.append(candle.high)
+                lows.append(candle.low)
+            support, resistance = min(lows), max(highs)
+        price = context.candles[-1].close
+        if price is None:
+            return Signal.HOLD
+        return Signal.BUY if price > resistance else Signal.SELL if price < support else Signal.HOLD

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from fractions import Fraction
 from math import isfinite
 from typing import Protocol
 
@@ -31,10 +32,16 @@ class WeightedPolicy:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "weights", tuple(self.weights))
-        if any(not isfinite(weight) for weight in self.weights):
-            raise ValueError("weights must be finite")
-        if not isfinite(self.positive_threshold) or not isfinite(self.negative_threshold):
-            raise ValueError("thresholds must be finite")
+        if any(
+            isinstance(weight, bool) or not isinstance(weight, (int, float)) or not isfinite(weight)
+            for weight in self.weights
+        ):
+            raise ValueError("weights must be finite numbers")
+        if any(
+            isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value)
+            for value in (self.positive_threshold, self.negative_threshold)
+        ):
+            raise ValueError("thresholds must be finite numbers")
         if self.negative_threshold >= 0 or self.positive_threshold <= 0:
             raise ValueError("thresholds must be negative and positive respectively")
         if self.negative_threshold >= self.positive_threshold:
@@ -45,11 +52,14 @@ class WeightedPolicy:
             raise ValueError(
                 "weighted composites require at least two matching strategies and weights"
             )
-        values = {Signal.BUY: 1.0, Signal.HOLD: 0.0, Signal.SELL: -1.0}
-        score = sum(w * values[s] for w, s in zip(self.weights, signals, strict=True))
-        if score > self.positive_threshold:
+        values = {Signal.BUY: 1, Signal.HOLD: 0, Signal.SELL: -1}
+        score = sum(
+            Fraction(str(weight)) * values[signal]
+            for weight, signal in zip(self.weights, signals, strict=True)
+        )
+        if score > Fraction(str(self.positive_threshold)):
             return Signal.BUY
-        if score < self.negative_threshold:
+        if score < Fraction(str(self.negative_threshold)):
             return Signal.SELL
         return Signal.HOLD
 

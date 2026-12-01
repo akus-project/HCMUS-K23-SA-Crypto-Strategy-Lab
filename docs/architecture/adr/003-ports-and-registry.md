@@ -8,10 +8,10 @@ The worker view shows strategy analysis behind the backtest boundary; registrati
 
 [Editable Archify source](../../artifacts/archify/structure/component-view-2.json) | [Interactive view](../../artifacts/archify/structure/component-view-2.html)
 
-**Status:** selected in active OpenSpec design; unimplemented.
+**Status:** selected and implemented for Issue #9; evaluator and backtest integration remain in tasks 3.6?3.7.
 
 **Decision:** Consumer-defined ports isolate market/news providers, search methods and sentiment analyzers. Pure strategies implement `analyze(context) -> BUY | SELL | HOLD` and register explicitly at startup; definitions are versioned.
 
 **Why and when:** The course asks how a new MACD strategy or market provider changes a small area while existing backtests and dashboard behavior remain stable. Dynamic code execution and filesystem discovery hide dependencies and are outside scope.
 
-**Consequences:** A new strategy requires code deployment and restart. Contract and import-boundary tests must prove isolation. Source: [design](../../../openspec/changes/bootstrap-crypto-strategy-lab/design.md), [strategy spec](../../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-engine/spec.md).
+**Consequences:** A new strategy requires code deployment and restart. The Issue #9 core provides immutable versioned definitions, a schema-aware registry, exact-version composite resolution, and contract/import-boundary tests. The evaluator must supply the documented precomputed indicator keys when task 3.6 is implemented. Source: [design](../../../openspec/changes/bootstrap-crypto-strategy-lab/design.md), [strategy spec](../../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-engine/spec.md).
