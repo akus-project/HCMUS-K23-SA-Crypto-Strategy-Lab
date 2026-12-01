@@ -50,7 +50,7 @@ format:
 lint:
 	@$(TOOLS) /app/.venv/bin/ruff check --cache-dir /tmp/ruff-cache /workspace/backend/src /workspace/backend/tests /workspace/scripts
 	@$(TOOLS) /app/.venv/bin/ruff format --check --cache-dir /tmp/ruff-cache /workspace/backend/src /workspace/backend/tests /workspace/scripts
-	@$(TOOLS) /app/.venv/bin/lint-imports
+	@$(TOOLS) /app/.venv/bin/lint-imports --cache-dir /tmp/import-linter-cache
 	@$(COMPOSE) build web
 
 typecheck:
