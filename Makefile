@@ -3,8 +3,10 @@ TOOLS := $(COMPOSE) --profile tools run --rm --no-deps validator
 PYTHON := /app/.venv/bin/python
 WEB_IMAGE := node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
 WEB := docker run --rm -v "$(CURDIR)/web:/app" -w /app $(WEB_IMAGE)
+TRIVY_IMAGE := aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+TRIVY_CACHE_DIR ?= $(HOME)/.cache/trivy
 
-.PHONY: setup up down status spec format lint typecheck unit integration build web docs validate
+.PHONY: setup up down status spec format lint typecheck security unit integration build web docs validate
 
 setup:
 	@set -eu; \
@@ -46,14 +48,18 @@ format:
 	@$(WEB) sh -c 'npm ci && npm run format'
 
 lint:
-	@$(TOOLS) /app/.venv/bin/ruff check /workspace/backend/src /workspace/backend/tests /workspace/scripts
-	@$(TOOLS) /app/.venv/bin/ruff format --check /workspace/backend/src /workspace/backend/tests /workspace/scripts
-	@$(TOOLS) /app/.venv/bin/lint-imports
+	@$(TOOLS) /app/.venv/bin/ruff check --cache-dir /tmp/ruff-cache /workspace/backend/src /workspace/backend/tests /workspace/scripts
+	@$(TOOLS) /app/.venv/bin/ruff format --check --cache-dir /tmp/ruff-cache /workspace/backend/src /workspace/backend/tests /workspace/scripts
+	@$(TOOLS) /app/.venv/bin/lint-imports --cache-dir /tmp/import-linter-cache
 	@$(COMPOSE) build web
 
 typecheck:
 	@$(TOOLS) /app/.venv/bin/mypy --cache-dir /tmp/mypy-cache /workspace/backend/src /workspace/scripts
 	@$(COMPOSE) build web
+
+security:
+	@mkdir -p "$(TRIVY_CACHE_DIR)"
+	@docker run --rm -v "$(CURDIR):/work:ro" -v "$(TRIVY_CACHE_DIR):/root/.cache/trivy" -w /work $(TRIVY_IMAGE) fs --config /work/trivy.yaml --scanners vuln,secret --ignore-unfixed --severity HIGH,CRITICAL --exit-code 1 --quiet /work
 
 unit:
 	@$(TOOLS) $(PYTHON) -m pytest tests/unit -q -p no:cacheprovider
@@ -75,6 +81,7 @@ validate:
 	@$(MAKE) spec
 	@$(MAKE) lint
 	@$(MAKE) typecheck
+	@$(MAKE) security
 	@$(MAKE) unit
 	@$(MAKE) integration
 	@$(MAKE) build

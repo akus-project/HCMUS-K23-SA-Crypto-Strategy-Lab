@@ -1,6 +1,6 @@
 # Security view
 
-**Scope:** trust boundaries and explicit omissions for the proposed single-user demo. The [proposal](../../openspec/changes/bootstrap-crypto-strategy-lab/proposal.md) excludes authentication, multi-user accounts and real-money execution. No security control is verified.
+**Scope:** trust boundaries and explicit omissions for the proposed single-user demo. The [proposal](../../openspec/changes/bootstrap-crypto-strategy-lab/proposal.md) excludes authentication, multi-user accounts and real-money execution. Pull requests run a read-only CI workflow with secret scanning and high/critical dependency vulnerability scanning over the checked-out workspace; unfixed dependency findings are ignored. This does not make the demo safe for public deployment.
 
 The trust view marks external inputs and the limits of the single-user demo.
 

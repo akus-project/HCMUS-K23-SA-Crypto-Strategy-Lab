@@ -43,19 +43,20 @@ The local services are available at:
 
 `make down` stops and removes the project containers and network while preserving its named PostgreSQL volume. Volume deletion is intentionally not part of the normal cleanup command.
 
-## Local validation and PR3 mapping
+## Local validation and CI mapping
 
 Run each target from the repository root in Ubuntu/WSL. Python checks run in the pinned validator container; web checks build the pinned Node image. `make validate` runs the complete sequence.
 
-| Local command | Planned PR3 Actions job | Coverage |
+| Local command | Actions check | Coverage |
 | --- | --- | --- |
-| `make spec` | `spec` | OpenSpec change validation |
-| `make lint` | `lint` | Ruff, Import Linter, ESLint, Ruff format, and Prettier checks |
-| `make typecheck` | `lint` | Mypy strict and TypeScript checks |
-| `make unit` | `unit` | Backend unit tests |
-| `make integration` | `integration` | PostgreSQL, migrations, API, worker, and web smoke tests |
-| `make build` | `build` | Backend runtime and web container builds |
-| `make web` | `web` | Web build, container health, and HTTP smoke check |
-| `make docs` | `docs` | Local Markdown links and heading anchors |
+| `make spec` | `CI / spec` | OpenSpec change validation; CI installs OpenSpec 1.13.1 with Node 24.22.3 |
+| `make lint` | `CI / lint` | Ruff, Import Linter, ESLint, Ruff format, and Prettier checks |
+| `make typecheck` | `CI / lint` | Mypy strict and TypeScript checks |
+| `make security` | `CI / lint` | Fixable high/critical dependency vulnerabilities and detected secrets; includes development dependencies |
+| `make unit` | `CI / unit` | Backend unit tests |
+| `make integration` | `CI / integration` | PostgreSQL, migrations, API, worker, and web smoke tests |
+| `make build` | `CI / build` | Backend runtime and web container builds |
+| `make web` | `CI / web` | Web build, container health, and HTTP smoke check |
+| `make docs` | `CI / docs` | Local Markdown links and heading anchors |
 
-GitHub Actions workflows are not part of PR2. The OpenSpec tasks and Issue #1 remain unchecked until PR3 adds and passes the named jobs. `make format` applies Ruff and Prettier formatting. UI v0.1 remains governed by the approved mockup [`crypto-strategy-lab.html`](../design/mockups/crypto-strategy-lab.html), [design tokens](../design/design-tokens.json), and [approval record](../design/approvals.md); this infrastructure shell does not implement the approved product screens.
+The `CI` workflow runs these seven jobs independently on pull requests and pushes to `main`. It has read-only repository permission, cancels superseded runs for the same pull request, and uses full-SHA-pinned actions. No project dependency tree is cached; npm's registry cache and Trivy's vulnerability database cache are the only reusable caches. CI Compose credentials are disposable literals for the ephemeral runner and are not secrets or deployment credentials. OpenSpec tasks 0.1-2.3 and their Issue #1 entries are checked against the passing run; business-feature tasks remain unchecked until their own evidence is available. `make format` applies Ruff and Prettier formatting. UI v0.1 remains governed by the approved mockup [`crypto-strategy-lab.html`](../design/mockups/crypto-strategy-lab.html), [design tokens](../design/design-tokens.json), and [approval record](../design/approvals.md); this infrastructure shell does not implement the approved product screens.
