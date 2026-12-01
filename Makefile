@@ -2,6 +2,7 @@ COMPOSE := docker compose
 TOOLS := $(COMPOSE) --profile tools run --rm --no-deps validator
 PYTHON := /app/.venv/bin/python
 WEB_IMAGE := node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
+OPENSPEC_VERSION := 1.13.1
 WEB := docker run --rm -v "$(CURDIR)/web:/app" -w /app $(WEB_IMAGE)
 TRIVY_IMAGE := aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
 TRIVY_CACHE_DIR ?= $(HOME)/.cache/trivy
@@ -37,6 +38,9 @@ status:
 spec:
 	@if command -v node >/dev/null 2>&1 && command -v openspec >/dev/null 2>&1; then \
 	  openspec validate bootstrap-crypto-strategy-lab --type change; \
+	elif command -v docker >/dev/null 2>&1; then \
+	  docker run --rm --mount type=bind,src="$(CURDIR)",dst=/work,readonly -w /work -e OPENSPEC_TELEMETRY=0 $(WEB_IMAGE) \
+	    sh -lc 'npm install --global @fission-ai/openspec@$(OPENSPEC_VERSION) >/dev/null && openspec validate bootstrap-crypto-strategy-lab --type change'; \
 	elif command -v cmd.exe >/dev/null 2>&1; then \
 	  cmd.exe /c openspec validate --type change bootstrap-crypto-strategy-lab; \
 	else \
@@ -72,7 +76,7 @@ build:
 
 web:
 	@$(COMPOSE) up -d --build --wait --wait-timeout 90 web
-	@curl -fsS http://127.0.0.1:4173/ > /dev/null
+	@curl -fsS "$${WEB_SMOKE_URL:-http://$${HOST_BIND_IP:-127.0.0.1}:4173/}" > /dev/null
 
 docs:
 	@$(TOOLS) $(PYTHON) /workspace/scripts/check_docs.py --root /workspace
