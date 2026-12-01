@@ -285,6 +285,6 @@ must not stop unrelated charts or technical backtests.
 - Local checks run in Ubuntu/Docker; required Actions jobs are `CI / spec`, `CI / lint`,
   `CI / unit`, `CI / integration`, `CI / build`, `CI / web`, and `CI / docs`.
 
-- **Status:** Planning only; no application or CI workflow exists yet.
+- **Status:** PR2 provides the minimal application scaffold and PR3 provides the CI workflow; business capabilities remain unimplemented.
 - **Open:** Python/package compatibility, model revision/license/footprint, RSS source, concurrency limits, measured capacity, and Azure deployment.
 - **Source audit:** Course references have not been verified against the reference PDF or unavailable `../sources` directory.

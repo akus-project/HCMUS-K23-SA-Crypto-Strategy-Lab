@@ -66,7 +66,8 @@ Fixed constraints from the decision phase:
 
 ## Reuse Inventory
 
-There is no application code to reuse. The design reuses:
+At the design baseline, no application code was available for reuse; PR2 added the
+minimal runtime scaffold around these boundaries. The design reuses:
 
 - `openspec/config.yaml` for artifact and apply rules
 - `openspec/github-issues.md` for issue, branch, commit, PR, and CI conventions
@@ -527,7 +528,8 @@ The change creates the module, the package tree above, SQL migrations, CI workfl
 React dashboard, and the operational files (`Dockerfile`, `docker-compose.yml`, `.env.example`,
 `README.md`, `docs/adr/`). Entrypoints are `backend/src/lab/api.py`,
 `backend/src/lab/worker.py`, `migrations/`, `web/`, and `.github/workflows/`.
-No application code exists to migrate or delete. This specification supersedes the
+No prior capability implementation is replaced; PR2 adds only the minimal runtime
+scaffold. This specification supersedes the
 earlier draft's proposed Go module/binary, Goose/depguard tooling, and custom-trained
 sentiment design; none of those are part of the active architecture. Generated skills are
 left unchanged.

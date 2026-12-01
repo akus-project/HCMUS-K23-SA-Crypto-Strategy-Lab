@@ -1,6 +1,6 @@
 # Crypto Strategy Lab architecture
 
-This page explains the selected boundaries, their rationale, and the decisions still open. Use the [documentation hub](../README.md) for the diagram catalog and reading order. The [active OpenSpec design](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md) selects Python/FastAPI; the [proposal](../../openspec/changes/bootstrap-crypto-strategy-lab/proposal.md) and seven delta specs define intended behavior. This is design documentation: no application code, migration, CI workflow, deployment, or measured performance exists.
+This page explains the selected boundaries, their rationale, and the decisions still open. Use the [documentation hub](../README.md) for the diagram catalog and reading order. The [active OpenSpec design](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md) selects Python/FastAPI; the [proposal](../../openspec/changes/bootstrap-crypto-strategy-lab/proposal.md) and seven delta specs define intended behavior. PR2 adds the minimal application scaffold and empty Alembic baseline; PR3 adds the GitHub Actions workflow. Business capabilities, deployment, and measured performance remain unimplemented.
 
 ## Runtime boundaries
 
@@ -30,8 +30,9 @@ The [repository copy of the course brief](../proposal/Crypto%20Strategy%20Lab%20
 
 The OpenSpec delta specs define the observable acceptance scenarios. Task IDs below point
 to the implementation checklist in the active change; task-level acceptance criteria name
-the evidence required before completion. Required Actions jobs are planned checks and do
-not exist yet.
+the evidence required before completion. PR3 implements the seven named Actions jobs; the
+scaffold and CI tasks are checked after the passing run, while business-feature tasks remain
+open.
 
 | Course MVP requirement | Capability specification | Architecture and decision record | Tasks | Acceptance and verification |
 |---|---|---|---|---|

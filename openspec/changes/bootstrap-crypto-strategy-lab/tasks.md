@@ -73,9 +73,10 @@ returned readiness to healthy.
 
 Controlled negative probes were detected and then removed: Ruff unused import, mypy type
 error, failing pytest assertion, invalid TypeScript assignment, broken local Markdown link,
-and invalid OpenSpec requirement. No GitHub Actions workflow exists in PR2 scope, so these
-local results do not satisfy the named Actions checks. Leave 1.1-1.3 and all subsequent
-checklist items unchecked until the required PR3 checks pass and their run URLs are recorded.
+and invalid OpenSpec requirement. PR2 did not include a GitHub Actions workflow, so these
+local results alone did not satisfy the named checks. PR3 subsequently verifies tasks
+0.1-2.3 with passing Actions jobs and recorded run evidence below; business tasks 3.1-3.15
+remain unchecked.
 
 PR3 defines `CI / spec`, `CI / lint`, `CI / unit`, `CI / integration`, `CI / build`,
 `CI / web`, and `CI / docs` using the documented local commands. Local PR3 verification on
@@ -89,8 +90,8 @@ finding; the temporary file was removed. `actionlint` 1.7.12 passed against
 `.github/workflows/ci.yml`. The first Actions run passed six jobs and exposed a Ruff cache
 permission error on the runner-owned source mount. The second run passed Ruff after its cache
 was moved to `/tmp`, then exposed the same restriction in Import Linter. The Makefile now
-places both Ruff and Import Linter caches in `/tmp`; the corrected Actions run is pending.
-The PR3 Actions run passed all seven required jobs on 2026-12-01: [run 46550158981](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/46550158981). Local defect probes recorded above cover OpenSpec, Python lint/type, unit assertions, frontend type checking, broken links, and secret scanning. Additional controlled probes made `make build` fail on an invalid Dockerfile command and `make integration` fail on an injected assertion (with the five unaffected integration tests passing); both temporary defects were removed. After fixing the runner cache paths, these commands and the full suite passed locally. Tasks 0.1-2.3 are complete with their required Actions jobs and local evidence reviewed. Business implementation tasks 3.1-3.15 remain unchecked. The local command
+places both Ruff and Import Linter caches in `/tmp`. The final PR3 Actions run passed all
+seven jobs on 2026-12-01: [run 46565138639](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/46565138639). Local defect probes recorded above cover OpenSpec, Python lint/type, unit assertions, frontend type checking, broken links, and secret scanning. Additional controlled probes made `make build` fail on an invalid Dockerfile command and `make integration` fail on an injected assertion (with the five unaffected integration tests passing); both temporary defects were removed. After fixing the runner cache paths, these commands and the full suite passed locally. Tasks 0.1-2.3 are complete with their required Actions jobs and local evidence reviewed. Business implementation tasks 3.1-3.15 remain unchecked. The local command
 mapping is `spec` → OpenSpec validation; `lint` → Python and web lint,
 format, type, and import-boundary checks; `unit` → backend and documentation-checker unit
 tests; `integration` → PostgreSQL-backed service tests; `build` → Docker images; `web` →
