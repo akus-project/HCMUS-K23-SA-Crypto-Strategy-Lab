@@ -2,14 +2,62 @@
 
 from __future__ import annotations
 
-from fastapi import FastAPI
-from fastapi.responses import JSONResponse
+import logging
+import re
+import time
+from uuid import uuid4
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse, Response
+from fastapi.routing import APIRoute
 from psycopg import AsyncConnection
 from psycopg import Error as PsycopgError
+from starlette.middleware.base import RequestResponseEndpoint
 
 from lab.config import ConfigurationError, database_url
+from lab.observability import configure_logging, correlation_context
 
+configure_logging()
+logger = logging.getLogger("lab.api.request")
 app = FastAPI(title="Crypto Strategy Lab API")
+_REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+
+
+@app.middleware("http")
+async def request_logging(request: Request, call_next: RequestResponseEndpoint) -> Response:
+    """Add a safe request correlation ID and emit a query-free completion log."""
+    supplied_id = request.headers.get("x-request-id", "")
+    request_id = supplied_id if _REQUEST_ID_PATTERN.fullmatch(supplied_id) else str(uuid4())
+    started = time.perf_counter()
+    with correlation_context(request_id=request_id):
+        try:
+            response = await call_next(request)
+        except Exception:
+            route = request.scope.get("route")
+            logger.exception(
+                "request_complete",
+                extra={
+                    "request_id": request_id,
+                    "method": request.method,
+                    "path": route.path if isinstance(route, APIRoute) else "unmatched",
+                    "status_code": 500,
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+                },
+            )
+            raise
+        response.headers["X-Request-ID"] = request_id
+        route = request.scope.get("route")
+        logger.info(
+            "request_complete",
+            extra={
+                "request_id": request_id,
+                "method": request.method,
+                "path": route.path if isinstance(route, APIRoute) else "unmatched",
+                "status_code": response.status_code,
+                "duration_ms": round((time.perf_counter() - started) * 1000, 2),
+            },
+        )
+        return response
 
 
 @app.get("/healthz", include_in_schema=False)
