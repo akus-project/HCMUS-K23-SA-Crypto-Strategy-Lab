@@ -363,7 +363,9 @@ check names are `CI / spec`, `CI / lint`, `CI / unit`, `CI / integration`, `CI /
 also runs `make security`, which scans the lockfiles and checked-out files for secrets and
 fixable high/critical vulnerabilities, including development dependencies. Local Trivy
 uses a pinned container image; CI calls the same command and caches only its vulnerability
-database. OpenSpec validation installs the same pinned CLI version used by this project.
+database. Ruff and mypy cache files are placed in the validator's writable temporary
+filesystem rather than the runner-owned source mount. OpenSpec validation installs the same
+pinned CLI version used by this project.
 
 The workflow grants only `contents: read`, disables persisted checkout credentials, pins
 actions to full commit SHAs, gives Compose disposable test-only database passwords, and

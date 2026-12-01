@@ -48,8 +48,8 @@ format:
 	@$(WEB) sh -c 'npm ci && npm run format'
 
 lint:
-	@$(TOOLS) /app/.venv/bin/ruff check /workspace/backend/src /workspace/backend/tests /workspace/scripts
-	@$(TOOLS) /app/.venv/bin/ruff format --check /workspace/backend/src /workspace/backend/tests /workspace/scripts
+	@$(TOOLS) /app/.venv/bin/ruff check --cache-dir /tmp/ruff-cache /workspace/backend/src /workspace/backend/tests /workspace/scripts
+	@$(TOOLS) /app/.venv/bin/ruff format --check --cache-dir /tmp/ruff-cache /workspace/backend/src /workspace/backend/tests /workspace/scripts
 	@$(TOOLS) /app/.venv/bin/lint-imports
 	@$(COMPOSE) build web
 

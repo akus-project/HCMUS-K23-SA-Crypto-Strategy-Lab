@@ -87,9 +87,12 @@ ran Trivy 0.76.2 and reported zero high/critical dependency findings and no dete
 A generated ignored `.env` with disposable random passwords also passed the scan. A temporary
 synthetic AWS key identifier caused `make security` to exit 1 with one critical secret
 finding; the temporary file was removed. `actionlint` 1.7.12 passed against
-`.github/workflows/ci.yml`. These local results do not satisfy the required Actions run
-evidence. Keep tasks 0.1-3.15 unchecked until their required Actions checks pass and URLs
-are recorded. The local command mapping is `spec` → OpenSpec validation; `lint` → Python and web lint,
+`.github/workflows/ci.yml`. The first Actions run passed six jobs and exposed a Ruff cache
+permission error because Ruff tried to write under the read-only validator source mount; the
+Makefile now directs both Ruff checks to `/tmp/ruff-cache`. The corrected Actions run is
+pending. These local results do not satisfy the required Actions run evidence. Keep tasks
+0.1-3.15 unchecked until their required Actions checks pass and URLs are recorded. The local
+command mapping is `spec` → OpenSpec validation; `lint` → Python and web lint,
 format, type, and import-boundary checks; `unit` → backend and documentation-checker unit
 tests; `integration` → PostgreSQL-backed service tests; `build` → Docker images; `web` →
 web image build plus HTTP smoke check; `docs` → Markdown link/anchor validation. Do not
