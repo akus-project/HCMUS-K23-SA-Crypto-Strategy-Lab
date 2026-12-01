@@ -58,3 +58,30 @@ smallest implementation that passes; do not weaken or skip the tests.
 The capability spec scenarios remain the acceptance source. Task completion additionally
 requires matching evidence in source, tests, local verification, and the named passing
 Actions run; a checkbox alone is not evidence.
+
+## PR2 local evidence and PR3 handoff
+
+Verified on 2026-12-01 from Ubuntu 24.04 in WSL with Docker Engine 28.5.2 and Docker Compose
+2.40.3. `make setup`, `make up`, `make status`, and `make validate` completed. Validation
+reported OpenSpec change valid; Ruff and formatting checks passed; Import Linter kept the
+kernel dependency contract; mypy reported no issues in 13 source files; unit tests passed
+(8); PostgreSQL-backed integration tests passed (5); Docker builds for API, worker,
+migrations, and web completed; frontend ESLint, Prettier, TypeScript, and Vite checks passed
+inside the web image; local Markdown links validated in 68 files. Compose services reached
+healthy state. Earlier in this PR2 work, stopping PostgreSQL caused API readiness to return
+503 while liveness remained 200 and the worker database probe failed; restoring PostgreSQL
+returned readiness to healthy.
+
+Controlled negative probes were detected and then removed: Ruff unused import, mypy type
+error, failing pytest assertion, invalid TypeScript assignment, broken local Markdown link,
+and invalid OpenSpec requirement. No GitHub Actions workflow exists in PR2 scope, so these
+local results do not satisfy the named Actions checks. Leave 1.1-1.3 and all subsequent
+checklist items unchecked until the required PR3 checks pass and their run URLs are recorded.
+
+PR3 should add the planned `CI / spec`, `CI / lint`, `CI / unit`, `CI / integration`,
+`CI / build`, `CI / web`, and `CI / docs` workflows using the documented local commands.
+The local command mapping is `spec` → OpenSpec validation; `lint` → Python and web lint,
+format, type, and import-boundary checks; `unit` → backend and documentation-checker unit
+tests; `integration` → PostgreSQL-backed service tests; `build` → Docker images; `web` →
+web image build plus HTTP smoke check; `docs` → Markdown link/anchor validation. Do not
+mark scaffold tasks complete based on local evidence alone.

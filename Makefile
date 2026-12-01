@@ -1,0 +1,82 @@
+COMPOSE := docker compose
+TOOLS := $(COMPOSE) --profile tools run --rm --no-deps validator
+PYTHON := /app/.venv/bin/python
+WEB_IMAGE := node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530
+WEB := docker run --rm -v "$(CURDIR)/web:/app" -w /app $(WEB_IMAGE)
+
+.PHONY: setup up down status spec format lint typecheck unit integration build web docs validate
+
+setup:
+	@set -eu; \
+	if [ ! -f .env ]; then cp .env.example .env; fi; \
+	for key in DB_ADMIN_PASSWORD DB_PASSWORD; do \
+	  if ! grep -q "^$$key=." .env; then \
+	    secret=$$(python3 -c 'import secrets; print(secrets.token_hex(32))'); \
+	    if grep -q "^$$key=" .env; then \
+	      sed -i "s/^$$key=$$/$$key=$$secret/" .env; \
+	    else \
+	      printf '%s=%s\n' "$$key" "$$secret" >> .env; \
+	    fi; \
+	  fi; \
+	done
+	@$(COMPOSE) config --quiet
+	@$(COMPOSE) --profile tools build validator
+	@$(COMPOSE) build api worker migrate web
+
+up:
+	@$(COMPOSE) up -d --wait --wait-timeout 90 db api worker web
+
+down:
+	@$(COMPOSE) down
+
+status:
+	@$(COMPOSE) ps
+
+spec:
+	@if command -v node >/dev/null 2>&1 && command -v openspec >/dev/null 2>&1; then \
+	  openspec validate bootstrap-crypto-strategy-lab --type change; \
+	elif command -v cmd.exe >/dev/null 2>&1; then \
+	  cmd.exe /c openspec validate --type change bootstrap-crypto-strategy-lab; \
+	else \
+	  echo 'Install Node.js and OpenSpec CLI, or expose Windows OpenSpec through cmd.exe.' >&2; exit 127; \
+	fi
+
+format:
+	@$(TOOLS) /app/.venv/bin/ruff format /workspace/backend/src /workspace/backend/tests /workspace/scripts
+	@$(WEB) sh -c 'npm ci && npm run format'
+
+lint:
+	@$(TOOLS) /app/.venv/bin/ruff check /workspace/backend/src /workspace/backend/tests /workspace/scripts
+	@$(TOOLS) /app/.venv/bin/ruff format --check /workspace/backend/src /workspace/backend/tests /workspace/scripts
+	@$(TOOLS) /app/.venv/bin/lint-imports
+	@$(COMPOSE) build web
+
+typecheck:
+	@$(TOOLS) /app/.venv/bin/mypy --cache-dir /tmp/mypy-cache /workspace/backend/src /workspace/scripts
+	@$(COMPOSE) build web
+
+unit:
+	@$(TOOLS) $(PYTHON) -m pytest tests/unit -q -p no:cacheprovider
+
+integration:
+	@$(COMPOSE) --profile tools run --rm validator /app/.venv/bin/python -m pytest tests/integration -q -p no:cacheprovider
+
+build:
+	@$(COMPOSE) build api worker migrate web
+
+web:
+	@$(COMPOSE) up -d --build --wait --wait-timeout 90 web
+	@curl -fsS http://127.0.0.1:4173/ > /dev/null
+
+docs:
+	@$(TOOLS) $(PYTHON) /workspace/scripts/check_docs.py --root /workspace
+
+validate:
+	@$(MAKE) spec
+	@$(MAKE) lint
+	@$(MAKE) typecheck
+	@$(MAKE) unit
+	@$(MAKE) integration
+	@$(MAKE) build
+	@$(MAKE) web
+	@$(MAKE) docs

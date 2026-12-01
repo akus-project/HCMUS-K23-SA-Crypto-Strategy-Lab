@@ -1,0 +1,75 @@
+from __future__ import annotations
+
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import httpx
+import psycopg
+
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+ALEMBIC_CONFIG = PROJECT_ROOT / "migrations" / "alembic.ini"
+
+
+def test_postgres_answers_select_one() -> None:
+    with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=2) as connection:
+        assert connection.execute("SELECT 1").fetchone() == (1,)
+
+
+def test_empty_migration_is_idempotent_and_creates_no_domain_tables() -> None:
+    command = ["alembic", "-c", str(ALEMBIC_CONFIG), "upgrade", "head"]
+    subprocess.run(command, check=True, capture_output=True, text=True)
+    subprocess.run(command, check=True, capture_output=True, text=True)
+
+    with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=2) as connection:
+        tables = connection.execute(
+            "SELECT tablename FROM pg_tables "
+            "WHERE schemaname = 'public' AND tablename <> 'alembic_version'"
+        ).fetchall()
+        applied_revisions = connection.execute("SELECT version_num FROM alembic_version").fetchall()
+        is_superuser = connection.execute(
+            "SELECT rolsuper FROM pg_roles WHERE rolname = current_user"
+        ).fetchone()[0]
+
+    assert tables == []
+    assert applied_revisions == [("0001_empty_baseline",)]
+    assert is_superuser is False
+
+
+def test_api_service_reports_liveness_and_database_readiness() -> None:
+    base_url = os.environ["API_BASE_URL"]
+    health = httpx.get(f"{base_url}/healthz", timeout=3)
+    readiness = httpx.get(f"{base_url}/readyz", timeout=3)
+
+    assert health.status_code == 200
+    assert health.json() == {"status": "ok"}
+    assert readiness.status_code == 200
+    assert readiness.json() == {"status": "ready"}
+
+
+def test_web_service_serves_the_development_shell() -> None:
+    base_url = os.environ["WEB_BASE_URL"]
+    response = httpx.get(base_url, timeout=3)
+
+    assert response.status_code == 200
+    assert "<title>Crypto Strategy Lab</title>" in response.text
+    script_path = re.search(r'src="([^"]+\.js)"', response.text)
+    assert script_path is not None
+    script = httpx.get(f"{base_url}{script_path.group(1)}", timeout=3)
+    assert script.status_code == 200
+    assert "Development shell" in script.text
+
+
+def test_worker_database_health_probe_succeeds() -> None:
+    result = subprocess.run(
+        [sys.executable, "-m", "lab.worker", "--check"],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=os.environ.copy(),
+        timeout=5,
+    )
+
+    assert result.returncode == 0, result.stderr

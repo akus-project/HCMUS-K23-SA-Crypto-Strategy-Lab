@@ -1,0 +1,56 @@
+[build-system]
+requires = ["hatchling==1.29.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "crypto-strategy-lab"
+version = "0.1.0"
+description = "Crypto Strategy Lab backend"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "alembic==1.20.1",
+  "fastapi==0.165.0",
+  "psycopg[binary]==3.3.9",
+  "sqlalchemy==2.1.9",
+  "uvicorn[standard]==0.55.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "httpx==0.29.0",
+  "import-linter==2.17",
+  "mypy==2.4.1",
+  "pytest==9.2.0",
+  "pytest-asyncio==1.5.0",
+  "ruff==0.17.6",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/lab"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+mypy_path = "src"
+strict = true
+warn_unreachable = true
+
+[tool.importlinter]
+root_package = "lab"
+include_external_packages = false
+
+[[tool.importlinter.contracts]]
+name = "Kernel has no application dependencies"
+type = "independence"
+modules = ["lab.kernel"]
