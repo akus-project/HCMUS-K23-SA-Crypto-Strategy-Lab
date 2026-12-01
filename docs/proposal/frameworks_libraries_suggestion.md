@@ -91,7 +91,7 @@ Use one Python backend package and image with two roles:
 ## Verification and Open Decisions
 
 - **Local:** Run appropriate checks in Ubuntu/Docker.
-- **Actions:** `CI / spec`, `CI / lint`, `CI / unit`, `CI / integration`, `CI / build`, `CI / web`, and `CI / docs` are implemented in `.github/workflows/ci.yml`; all seven passed in [run 46565138639](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/46565138639).
+- **Actions:** `CI / spec`, `CI / lint`, `CI / unit`, `CI / integration`, `CI / build`, `CI / web`, and `CI / docs` are implemented in `.github/workflows/ci.yml`; all seven passed in [run 46566897072](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/46566897072).
 - **Status:** The scaffold and CI gates are verified. Business-feature work still requires capability-specific tests and passing Actions checks.
 - **Coverage:** Contracts, golden backtests, deterministic seeds, queue recovery, reconnect/backfill, failure isolation, and UI states.
 - **Capacity:** Evaluate CPU, memory, serialization, database, and queue behavior before claiming support for 100,000 candidates.
