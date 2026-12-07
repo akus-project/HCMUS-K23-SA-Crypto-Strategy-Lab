@@ -85,7 +85,7 @@ services:
         - CMD
         - python
         - -c
-        - from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/healthz', timeout=2)
+        - from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/readyz', timeout=2)
       interval: 5s
       timeout: 3s
       retries: 12

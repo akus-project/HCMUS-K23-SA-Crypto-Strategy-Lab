@@ -1,6 +1,6 @@
 # Observability view
 
-**Scope:** proposed signals and diagnosis paths from [active design decision 12](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md). No instrumentation, dashboard or alert is implemented.
+**Scope:** implemented scaffold observability and planned capability signals from [active design decision 12](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md). API liveness/readiness and JSON request logs are implemented; queue/business metrics, dashboards and alerts are not.
 
 The experiment flow identifies the run, job, and result records whose IDs must connect logs and metrics.
 
@@ -16,4 +16,4 @@ The experiment flow identifies the run, job, and result records whose IDs must c
 | Is news isolated? | Fetch failures, inference failures, unclassified item count | Trace item ID through provider, normalization, model revision and snapshot |
 | Are clients falling behind? | Connected WebSocket clients, dropped/conflated updates | Inspect client reconnect/refetch and stale state |
 
-Python structured JSON logs carry request, run, job and experiment IDs. Prometheus metrics and `/healthz` and `/readyz` are planned. `LISTEN/NOTIFY` provides change hints, not durable tracing. The status API/UI should expose search progress and top strategy per context. No tracing backend, alert threshold, retention policy or operational SLO is selected; the 5-second candle requirement is a spec target, not measured telemetry. Sources: [market](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md), [search](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md), [news](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md).
+The scaffold emits JSON request logs with request ID, method, route template, status code, and duration. Job and experiment ID fields are available through context but remain unset until their handlers exist. `/healthz` and `/readyz` are implemented. Prometheus metrics remain planned; queue metrics must be added with the durable queue so they report measured state. `LISTEN/NOTIFY` provides change hints, not durable tracing. The status API/UI should expose search progress and top strategy per context. No tracing backend, alert threshold, retention policy or operational SLO is selected; the 5-second candle requirement is a spec target, not measured telemetry. Sources: [market](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md), [search](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md), [news](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md).
