@@ -30,6 +30,12 @@ V4's exercise estimates add 72,000 one-minute candles/day (about 7.2 MB raw at 1
 
 The course exercise uses periodic REST polling in its V1/V2 example. This repository's approved MVP design uses a browser WebSocket, so the roadmap retains that contract and does not treat polling-to-WebSocket as a required transition.
 
+### Strategy Lab compute profile — hypothetical
+
+The separate Crypto Strategy Lab Architecture Fit exercise proposes **100,000 backtests per day**. Treat this as a stress profile, not MVP scope, a measured capacity, or an approved SLO. Daily volume alone does not specify the arrival pattern, dataset size, strategy cost, or completion deadline; benchmark both a steady arrival rate (about 1.16 runs/second averaged across a day) and burstier search submissions before estimating capacity.
+
+Measure candidate throughput and CPU time by strategy, historical-candle reads and cache effectiveness, database I/O, queue depth and oldest-job age, admission/rejection behavior, and completion latency. Exercise fairness between interactive backtests and search batches; worker termination and retry after execution but before acknowledgment; duplicate delivery; and idempotent result persistence. Start with bounded PostgreSQL-backed work and safe worker concurrency. Consider a separate compute pool, read model, or durable broker only when these measurements identify a bottleneck that query/data-access tuning and bounded worker scaling do not resolve. Keep accepted-job recovery and experiment provenance intact through any transition.
+
 ## V1 — Current MVP: bounded modular monolith
 
 **Workload assumption:** use the pilot profile only as a starting test case: up to 10 concurrent researchers, 1 peak REST RPS, the approved BTCUSDT/ETHUSDT scope, four independent charts, and bounded background work. The exercise's 100 DAU and news figures are illustrative; the approved product remains a single-researcher dashboard. No production capacity has been established.
