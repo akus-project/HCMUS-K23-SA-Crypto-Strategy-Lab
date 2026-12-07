@@ -41,7 +41,7 @@ The local services are available at:
 | PostgreSQL | `127.0.0.1:55432` | Docker `pg_isready` check |
 | Worker | No host port | Process stays alive; healthcheck probes PostgreSQL |
 
-`make down` stops and removes the project containers and network while preserving its named PostgreSQL volume. Volume deletion is intentionally not part of the normal cleanup command. See the [local operations runbook](../operations/local-runbook.md) for request log correlation, service recovery, and migration rollback limits.
+`make down` stops and removes the project containers and network while preserving its named PostgreSQL volume. Volume deletion is intentionally not part of the normal cleanup command.
 
 ## Local validation and CI mapping
 

@@ -99,7 +99,3 @@ Each diagram link opens its PNG. The JSON is the editable Archify source; the sa
 The [OpenSpec proposal](../openspec/changes/bootstrap-crypto-strategy-lab/proposal.md) defines scope; its [design](../openspec/changes/bootstrap-crypto-strategy-lab/design.md) records the selected architecture. The proposed capability specs cover [market data](../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md), [realtime dashboard](../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md), [strategy engine](../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-engine/spec.md), [backtesting](../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md), [search](../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md), [leaderboard](../openspec/changes/bootstrap-crypto-strategy-lab/specs/leaderboard/spec.md), and [news sentiment](../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md). No living spec is in `openspec/specs/` yet.
 
 The [ADR index](architecture/adr/README.md) summarizes selected decisions. [Architecture decision gates](architecture/decision-gates.md) track unresolved capability decisions and when they must be settled. The end-of-data backtest rule has been accepted and is recorded in ADR-006. Diagrams do not settle requirements or open decisions.
-
-## Operations
-
-- [Local operations runbook](operations/local-runbook.md)
