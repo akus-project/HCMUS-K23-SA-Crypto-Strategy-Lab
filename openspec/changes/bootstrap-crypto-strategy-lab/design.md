@@ -603,3 +603,7 @@ selection during bootstrap, not approval to install dependencies in this change.
 course brief is available at `docs/proposal/Crypto Strategy Lab – Reference.pdf`; the
 configured external `../sources` directory is unavailable in this checkout, so traceability
 uses the repository copy and records the course brief's explicit MVP scope.
+
+## Issue #13 Operations implementation notes
+
+PR implementation reuses the scaffold's FastAPI process and database readiness routes, worker role, Docker Compose health checks, and existing Make commands. The API now emits JSON request completion logs with a validated or generated request ID, method, route template, status, and duration; query strings and request bodies are excluded. The standard-library context fields support request, job, and experiment IDs without introducing a logging dependency. Job and experiment IDs remain unset until their owning handlers exist. The API Compose health check uses `/readyz`; `/healthz` remains process liveness. The worker health check remains a PostgreSQL connectivity probe. Durable-queue depth, age, duration, retry, and failure metrics are gated on implementation of the PostgreSQL job queue and handlers; no zero-valued placeholder metrics are emitted. Azure deployment remains behind the existing topology decision gate.
