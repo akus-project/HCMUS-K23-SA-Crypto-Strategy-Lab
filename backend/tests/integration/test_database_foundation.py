@@ -18,10 +18,11 @@ def test_postgres_answers_select_one() -> None:
         assert connection.execute("SELECT 1").fetchone() == (1,)
 
 
-def test_empty_migration_is_idempotent_and_creates_no_domain_tables() -> None:
+def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
     command = ["alembic", "-c", str(ALEMBIC_CONFIG), "upgrade", "head"]
-    subprocess.run(command, check=True, capture_output=True, text=True)
-    subprocess.run(command, check=True, capture_output=True, text=True)
+    migration_environment = os.environ | {"DATABASE_URL": os.environ["MIGRATION_DATABASE_URL"]}
+    subprocess.run(command, check=True, capture_output=True, text=True, env=migration_environment)
+    subprocess.run(command, check=True, capture_output=True, text=True, env=migration_environment)
 
     with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=2) as connection:
         tables = connection.execute(
@@ -32,10 +33,19 @@ def test_empty_migration_is_idempotent_and_creates_no_domain_tables() -> None:
         is_superuser = connection.execute(
             "SELECT rolsuper FROM pg_roles WHERE rolname = current_user"
         ).fetchone()[0]
+        can_create_public_objects = connection.execute(
+            "SELECT has_schema_privilege(current_user, 'public', 'CREATE')"
+        ).fetchone()[0]
+        table_owner = connection.execute(
+            "SELECT tableowner FROM pg_tables "
+            "WHERE schemaname = 'public' AND tablename = 'strategy_definitions'"
+        ).fetchone()[0]
 
-    assert tables == []
-    assert applied_revisions == [("0001_empty_baseline",)]
+    assert tables == [("strategy_definitions",)]
+    assert applied_revisions == [("0002_strategy_definitions",)]
     assert is_superuser is False
+    assert can_create_public_objects is False
+    assert table_owner == "lab_migrator"
 
 
 def test_api_service_reports_liveness_and_database_readiness() -> None:

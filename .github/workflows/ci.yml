@@ -17,6 +17,7 @@ env:
   # Compose requires these values during config parsing. They are disposable test credentials.
   DB_ADMIN_PASSWORD: ci-disposable-admin-password
   DB_PASSWORD: ci-disposable-app-password
+  DB_MIGRATION_PASSWORD: ci-disposable-migration-password
 
 jobs:
   spec:

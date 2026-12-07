@@ -16,10 +16,29 @@ from starlette.middleware.base import RequestResponseEndpoint
 
 from lab.config import ConfigurationError, database_url
 from lab.observability import configure_logging, correlation_context
+from lab.strategy.definitions import thaw
+from lab.strategy.registry import create_default_registry
 
 configure_logging()
 logger = logging.getLogger("lab.api.request")
 app = FastAPI(title="Crypto Strategy Lab API")
+strategy_registry = create_default_registry()
+
+
+@app.get("/api/strategies")
+async def list_strategies() -> dict[str, object]:
+    """Expose registered strategies and their parameter schemas to clients."""
+    return {
+        "strategies": [
+            {
+                "id": strategy_id,
+                "parameter_schema": thaw(strategy_registry.parameter_schema(strategy_id)),
+            }
+            for strategy_id in strategy_registry.registered_ids
+        ]
+    }
+
+
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 

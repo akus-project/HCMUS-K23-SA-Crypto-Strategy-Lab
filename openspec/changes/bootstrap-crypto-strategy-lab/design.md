@@ -216,10 +216,20 @@ The engine walks candles in ascending open-time order:
 - Indicators are computed once per dataset and parameter set and reused across candidates;
   this is the main performance lever as search volume grows.
 
-pandas and pandas-ta compute indicators behind the indicator boundary; rolling min/max
-supplies support/resistance without SciPy. Indicators must use only data available at
-the signal time. The engine and evaluator remain custom Python modules so execution
-rules and strategy boundaries are explicit, rather than coupled to a backtesting DSL.
+The built-in strategies calculate their initial indicator set with Python's standard
+library so the core engine does not add a numerical dependency. Moving average uses simple
+rolling means; RSI uses the arithmetic mean of gains and losses over the configured period
+(with a flat window at 50, a no-loss window at 100, and a no-gain window at 0); Bollinger
+Bands use the population standard deviation; support/resistance uses the previous configured
+number of candle highs and lows, excluding the current candle. These choices are implementation
+conventions for deterministic fixtures, not additional product requirements. Each strategy
+reads only candles in its context. The engine and evaluator remain custom Python modules so
+execution rules and strategy boundaries are explicit, rather than coupled to a backtesting DSL.
+A supplied context may reuse these scalar cache keys: `sma:<window>`, `rsi:<period>`,
+`bollinger_bands:<period>:<standard-deviations>:lower|upper`, and
+`support_resistance:<lookback>:support|resistance`. Missing cached values fall back to the
+strategy's bounded candle calculation; invalid supplied values produce HOLD. Task 3.6 owns
+dataset/parameter-level cache construction and reuse after the task 3.1 market history contract.
 
 - **Why:** explicit, testable behavior that produces comparable metrics.
 - **Alternatives considered:** vectorized backtesting is faster but obscures execution
@@ -421,8 +431,13 @@ Key tables and constraints:
 
 - `candles(symbol, timeframe, open_time, open, high, low, close, volume, is_final)` with
   primary key `(symbol, timeframe, open_time)`.
-- `strategy_definitions(id, name, version, category, params_schema, params, created_at)`
-  with unique `(name, version)`; rows are immutable.
+- `strategy_definitions(strategy_id, version, strategy_type, name, category, params_schema,
+  parameters, created_at)` with primary key `(strategy_id, version)`, unique `(name, version)`,
+  object-valued JSON schema/parameters, and append-only rows. An idempotent Compose bootstrap job
+  creates or reconciles the migrator and runtime roles before Alembic on both new and existing local
+  volumes; it preserves stored data, transfers the existing Alembic ledger to the migrator, and
+  revokes runtime schema creation. The local migrator role owns schema objects; the runtime role has
+  SELECT/INSERT only for strategy definitions and cannot change schema objects.
 - `experiments(id, symbol, timeframe, dataset_start, dataset_end, dataset_hash,
   strategy_definition_id, combination, fees_bps, slippage_bps, seed, engine_version,
   code_revision, status, metrics, created_at, completed_at)`.
@@ -498,7 +513,6 @@ this change.
 |---|---|
 | `fastapi`, `uvicorn` | HTTP/WebSocket API and server; validation stays at the boundary |
 | `httpx`, `websockets` | Async Binance/RSS HTTP and exchange WebSocket transport |
-| `pandas`, `pandas-ta` | Indicator calculations behind the indicator boundary |
 | `sqlalchemy`, `psycopg` | Persistence and async PostgreSQL connections |
 | `alembic` | Versioned database migrations, replacing the planned Goose tool |
 | `feedparser` | RSS parsing behind NewsProvider |

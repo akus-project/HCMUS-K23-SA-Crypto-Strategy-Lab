@@ -8,6 +8,7 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?Set DB_ADMIN_PASSWORD in .env}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?Set DB_MIGRATION_PASSWORD in .env}
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
@@ -21,6 +22,32 @@ services:
       start_period: 5s
     restart: unless-stopped
 
+  db-bootstrap:
+    image: postgres:18.1-bookworm@sha256:cc9f4143a8d2fa8cf3749d0cb4d26ecf2d53a77a2ac807e9ebd67ae22426221a
+    entrypoint: ["bash"]
+    command: ["/bootstrap/10-create-app-role.sh"]
+    user: postgres
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      POSTGRES_DB: crypto_strategy_lab
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?Set DB_ADMIN_PASSWORD in .env}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?Set DB_MIGRATION_PASSWORD in .env}
+      PGHOST: db
+    volumes:
+      - ./docker/postgres/init/10-create-app-role.sh:/bootstrap/10-create-app-role.sh:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
   migrate:
     build:
       context: .
@@ -28,10 +55,10 @@ services:
       target: runtime
     command: ["alembic", "-c", "/app/migrations/alembic.ini", "upgrade", "head"]
     environment:
-      DATABASE_URL: postgresql://lab_app:${DB_PASSWORD}@db:5432/crypto_strategy_lab
+      DATABASE_URL: postgresql://lab_migrator:${DB_MIGRATION_PASSWORD}@db:5432/crypto_strategy_lab
     depends_on:
-      db:
-        condition: service_healthy
+      db-bootstrap:
+        condition: service_completed_successfully
     read_only: true
     tmpfs:
       - /tmp
@@ -132,6 +159,7 @@ services:
     working_dir: /workspace/backend
     environment:
       DATABASE_URL: postgresql://lab_app:${DB_PASSWORD}@db:5432/crypto_strategy_lab
+      MIGRATION_DATABASE_URL: postgresql://lab_migrator:${DB_MIGRATION_PASSWORD}@db:5432/crypto_strategy_lab
       API_BASE_URL: http://api:8000
       WEB_BASE_URL: http://web:4173
       PYTHONPATH: /workspace:/workspace/backend/src
