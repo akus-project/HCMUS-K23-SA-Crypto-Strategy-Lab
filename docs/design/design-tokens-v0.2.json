@@ -1,0 +1,83 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "meta": {
+    "name": "Crypto Strategy Lab",
+    "version": "0.2.0",
+    "direction": "light instrument ledger",
+    "notes": "Proposal approved 2026-12-08. Drafting-paper surfaces, ink text, petrol selection accent. Tag and badge borders stay neutral; icons are bare glyphs. Do not add colours outside this file without a design approval."
+  },
+  "color": {
+    "canvas": { "$type": "color", "$value": "#EEF0EB" },
+    "surface": { "$type": "color", "$value": "#FBFBF7" },
+    "raised": { "$type": "color", "$value": "#F4F5F0" },
+    "strong": { "$type": "color", "$value": "#E6E9E2" },
+    "rule": { "$type": "color", "$value": "#D2D7CF" },
+    "rule-strong": { "$type": "color", "$value": "#AEB6AE" },
+    "text": { "$type": "color", "$value": "#161A1D" },
+    "on-text": { "$type": "color", "$value": "#F7F7F3" },
+    "muted": { "$type": "color", "$value": "#5C666B" },
+    "faint": { "$type": "color", "$value": "#6E797E" },
+    "accent": { "$type": "color", "$value": "#1F6B66" },
+    "signal": { "$type": "color", "$value": "#2F6F8F" },
+    "positive": { "$type": "color", "$value": "#1E7A52" },
+    "negative": { "$type": "color", "$value": "#B23A48" },
+    "warning": { "$type": "color", "$value": "#8A5A12" },
+    "focus": { "$type": "color", "$value": "#1F6B66" },
+    "overlay": { "$type": "color", "$value": "#161A1D61" }
+  },
+  "font": {
+    "ui": { "$type": "fontFamily", "$value": ["Instrument Sans", "system-ui", "sans-serif"] },
+    "data": { "$type": "fontFamily", "$value": ["IBM Plex Mono", "ui-monospace", "monospace"] },
+    "size": {
+      "label": { "$type": "dimension", "$value": "12px" },
+      "body": { "$type": "dimension", "$value": "14px" },
+      "body-lg": { "$type": "dimension", "$value": "16px" },
+      "section": { "$type": "dimension", "$value": "20px" },
+      "page": { "$type": "dimension", "$value": "28px" },
+      "hero": { "$type": "dimension", "$value": "36px" }
+    },
+    "weight": {
+      "regular": { "$type": "fontWeight", "$value": 400 },
+      "medium": { "$type": "fontWeight", "$value": 500 },
+      "semibold": { "$type": "fontWeight", "$value": 600 },
+      "bold": { "$type": "fontWeight", "$value": 700 }
+    },
+    "line-height": {
+      "tight": { "$type": "number", "$value": 1.2 },
+      "normal": { "$type": "number", "$value": 1.5 },
+      "data": { "$type": "number", "$value": 1.3 }
+    }
+  },
+  "space": {
+    "1": { "$type": "dimension", "$value": "4px" },
+    "2": { "$type": "dimension", "$value": "8px" },
+    "3": { "$type": "dimension", "$value": "12px" },
+    "4": { "$type": "dimension", "$value": "16px" },
+    "5": { "$type": "dimension", "$value": "20px" },
+    "6": { "$type": "dimension", "$value": "24px" },
+    "8": { "$type": "dimension", "$value": "32px" },
+    "10": { "$type": "dimension", "$value": "40px" },
+    "12": { "$type": "dimension", "$value": "48px" },
+    "16": { "$type": "dimension", "$value": "64px" }
+  },
+  "radius": {
+    "panel": { "$type": "dimension", "$value": "0px" },
+    "control": { "$type": "dimension", "$value": "2px" },
+    "tag": { "$type": "dimension", "$value": "2px" },
+    "modal": { "$type": "dimension", "$value": "2px" },
+    "pill": { "$type": "dimension", "$value": "999px" }
+  },
+  "motion": {
+    "fast": { "$type": "duration", "$value": "150ms" },
+    "normal": { "$type": "duration", "$value": "200ms" },
+    "easing": { "$type": "cubicBezier", "$value": [0.2, 0.8, 0.2, 1] }
+  },
+  "layout": {
+    "command-bar": { "$type": "dimension", "$value": "60px" },
+    "context-bar": { "$type": "dimension", "$value": "44px" },
+    "run-ledger": { "$type": "dimension", "$value": "44px" },
+    "drawer": { "$type": "dimension", "$value": "300px" },
+    "content-max": { "$type": "dimension", "$value": "1600px" },
+    "hit-target": { "$type": "dimension", "$value": "44px" }
+  }
+}

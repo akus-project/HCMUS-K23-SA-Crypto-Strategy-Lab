@@ -1,6 +1,6 @@
 # Product use cases — bootstrap scope
 
-**Status:** Review draft, 2026-11-29. This describes the proposed bootstrap, not an implemented product or a new UI approval. The [approved mockup](mockups/crypto-strategy-lab.html) and [approval record](approvals.md) remain unchanged.
+**Status:** Review draft, 2026-11-29. This describes the proposed bootstrap, not an implemented product or a new UI approval. The [approved mockup](mockups/crypto-strategy-lab-v0.2.html) is UI v0.2; see the [approval record](approvals.md).
 
 ## Purpose and scope
 
@@ -71,12 +71,12 @@ Actors represent roles or external systems, not people or accounts. Solid lines 
 
 | Use cases | Primary sources |
 |---|---|
-| Charts, independent selection, overlays and markers | [Realtime dashboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md); [market data](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md); [Realtime mockup](mockups/screens/01-realtime.jpg) |
-| Configure and combine; use sentiment | [Strategy engine](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-engine/spec.md); [news sentiment](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md); [Discovery mockup](mockups/screens/02-discovery.jpg) |
-| Backtest, experiment, metrics and trade | [Backtesting](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md); [Realtime dashboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md); [Backtest mockup](mockups/screens/03-backtest.jpg) |
-| Search, progress, pause/resume | [Strategy search](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md); [Discovery mockup](mockups/screens/02-discovery.jpg) |
+| Charts, independent selection, overlays and markers | [Realtime dashboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md); [market data](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md); [Realtime mockup](mockups/screens-v0.2/01-realtime-1440.png) |
+| Configure and combine; use sentiment | [Strategy engine](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-engine/spec.md); [news sentiment](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md); [Discovery mockup](mockups/screens-v0.2/02-discovery-1440.png) |
+| Backtest, experiment, metrics and trade | [Backtesting](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md); [Realtime dashboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md); [Backtest mockup](mockups/screens-v0.2/03-backtest-1440.png) |
+| Search, progress, pause/resume | [Strategy search](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md); [Discovery mockup](mockups/screens-v0.2/02-discovery-1440.png) |
 | Leaderboard and traceability | [Leaderboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/leaderboard/spec.md); [Backtesting](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md) |
-| News, sentiment and provider | [News sentiment](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md); [News mockup](mockups/screens/04-news.jpg) |
+| News, sentiment and provider | [News sentiment](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md); [News mockup](mockups/screens-v0.2/04-news-1440.png) |
 
 The course brief, `../sources/Crypto Strategy Lab – Đồ án cuối kỳ.pdf`, sections 37 and 45–46, specifies the minimum product and demo. The source screens are examples; [the UI audit](ui-audit.md) identifies the approved direction and excludes their extension features.
 

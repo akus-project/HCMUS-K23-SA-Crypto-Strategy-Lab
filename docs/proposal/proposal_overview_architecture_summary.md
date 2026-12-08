@@ -265,7 +265,7 @@ must not stop unrelated charts or technical backtests.
 | Trading | Simulated long/short backtests | Real-money execution, configurable sizing, leverage, margin, funding, stop-loss, take-profit, trailing-stop |
 | Infrastructure | Two roles and PostgreSQL | Accounts, external brokers, microservices |
 
-- **Approved UI v0.1:** `docs/design/mockups/crypto-strategy-lab.html`.
+- **Approved UI v0.2:** `docs/design/mockups/crypto-strategy-lab-v0.2.html`.
 - **Tokens:** `docs/design/design-tokens.json`. **Approval:** `docs/design/approvals.md`.
 - **Screens:** Realtime, Discovery, Backtest, and News. New libraries do not authorize visual or scope changes.
 - Replaceability scenarios do not commit extension features to the MVP.

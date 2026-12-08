@@ -55,7 +55,7 @@ Preferred:
 
 If Figma is not directly available:
 
-1. Update `docs/design/mockups/crypto-strategy-lab.html`.
+1. Update `docs/design/mockups/crypto-strategy-lab-v0.2.html`.
 2. Open it at 1440 x 900.
 3. Import it into Figma with `html.to.design`, or rebuild the frames from the HTML and
    tokens.

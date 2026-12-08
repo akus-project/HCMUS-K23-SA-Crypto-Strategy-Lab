@@ -4,6 +4,13 @@ Source: the five demo screens in `crypto_strategy_lab_screens.zip` (realtime,
 discovery, backtest, news, strategy builder). Behavior is owned by the OpenSpec change;
 this document owns the visual direction.
 
+**Current direction (UI v0.2, approved 2026-12-08):** the light instrument-ledger system
+supersedes the dark v0.1 direction described below. Read
+[redesign-research-v0.2.md](redesign-research-v0.2.md),
+[component-research-v0.2.md](component-research-v0.2.md),
+[metric-card-research-v0.2.md](metric-card-research-v0.2.md), and
+[design-tokens-v0.2.json](design-tokens-v0.2.json). The v0.1 material below is historical.
+
 ## Verdict
 
 The demo proves feature coverage, but it reads as a generic SaaS admin template: white

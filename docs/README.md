@@ -2,7 +2,7 @@
 
 This hub is the entry point for reviewing the proposed product and system. Read the diagram first, then follow the view for the behavior or decision you need. The [course brief](proposal/Crypto%20Strategy%20Lab%20%E2%80%93%20Reference.pdf), [active OpenSpec change](../openspec/changes/bootstrap-crypto-strategy-lab/), and [approved UI record](design/approvals.md) provide the underlying requirements and decisions.
 
-**Status:** The Python/FastAPI architecture is selected in the active design, and UI mockup v0.1 is approved. The seven capability specs describe proposed behavior. PR2 supplies a minimal application scaffold, migration framework, and Docker Compose development stack; PR3 adds seven pull-request quality gates. Business capabilities and measured performance are not yet implemented. The architecture diagrams show the intended product system.
+**Status:** The Python/FastAPI architecture is selected in the active design, and UI mockup v0.2 is approved as the current implementation target (v0.1 is historical). The seven capability specs describe proposed behavior. PR2 supplies a minimal application scaffold, migration framework, and Docker Compose development stack; PR3 adds seven pull-request quality gates. Business capabilities and measured performance are not yet implemented. The architecture diagrams show the intended product system.
 
 ## System at a glance
 
@@ -16,7 +16,7 @@ The API normalizes Binance data before it reaches the browser. Workers claim job
 
 ## Read top down
 
-1. [Use cases](design/use-case-diagram.md) and [user flows](design/user-flows.md) explain what the researcher can do; compare them with the [approved mockup](design/mockups/crypto-strategy-lab.html).
+1. [Use cases](design/use-case-diagram.md) and [user flows](design/user-flows.md) explain what the researcher can do; compare them with the [approved mockup](design/mockups/crypto-strategy-lab-v0.2.html).
 2. [Context](architecture/context-view.md), [containers](architecture/logical-view.md), and [components](architecture/component-view.md) explain actors, runtime roles, and module ownership.
 3. [Process](architecture/process-view.md), [data flow](architecture/data-flow.md), and [states](architecture/state-machines.md) follow live data, experiments, jobs, and failure paths.
 4. [Domain model](architecture/domain-model.md) and [storage](architecture/storage-view.md) explain records and the proposed logical schema.
@@ -26,7 +26,7 @@ The API normalizes Binance data before it reaches the browser. Workers claim job
 
 | Concern | Read |
 |---|---|
-| Product and approved UI | [Use cases](design/use-case-diagram.md), [user flows](design/user-flows.md), [UI audit](design/ui-audit.md), [mockup](design/mockups/crypto-strategy-lab.html), [approval](design/approvals.md) |
+| Product and approved UI | [Use cases](design/use-case-diagram.md), [user flows](design/user-flows.md), [UI audit](design/ui-audit.md), [mockup](design/mockups/crypto-strategy-lab-v0.2.html), [approval](design/approvals.md) |
 | System structure | [Architecture overview](architecture/README.md), [context](architecture/context-view.md), [containers](architecture/logical-view.md), [components](architecture/component-view.md), [development](architecture/development-view.md) |
 | Behavior and data | [Process](architecture/process-view.md), [states](architecture/state-machines.md), [data flow](architecture/data-flow.md), [domain](architecture/domain-model.md), [storage](architecture/storage-view.md) |
 | Operations and quality | [Deployment](architecture/deployment-view.md), [security](architecture/security-view.md), [scalability](architecture/scalability-view.md), [observability](architecture/observability-view.md), [quality attributes](architecture/quality-attributes.md), [evolution roadmap](architecture/evolution-roadmap.md) |

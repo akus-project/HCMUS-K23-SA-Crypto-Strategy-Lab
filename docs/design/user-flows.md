@@ -34,7 +34,7 @@ flowchart TD
 
 </details>
 
-**Nodes and relationships:** The four workspace nodes are the tabs in the mockup. The result and trade nodes are required outcomes; their exact transition or presentation is not established by the mockup. Sources: [approved mockup](mockups/crypto-strategy-lab.html), [UI audit](ui-audit.md), [leaderboard: Entry traceability](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/leaderboard/spec.md), and [dashboard: Trade selection](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md). Whether the selected leaderboard result opens the Backtest screen is unresolved.
+**Nodes and relationships:** The four workspace nodes are the tabs in the mockup. The result and trade nodes are required outcomes; their exact transition or presentation is not established by the mockup. Sources: [approved mockup](mockups/crypto-strategy-lab-v0.2.html), [UI audit](ui-audit.md), [leaderboard: Entry traceability](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/leaderboard/spec.md), and [dashboard: Trade selection](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md). Whether the selected leaderboard result opens the Backtest screen is unresolved.
 
 ## 2. Realtime charts
 
@@ -72,7 +72,7 @@ flowchart TD
 
 </details>
 
-**Nodes and relationships:** One chart's selection does not reload the other charts; the dashboard supports up to four. Recovery and stale display apply to the affected stream; other streams continue. Sources: [realtime dashboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md), [market data](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md), [Realtime screen](mockups/screens/01-realtime.jpg). Loading and empty designs are called for by the [UI workflow](figma-workflow.md), but exact behavior for an empty historical response remains unspecified.
+**Nodes and relationships:** One chart's selection does not reload the other charts; the dashboard supports up to four. Recovery and stale display apply to the affected stream; other streams continue. Sources: [realtime dashboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md), [market data](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md), [Realtime screen](mockups/screens-v0.2/01-realtime-1440.png). Loading and empty designs are called for by the [UI workflow](figma-workflow.md), but exact behavior for an empty historical response remains unspecified.
 
 ## 3. Strategy configuration and bounded discovery
 
@@ -113,7 +113,7 @@ flowchart TD
 
 </details>
 
-**Nodes and relationships:** The generator skips duplicate candidates, and resume does not retest completed candidates. Missing strategy input produces HOLD; changing parameters creates a new version. An individual strategy can be backtested; whether a single selection is valid as a *search space* is not explicitly specified. Sources: [strategy engine](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-engine/spec.md), [strategy search](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md), [Discovery screen](mockups/screens/02-discovery.jpg). Placement and details of pause/resume and stop-condition controls remain open.
+**Nodes and relationships:** The generator skips duplicate candidates, and resume does not retest completed candidates. Missing strategy input produces HOLD; changing parameters creates a new version. An individual strategy can be backtested; whether a single selection is valid as a *search space* is not explicitly specified. Sources: [strategy engine](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-engine/spec.md), [strategy search](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md), [Discovery screen](mockups/screens-v0.2/02-discovery-1440.png). Placement and details of pause/resume and stop-condition controls remain open.
 
 ## 4. Backtest and trade inspection
 
@@ -149,7 +149,7 @@ flowchart TD
 
 </details>
 
-**Nodes and relationships:** Signals use a closed candle and execute at the next open; fees and slippage apply on entry and exit. A result records dataset identity, strategy version and parameters, execution assumptions, seed, engine version and code revision. Sources: [backtesting](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md), [dashboard: Trade selection](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md), [Backtest screen](mockups/screens/03-backtest.jpg). Failure presentation, progress and the exact way to inspect all recorded inputs are not specified. Net P/L and other metrics follow the existing design, not fictional values shown in the mockup.
+**Nodes and relationships:** Signals use a closed candle and execute at the next open; fees and slippage apply on entry and exit. A result records dataset identity, strategy version and parameters, execution assumptions, seed, engine version and code revision. Sources: [backtesting](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md), [dashboard: Trade selection](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md), [Backtest screen](mockups/screens-v0.2/03-backtest-1440.png). Failure presentation, progress and the exact way to inspect all recorded inputs are not specified. Net P/L and other metrics follow the existing design, not fictional values shown in the mockup.
 
 ## 5. Leaderboard and experiment traceability
 
@@ -181,7 +181,7 @@ flowchart TD
 
 </details>
 
-**Nodes and relationships:** Different contexts are not mixed; failed, incomplete or invalid results are excluded. The default K is 10, and a requested K is configurable. Score ties use return, drawdown, then completion time. Score changes re-rank stored results without rerunning backtests; no user control for changing the formula is specified. Sources: [leaderboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/leaderboard/spec.md), [backtesting](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md), [Discovery screen](mockups/screens/02-discovery.jpg). Empty-state copy, controls for K and dataset context, and entry-detail presentation need design review.
+**Nodes and relationships:** Different contexts are not mixed; failed, incomplete or invalid results are excluded. The default K is 10, and a requested K is configurable. Score ties use return, drawdown, then completion time. Score changes re-rank stored results without rerunning backtests; no user control for changing the formula is specified. Sources: [leaderboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/leaderboard/spec.md), [backtesting](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md), [Discovery screen](mockups/screens-v0.2/02-discovery-1440.png). Empty-state copy, controls for K and dataset context, and entry-detail presentation need design review.
 
 ## 6. News and sentiment
 
@@ -221,7 +221,7 @@ flowchart TD
 
 </details>
 
-**Nodes and relationships:** Collection is background activity, not a user-started crawl. A neutral zero snapshot applies when there is no news in the window; an item that failed classification remains unclassified. The exact response when news exists but no item has a classification is unspecified beyond retaining the items and reporting failure. The distribution and snapshot are required; the exact controls for choosing coin and window are unresolved. A sentiment strategy can be selected as part of strategy configuration, but the semantics of the mockup's “Use in strategy” button are not specified. Sources: [news sentiment](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md), [News screen](mockups/screens/04-news.jpg), [proposal](../../openspec/changes/bootstrap-crypto-strategy-lab/proposal.md).
+**Nodes and relationships:** Collection is background activity, not a user-started crawl. A neutral zero snapshot applies when there is no news in the window; an item that failed classification remains unclassified. The exact response when news exists but no item has a classification is unspecified beyond retaining the items and reporting failure. The distribution and snapshot are required; the exact controls for choosing coin and window are unresolved. A sentiment strategy can be selected as part of strategy configuration, but the semantics of the mockup's “Use in strategy” button are not specified. Sources: [news sentiment](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md), [News screen](mockups/screens-v0.2/04-news-1440.png), [proposal](../../openspec/changes/bootstrap-crypto-strategy-lab/proposal.md).
 
 ## Review findings and open decisions
 
