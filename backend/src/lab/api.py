@@ -5,28 +5,137 @@ from __future__ import annotations
 import logging
 import re
 import time
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from datetime import datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.routing import APIRoute
 from psycopg import AsyncConnection, connect
 from psycopg import Error as PsycopgError
+from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
 
+from lab.backtest.engine import simulate
+from lab.backtest.evaluation import evaluate
+from lab.backtest.experiments import (
+    ENGINE_VERSION,
+    ExperimentInput,
+    ExperimentRepository,
+    dataset_hash,
+    source_revision,
+)
 from lab.config import ConfigurationError, database_url
+from lab.market.models import Candle
 from lab.market.persistence import CandleRepository
 from lab.market.scope import SUPPORTED_SYMBOLS, SUPPORTED_TIMEFRAMES, validate_market_request
 from lab.observability import configure_logging, correlation_context
 from lab.strategy.definitions import thaw
+from lab.strategy.persistence import StrategyDefinitionRepository
 from lab.strategy.registry import create_default_registry
+from lab.strategy.resolution import StrategyDefinitionResolver
 
 configure_logging()
 logger = logging.getLogger("lab.api.request")
 app = FastAPI(title="Crypto Strategy Lab API")
 strategy_registry = create_default_registry()
+
+
+class ExperimentRequest(BaseModel):
+    symbol: str
+    timeframe: str
+    start: datetime
+    end: datetime
+    strategy_definition_id: UUID
+    strategy_version: int = Field(ge=1)
+    initial_equity: float = Field(gt=0)
+    fees_bps: float = Field(ge=0)
+    slippage_bps: float = Field(ge=0, lt=10000)
+    seed: int | None
+
+
+def _load_history(symbol: str, timeframe: str, start: datetime, end: datetime) -> list[Candle]:
+    with connect(database_url(), connect_timeout=2) as connection:
+        return CandleRepository(connection).history(symbol, timeframe, start, end)
+
+
+@app.post("/api/experiments")
+async def create_experiment(request: ExperimentRequest) -> dict[str, object]:
+    try:
+        validate_market_request(request.symbol, request.timeframe, request.start, request.end)
+        candles = await run_in_threadpool(
+            _load_history, request.symbol, request.timeframe, request.start, request.end
+        )
+        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            definitions = StrategyDefinitionRepository(connection)
+            definition = await definitions.get(
+                request.strategy_definition_id, request.strategy_version
+            )
+            strategy = await StrategyDefinitionResolver(definitions, strategy_registry).resolve(
+                request.strategy_definition_id, request.strategy_version
+            )
+            result = simulate(
+                candles,
+                strategy,
+                initial_equity=request.initial_equity,
+                fees_bps=request.fees_bps,
+                slippage_bps=request.slippage_bps,
+            )
+            metrics = evaluate(result, timeframe=request.timeframe)
+            inputs = ExperimentInput(
+                request.symbol,
+                request.timeframe,
+                request.start,
+                request.end,
+                dataset_hash(candles),
+                request.strategy_definition_id,
+                request.strategy_version,
+                definition.parameters,
+                request.initial_equity,
+                request.fees_bps,
+                request.slippage_bps,
+                request.seed,
+                ENGINE_VERSION,
+                source_revision(),
+            )
+            experiment_id = await ExperimentRepository(connection).add(inputs, result, metrics)
+        return {
+            "id": str(experiment_id),
+            "metrics": asdict(metrics),
+            "dataset_hash": inputs.dataset_hash,
+        }
+    except (ValueError, KeyError) as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="experiment service unavailable") from error
+
+
+@app.get("/api/experiments/{experiment_id}")
+async def read_experiment(experiment_id: UUID) -> dict[str, object]:
+    try:
+        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            inputs, metrics, _ = await ExperimentRepository(connection).get(experiment_id)
+        input_data = {field.name: getattr(inputs, field.name) for field in fields(inputs)}
+        input_data["parameters"] = thaw(inputs.parameters)
+        return {"id": str(experiment_id), "inputs": input_data, "metrics": asdict(metrics)}
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="experiment service unavailable") from error
+
+
+@app.get("/api/experiments/{experiment_id}/trades")
+async def read_experiment_trades(experiment_id: UUID) -> list[dict[str, object]]:
+    try:
+        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            _, _, trades = await ExperimentRepository(connection).get(experiment_id)
+        return [asdict(trade) for trade in trades]
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="experiment service unavailable") from error
 
 
 @app.get("/api/symbols")

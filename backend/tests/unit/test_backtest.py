@@ -52,6 +52,7 @@ def test_next_open_no_pyramiding_reversal_and_final_close() -> None:
     assert result.trades[1].entry_price == 90
     assert result.trades[1].exit_price == 80
     assert result.trades[1].exit_reason == "end_of_data"
+    assert result.trades[1].exit_time == candles()[-1].open_time + timedelta(minutes=1)
     assert result.trades[0].exit_time == result.trades[1].entry_time
 
 
@@ -72,6 +73,21 @@ def test_fee_and_slippage_apply_on_both_sides() -> None:
     assert trade.fees > 0
     assert trade.pnl < 0
     assert result.equity[-1] == pytest.approx(1000 + trade.pnl)
+
+    short_result = simulate(
+        candles()[:2],
+        SequenceStrategy((Signal.SELL, Signal.HOLD)),
+        initial_equity=1000.0,
+        fees_bps=100,
+        slippage_bps=100,
+    )
+    short_trade = short_result.trades[0]
+    assert short_trade.side == "short"
+    assert short_trade.entry_price == pytest.approx(108.9)
+    assert short_trade.exit_price == pytest.approx(111.1)
+    assert short_trade.fees == pytest.approx(10.0 + 111.1 / 108.9 * 10.0)
+    assert short_trade.pnl == pytest.approx(-2.2 / 108.9 * 1000 - (10.0 + 111.1 / 108.9 * 10.0))
+    assert short_result.equity[-1] == pytest.approx(1000 + short_trade.pnl)
 
 
 def test_invalid_or_insufficient_history_does_not_evaluate() -> None:

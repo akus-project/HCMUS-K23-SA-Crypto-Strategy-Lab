@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from math import isfinite
 
 from lab.backtest.indicators import indicator_snapshots
 from lab.market.history import select_complete_range
 from lab.market.models import Candle
-from lab.market.scope import validate_market_request
+from lab.market.scope import TIMEFRAME_MINUTES, validate_market_request
 from lab.strategy.domain import MarketCandle, Signal, Strategy, StrategyContext
 
 
@@ -132,7 +132,11 @@ def simulate(
             MarketCandle(float(candle.high), float(candle.low), float(candle.close))
         )
         if index == len(candles) - 1 and position is not None:
-            close(float(candle.close), candle.open_time, "end_of_data")
+            close(
+                float(candle.close),
+                candle.open_time + timedelta(minutes=TIMEFRAME_MINUTES[candle.timeframe]),
+                "end_of_data",
+            )
         equity_at_close = realized
         if position is not None:
             movement = (float(candle.close) - position.entry_price) * position.quantity

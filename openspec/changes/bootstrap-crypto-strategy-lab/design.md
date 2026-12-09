@@ -443,6 +443,16 @@ Key tables and constraints:
   code_revision, status, metrics, created_at, completed_at)`.
 - `trades(experiment_id, seq, side, entry_time, entry_price, exit_time, exit_price,
   quantity, pnl, fees, exit_reason)`.
+
+Task 3.7 records `strategy_version` alongside `strategy_definition_id` in experiments so
+the pair references the immutable definition version; the original table sketch omitted
+the version despite the reproducibility requirement. The `combination` JSON records the
+definition parameters and explicit initial equity (the latter is required to reproduce
+quote-currency results). `code_revision` is the SHA-256 of packaged Python source paths
+and contents, since runtime images do not contain a Git checkout. Each rerun inserts a
+new experiment with the exact candle-content hash; experiments and trades commit in one
+transaction. The existing strategy resolver, market history repository, and FastAPI
+process are reused. No new dependency or service is introduced.
 - `search_runs(id, symbol, timeframe, dataset_start, dataset_end, method, config, seed,
   status, tested, failed, stop_reason, created_at, started_at, completed_at)`.
 - `search_candidates(id, run_id, candidate_hash, definition, status, experiment_id, error)`
