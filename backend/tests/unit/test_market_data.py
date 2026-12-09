@@ -89,6 +89,16 @@ def test_partial_aggregate_remains_open() -> None:
     assert result.is_final is False
 
 
+@pytest.mark.parametrize(("timeframe", "count"), [("5m", 5), ("15m", 15), ("1h", 60), ("4h", 240)])
+def test_supported_aggregate_intervals_close_only_when_complete(timeframe: str, count: int) -> None:
+    full = _aggregate([_candle(index, Decimal("1")) for index in range(count)], timeframe)
+    partial = _aggregate([_candle(index, Decimal("1")) for index in range(count - 1)], timeframe)
+    assert full.timeframe == timeframe
+    assert full.is_final
+    assert full.volume == count
+    assert not partial.is_final
+
+
 def test_aggregate_rejects_non_contiguous_source_candles() -> None:
     candles = [_candle(index, Decimal("2")) for index in (0, 1, 3, 4)]
 
