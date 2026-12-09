@@ -10,18 +10,35 @@ timeframes, including recovery from stream interruptions.
 ### Requirement: Historical candles
 
 The system SHALL return historical candles for a supported symbol and timeframe over a
-requested time range, ordered by open time ascending and containing open, high, low,
-close, and volume for every candle.
+requested time range, including candles whose open time equals either boundary, ordered
+by open time ascending and containing open, high, low, and close for every candle. Volume
+MAY be null when the source has no volume value. If any candle in the requested range is
+missing, the system SHALL reject the request and return no partial data.
 
 #### Scenario: Complete range
 
 - **WHEN** a client requests BTCUSDT 5m candles for a closed time range
 - **THEN** the system returns one candle per interval in ascending order with the requested fields populated
 
+#### Scenario: Inclusive range boundaries
+
+- **WHEN** candles exist with open times equal to both the requested start and end
+- **THEN** the response includes both boundary candles
+
 #### Scenario: Unsupported request
 
 - **WHEN** a client requests an unsupported symbol, timeframe, or an invalid range
 - **THEN** the system rejects the request with an error that identifies the invalid input and returns no partial data
+
+#### Scenario: Missing volume
+
+- **WHEN** a source candle has no volume value
+- **THEN** the returned candle preserves volume as null without inventing a value
+
+#### Scenario: Missing candle in requested range
+
+- **WHEN** one expected candle is absent within an otherwise valid range
+- **THEN** the system rejects the request and returns no partial data
 
 ### Requirement: Live candle updates
 
@@ -43,12 +60,18 @@ under normal operation.
 
 The system SHALL aggregate 1m candles into 5m, 15m, 1h, and 4h candles such that each
 aggregate opens at the first base candle's open, closes at the last base candle's close,
-uses the maximum high and minimum low, and sums volume.
+uses the maximum high and minimum low, and sums volume only when every source volume is
+present.
 
 #### Scenario: Five one-minute candles aggregate
 
 - **WHEN** five consecutive 1m candles are available for a 5m interval
 - **THEN** the 5m candle has the first open, maximum high, minimum low, last close, and summed volume
+
+#### Scenario: Missing source volume
+
+- **WHEN** any 1m candle in an aggregate interval has null volume
+- **THEN** the aggregate volume is null
 
 #### Scenario: Incomplete interval
 

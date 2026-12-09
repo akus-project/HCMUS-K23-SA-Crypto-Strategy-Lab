@@ -25,9 +25,13 @@ verified while selecting dependencies, but does not change the approved architec
 | Azure deployment topology | Azure is named as a target platform, but no Azure service plan, networking, identity, secrets, or cost envelope is approved. Local Docker is the demo environment. | Deployment and operations | Confirm intended deployment audience/environment, available services, network exposure, identity/secrets, and operational constraints. | Approve an Azure deployment view and deployment ADR before writing cloud infrastructure or deployment configuration. |
 | Search pause/resume details and experiment traceability | The spec requires pause/resume without repeated completed candidates and preserving stop-condition progress; design mentions a database flag. UI control placement, pause acknowledgment, crash recovery boundaries, and how the full recorded experiment fields are inspected remain incomplete. | Strategy search; leaderboard; realtime/dashboard UI | Define pause state transition and acknowledgment point, handling of in-flight candidates, resume/recovery behavior, and user-visible experiment fields. Preserve the existing UI approval gate for any material mockup changes. | Add observable scenarios for pause request/acknowledgment, in-flight work, restart/resume, and traceability inspection; approve any mockup change before frontend implementation. |
 | Search eligibility for one-strategy candidates | Candidate combinations are required, but the minimum number of strategies per candidate is not explicit. | Strategy search; strategy engine | Agree whether the registered strategy set permits a single strategy or requires combinations of two or more. | Add an explicit acceptance scenario before implementing candidate generation. |
-| Missing volume contract | Market-data requires OHLCV for returned historical candles while dashboard behavior includes rendering when volume is unavailable; the source and API representation of that state are not defined. | Market data; realtime dashboard | Decide whether missing volume is invalid market data, a nullable field, or a display-only state for live/incomplete candles. | Reconcile the market-data and dashboard scenarios before implementing storage/API contracts. |
 
 ## Approval boundaries
+
+- **Resolved: missing volume contract.** Volume is nullable end-to-end. Historical and live
+  candles preserve missing source volume as null; an aggregate's volume is null if any
+  source candle in its interval has null volume. OHLC values remain required. The market
+  data and dashboard scenarios define this behavior.
 
 - The owner accepted force-closing an open position at the final candle close, applying exit
   costs, and counting it as closed on 2026-11-30. This is reflected in the backtesting

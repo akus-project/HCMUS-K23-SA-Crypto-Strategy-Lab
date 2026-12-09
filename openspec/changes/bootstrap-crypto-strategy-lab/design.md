@@ -607,6 +607,15 @@ any open backtest position at the final candle close, with exit fees/slippage ap
 the result counted as a closed trade, on 2026-11-30. Vite, the approved UI, random-only
 MVP search, durable jobs, and the sentiment strategy remain in scope.
 
+Volume is nullable end-to-end: missing source volume remains null, and an aggregate's
+volume is null if any source candle in its interval has null volume. OHLC values remain
+required. This resolves the `Missing volume contract` gate in
+`docs/architecture/decision-gates.md`.
+
+Historical candle queries include both the `start` and `end` candle open times. If any
+expected candle in the valid range is absent, the query fails without returning partial
+data.
+
 No unresolved decision blocks the repository scaffold and harness in PR2: that work is
 limited to the already selected stack and module boundaries and does not implement
 capability-specific semantics. Decisions listed in
