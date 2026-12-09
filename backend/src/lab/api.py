@@ -9,7 +9,7 @@ from dataclasses import asdict, fields
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.routing import APIRoute
 from psycopg import AsyncConnection, connect
@@ -28,6 +28,8 @@ from lab.backtest.experiments import (
     source_revision,
 )
 from lab.config import ConfigurationError, database_url
+from lab.leaderboard.persistence import LeaderboardRepository
+from lab.leaderboard.ranking import SortMetric
 from lab.market.models import Candle
 from lab.market.persistence import CandleRepository
 from lab.market.scope import SUPPORTED_SYMBOLS, SUPPORTED_TIMEFRAMES, validate_market_request
@@ -101,6 +103,9 @@ async def create_experiment(request: ExperimentRequest) -> dict[str, object]:
                 source_revision(),
             )
             experiment_id = await ExperimentRepository(connection).add(inputs, result, metrics)
+            await LeaderboardRepository(connection).refresh_context(
+                request.symbol, request.timeframe, request.start, request.end
+            )
         return {
             "id": str(experiment_id),
             "metrics": asdict(metrics),
@@ -110,6 +115,52 @@ async def create_experiment(request: ExperimentRequest) -> dict[str, object]:
         raise HTTPException(status_code=400, detail=str(error)) from error
     except (ConfigurationError, PsycopgError, OSError) as error:
         raise HTTPException(status_code=503, detail="experiment service unavailable") from error
+
+
+@app.get("/api/leaderboard")
+async def leaderboard(
+    symbol: str,
+    timeframe: str,
+    start: datetime,
+    end: datetime,
+    sort_by: SortMetric = "score",
+    descending: bool | None = None,
+    limit: int = Query(default=10, ge=1),
+) -> list[dict[str, object]]:
+    try:
+        validate_market_request(symbol, timeframe, start, end)
+        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            entries = await LeaderboardRepository(connection).entries(
+                symbol,
+                timeframe,
+                start,
+                end,
+                sort_by=sort_by,
+                descending=descending,
+                limit=limit,
+            )
+        return [
+            {
+                "rank": rank,
+                "experiment_id": str(entry.experiment_id),
+                "symbol": entry.symbol,
+                "timeframe": entry.timeframe,
+                "dataset_start": entry.dataset_start,
+                "dataset_end": entry.dataset_end,
+                "dataset_hash": entry.dataset_hash,
+                "strategy_definition_id": str(entry.strategy_definition_id),
+                "strategy_version": entry.strategy_version,
+                "parameters": entry.parameters,
+                "completed_at": entry.completed_at,
+                "score": entry.score,
+                "metrics": asdict(entry.metrics),
+            }
+            for rank, entry in enumerate(entries, start=1)
+        ]
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="leaderboard unavailable") from error
 
 
 @app.get("/api/experiments/{experiment_id}")
