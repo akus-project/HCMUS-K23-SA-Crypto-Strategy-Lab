@@ -257,6 +257,16 @@ category metadata (trend, momentum, volatility, structure, information) to requi
 diversity. It is not built in this change, but the generator boundary and category field
 exist so it can replace random search without touching the backtester.
 
+Task 3.8 reuses `StrategyDefinition`, the existing registry's parameter validation,
+the immutable definition repository, and the backtest/evaluation contracts.
+`backend/src/lab/search/random.py` samples version-pinned combinations lazily, choosing
+at most one parameter/version set per strategy identity; a repeated candidate is evaluated
+once per run. `backend/src/lab/search/bounds.py` records explicit positive stop limits and
+reasons, while `backend/src/lab/search/service.py` consumes candidate/evaluation contracts
+without changing the engine. No public route, dependency, migration, or deletion is added.
+Eagerly materializing the full power set was rejected because parameter variants multiply
+the search space before any configured stop condition can take effect.
+
 Workers dispatch pure, picklable backtest inputs to a bounded ProcessPoolExecutor.
 Database sessions, sockets, and event-bus objects do not cross process boundaries.
 The parent persists results and emits events after commit. A bounded asyncio.Queue may
@@ -296,6 +306,20 @@ drawdown, or Sharpe from stored metrics without re-running backtests.
   ranks on every read costs more as experiments accumulate.
 - **Trade-off:** the read model is eventually consistent. UI updates arrive after the
   experiment transaction commits.
+
+Task 3.10 reuses the stored experiment metrics and immutable strategy parameter snapshot.
+The ranking adapter rebuilds the affected `(symbol, timeframe, dataset_start, dataset_end)`
+read model after experiment commit, retaining only completed rows with every required
+metric present and non-null. API reads support Top-K and metric ordering from those stored
+values; changing the score formula rebuilds ranks without running the backtester. The
+score components and tie-break order above are implemented by a pure ranking module so
+the DB adapter cannot alter eligibility or ordering rules. The existing experiment API
+refreshes rankings after saving; `GET /api/leaderboard` accepts the context, sort, direction,
+and limit and returns traceable rows. Migration
+`migrations/versions/0005_leaderboard.py` adds the ranked read model; the new
+`backend/src/lab/leaderboard/` modules separate entry values, pure ranking, and PostgreSQL
+materialization. No dependency or external service is introduced, and no existing
+implementation is deleted.
 
 ### 10. RSS news and pretrained sentiment
 
