@@ -1,1 +1,1 @@
-"""Strategy search bounded context."""
+"""Bounded strategy candidate search."""
