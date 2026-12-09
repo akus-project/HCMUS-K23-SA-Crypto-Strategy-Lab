@@ -4,7 +4,9 @@ Scope: the Figma-importable mockup at
 [crypto-strategy-lab-v0.2.html](crypto-strategy-lab-v0.2.html), the
 component/state sheet, and the design rules. This is a design review, not evidence that the
 production React app implements these behaviors. Implementation measurements and contracts
-are in [implementation-handoff-v0.2.md](implementation-handoff-v0.2.md).
+are in [implementation-handoff-v0.2.md](implementation-handoff-v0.2.md); deep-linked
+interaction states are in
+[crypto-strategy-lab-v0.2-flows.html](crypto-strategy-lab-v0.2-flows.html).
 
 Status values:
 
@@ -198,6 +200,8 @@ Source: [market-data spec](../../../openspec/changes/bootstrap-crypto-strategy-l
   pipeline and Details focus return; strategy filters and empty state; keyboard trade
   preview; signed P/L colors; drawer focus; workspace command navigation and focus return;
   per-page context range; Details hidden where the page has its own evidence surface.
+- Interaction flows: 13 linked states across five journeys; all screenshots load, derived
+  context ranges and filters apply, and no console errors appear.
 - No console errors. `openspec validate` and the Markdown link check pass.
 
 Approval remains in [approvals.md](../approvals.md). The production React app is unchanged.

@@ -24,13 +24,19 @@ approval.
 | `crypto-strategy-lab-v0.2.html` | Interactive product composition and sample fixtures |
 | `crypto-strategy-lab-v0.2-spec.html` | Component/state sheet, layout, formatting, keyboard |
 | `crypto-strategy-lab-v0.2.css` | Tokens and the current visual implementation |
+| `crypto-strategy-lab-v0.2-flows.html` | Interaction storyboard with deep-linked prototype states |
+| `crypto-strategy-lab-v0.2-flows.css` | Flow page layout and status markers |
 | `design-tokens-v0.2.json` | Color, type, spacing, radius, motion, shell sizes |
 | `ui-review-v0.2.md` | Visual audit and the changes that removed template artifacts |
 | `ui-requirements-trace-v0.2.md` | Requirement-by-requirement status and open decisions |
 | `../approvals.md` | Gate status, approval record, review checklist |
 
 Open the mockup directly in a browser; there is no build step. Routes are
-`#realtime`, `#discovery`, `#discovery/leaderboard`, `#backtest`, and `#news`.
+`#realtime`, `#discovery`, `#discovery/leaderboard`, `#backtest`, and `#news`. Deep-link
+states append a step segment, such as `#discovery/paused`,
+`#discovery/leaderboard/wins`, `#realtime/details`, `#backtest/trade`, `#news/pipeline`, or
+`#realtime/command`. The [interaction flows](crypto-strategy-lab-v0.2-flows.html) page links
+to each state.
 
 ## 1. Shell
 
@@ -216,8 +222,9 @@ workspace
 - **Overflow menu:** secondary chart or row actions only. The primary action stays visible.
   Do not hide `Run search`, `Run backtest`, or navigation in it.
 - **Toast:** transient acknowledgements only, such as a pause request or a completed copy.
-  Max three, bottom-right above the ledger. Success/info dismiss after 6s; errors persist.
-  Persistent failures stay inline or in the pipeline drawer.
+  Max three, top-right below the context bar so it does not cover the primary action.
+  Success/info dismiss after 6s; errors persist. Persistent failures stay inline or in the
+  pipeline drawer.
 - **Tooltip:** definitions for null metrics, truncated hashes, and icon-only controls.
   Never put essential-only information in a tooltip. The trigger must be focusable.
 - **Weight control:** editable 0–1 weights with a visible total. Inline error when the sum
@@ -383,7 +390,8 @@ machine-readable fixtures.
 7. Additional components as each surface needs them: select menu, overflow, toast,
    tooltip, weight control, switch, progress, date range.
 8. State matrix, empty/loading/error specimens, keyboard/focus pass.
-9. Browser acceptance at 1440, 1280, 912, 800, 768, and 390 widths.
+9. Capture the key interaction states and update the interaction flows page.
+10. Browser acceptance at 1440, 1280, 912, 800, 768, and 390 widths.
 
 ## 11. Acceptance checks
 

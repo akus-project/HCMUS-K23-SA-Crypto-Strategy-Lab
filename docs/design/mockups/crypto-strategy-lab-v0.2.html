@@ -1346,7 +1346,12 @@
         button.addEventListener("click", () => setView(button.dataset.view));
       });
 
-      const [initialView, initialDiscoveryPanel] = window.location.hash.replace("#", "").split("/");
+      const initialHash = window.location.hash.replace("#", "").split("/");
+      const initialView = initialHash[0];
+      const initialDiscoveryPanel = initialHash[1];
+      const initialDemoState = initialView === "discovery" && initialDiscoveryPanel === "leaderboard"
+        ? initialHash[2]
+        : initialHash[1];
       setView(views.includes(initialView) ? initialView : "realtime");
 
       const discoveryTabs = Array.from(document.querySelectorAll("[data-discovery-tab]"));
@@ -1491,9 +1496,9 @@
         const toast = document.createElement("div");
         toast.className = `toast ${variant}`.trim();
         toast.setAttribute("role", variant === "error" ? "alert" : "status");
-        toast.innerHTML = `<span class="toast-marker"></span><div><strong></strong><span></span></div><button class="icon-btn" type="button" aria-label="Dismiss notification"><svg class="icon" aria-hidden="true"><use href="#i-close" /></svg></button>`;
+        toast.innerHTML = `<span class="toast-marker"></span><div><strong></strong><span class="toast-message"></span></div><button class="icon-btn" type="button" aria-label="Dismiss notification"><svg class="icon" aria-hidden="true"><use href="#i-close" /></svg></button>`;
         toast.querySelector("strong").textContent = title;
-        toast.querySelector("div span").textContent = message;
+        toast.querySelector(".toast-message").textContent = message;
         const close = () => toast.remove();
         toast.querySelector("button").addEventListener("click", close);
         toastRegion.append(toast);
@@ -1501,12 +1506,14 @@
       }
 
       const pauseButton = document.querySelector(".run-inspector .btn-secondary");
+      let persistentPauseToast = false;
       pauseButton.addEventListener("click", () => {
         pauseButton.disabled = true;
         pauseButton.textContent = "Pause requested";
         showToast({
           title: "Pause requested",
           message: "Run 143 stops after the current candidate. Resume when ready.",
+          persistent: persistentPauseToast,
         });
       });
 
@@ -1674,6 +1681,30 @@
           if (!selected || selected.hidden) selectArticle(articleRows.find((row) => !row.hidden));
         });
       });
+
+      const demoState = initialDemoState || new URLSearchParams(window.location.search).get("state");
+      if (demoState) {
+        if (demoState === "command") openWorkspaceMenu();
+        else if (demoState === "details") setDetails(true);
+        else if (demoState === "pipeline") setPipeline(true);
+        else if (demoState === "drawer") setDrawer(true);
+        else if (demoState === "paused") {
+          persistentPauseToast = true;
+          pauseButton.click();
+        }
+        else if (demoState === "filter-empty") {
+          strategyFilter.value = "no matching strategy";
+          strategyFilter.dispatchEvent(new Event("input", { bubbles: true }));
+        } else if (demoState === "sentiment-negative") {
+          document.querySelector('.filter-tab[data-sentiment="negative"]')?.click();
+          document.querySelector('.article-row[data-sentiment="negative"]')?.click();
+        } else if (demoState === "trade") {
+          selectTrade(document.querySelectorAll(".trade-table tbody tr")[2]);
+        } else if (demoState === "leaderboard-wins" || demoState === "wins") {
+          leaderboardSort.value = "win";
+          sortLeaderboard();
+        }
+      }
     </script>
   </body>
 </html>

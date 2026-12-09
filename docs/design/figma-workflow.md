@@ -14,6 +14,7 @@ interaction. Purely backend changes do not need it.
 |---|---|
 | `docs/design/ui-audit.md` | Current-screen audit, direction, tokens, screen blueprints |
 | `docs/design/mockups/crypto-strategy-lab-v0.2.html` | High-fidelity, Figma-importable mockup |
+| `docs/design/mockups/crypto-strategy-lab-v0.2-flows.html` | Interaction storyboard with deep-linked prototype states |
 | `docs/design/mockups/design-tokens-v0.2.json` | Color, type, spacing, radius, and motion tokens |
 | `docs/design/approvals.md` | Approval record with version, date, and approver |
 | `openspec/changes/<change>/design.md` | Change-level UI gate and link to the approved mockup |
