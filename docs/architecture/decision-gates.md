@@ -9,7 +9,7 @@ the named capability; it is not permission for an implementer to choose silently
 **None.** PR2 can establish the selected React/TypeScript/Vite and Python/FastAPI
 repository skeleton, local Compose development environment, and standard commands without
 implementing domain schema or behavior. The selected modular-monolith boundaries, two
-runtime roles, PostgreSQL, and approved UI v0.1 are documented. Resolve feature-specific
+runtime roles, PostgreSQL, and the UI v0.2 design direction are documented. Resolve feature-specific
 items below before starting their capability tasks. Package/version compatibility must be
 verified while selecting dependencies, but does not change the approved architecture.
 

@@ -4,6 +4,19 @@ Source: the five demo screens in `crypto_strategy_lab_screens.zip` (realtime,
 discovery, backtest, news, strategy builder). Behavior is owned by the OpenSpec change;
 this document owns the visual direction.
 
+**Current direction (UI v0.2, revision awaiting approval):** the light instrument-ledger
+system supersedes the dark v0.1 direction described below. The UI pack lives under
+[`mockups/`](mockups/): the
+[component and state sheet](mockups/crypto-strategy-lab-v0.2-spec.html),
+[tokens](mockups/design-tokens-v0.2.json), [review](mockups/ui-review-v0.2.md),
+[requirements trace](mockups/ui-requirements-trace-v0.2.md), and
+[implementation handoff](mockups/implementation-handoff-v0.2.md). The v0.1 material below
+is historical.
+
+The latest full UI review is [ui-review-v0.2.md](mockups/ui-review-v0.2.md). Its legibility,
+metadata, interaction, and responsive refinements are awaiting owner approval; they do
+not authorize changes to the production React app.
+
 ## Verdict
 
 The demo proves feature coverage, but it reads as a generic SaaS admin template: white
@@ -129,13 +142,15 @@ not a marketing dashboard.
 
 ### Discovery
 
-- Three-pane lab instead of three columns of cards:
-  - Left: searchable strategy library with category chips and enable toggles.
-  - Center: composer with selected strategy chips, weight controls, combination policy,
-    live score, and signal preview.
-  - Right: run inspector with method, stop conditions, progress, and top-5 table.
-- Leaderboard is a table, not a stack of cards: rank, strategy, return, win rate, max
-  drawdown, trades, score.
+- Two full-height views: Build & run and Leaderboard, never a short stacked pair.
+- Three-pane workbench instead of three columns of cards:
+  - Left: searchable strategy library with category filters and enable toggles.
+  - Center: composer with selected strategy tags, weights, combination policy,
+    stop-condition configuration, and an unevaluated draft state.
+  - Right: run inspector with progress, tested/failure counts, current candidate,
+    pause/resume, and top-five preview.
+- Leaderboard is a full-height table, not a stack of cards: rank, strategy, return, win
+  rate, max drawdown, trades, score.
 - SMC/Wyckoff remain disabled or hidden until they are in the approved scope.
 
 ### Backtest

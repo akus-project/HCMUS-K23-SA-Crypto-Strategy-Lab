@@ -4,7 +4,7 @@ Crypto Strategy Lab is a proposed single-user research dashboard for live crypto
 
 Start with the [product and architecture documentation hub](docs/README.md). It links the diagrams, approved UI, OpenSpec requirements, and architectural decisions in reading order.
 
-**Status:** PR2 establishes a minimal Python/FastAPI and React/Vite scaffold, local PostgreSQL with an empty Alembic baseline, and a Docker-based Make validation harness. PR3 adds seven pull-request quality gates; business capabilities remain unimplemented. The UI v0.1 mockup is approved; the scaffold does not implement its product screens.
+**Status:** PR2 establishes a minimal Python/FastAPI and React/Vite scaffold, local PostgreSQL with an empty Alembic baseline, and a Docker-based Make validation harness. PR3 adds seven pull-request quality gates. The realtime dashboard slice renders the v0.1 shell with four independent chart contexts and frontend behavior tests; UI v0.2 is approved as the light instrument-ledger redesign target. Live market data, overlays, leaderboard/news screens, and the remaining business capabilities are unimplemented.
 
 ## Developer setup
 

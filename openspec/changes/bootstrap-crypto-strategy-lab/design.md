@@ -338,17 +338,27 @@ and Lucide icons implement approved tokens/components without authorizing layout
 changes. Next.js and Zustand are unselected alternatives. Use one browser WebSocket
 with topic subscriptions, not one socket per chart.
 
-The approved direction is a **dark research terminal**: near-black surfaces, one lime
-accent, Inter for UI, JetBrains Mono for data, a 2x2 chart grid, a collapsible inspector,
-and no subscription/account chrome. The audit and screen blueprints live in
-`docs/design/ui-audit.md`; tokens live in `docs/design/design-tokens.json`.
+The approved direction is a **light instrument ledger**: drafting-paper surfaces, one
+petrol selection accent, Instrument Sans for UI, IBM Plex Mono for data, a 2x2 chart grid,
+a collapsible context drawer, a context bar with an evidence details popover, a recent-run
+ledger, and no
+subscription/account chrome. The audit and screen blueprints live in
+`docs/design/ui-audit.md`; the current tokens live in
+`docs/design/mockups/design-tokens-v0.2.json`.
 
-**UI design gate:** UI v0.1 was approved on 2026-11-25. The approved mockup is
-`docs/design/mockups/crypto-strategy-lab.html`, the approval record is
+**UI design gate:** UI v0.2 was originally approved on 2026-12-08. The mockup is
+`docs/design/mockups/crypto-strategy-lab-v0.2.html`, the component and state sheet is
+`docs/design/mockups/crypto-strategy-lab-v0.2-spec.html`, the approval record is
 `docs/design/approvals.md`, and the change's `.openspec.yaml` carries
-`x-ui-approval: approved`. Frontend implementation may now follow that mockup. Any
-material layout, component, or feature change requires a new approval. The five demo
-screens are a feature inventory, not the visual source of truth.
+`x-ui-approval: changes-requested` and `x-ui-version: v0.2`. The subsequent Discovery
+full-height workspace, compact headers, and refinements in
+`docs/design/mockups/ui-review-v0.2.md` are awaiting approval as recorded in
+`docs/design/approvals.md`; the measured implementation contract is
+`docs/design/mockups/implementation-handoff-v0.2.md`; frontend
+implementation remains gated until re-approval. Any material layout, component, or feature
+change requires a new approval. UI
+v0.1 is historical; the five demo screens are a feature inventory, not the visual source of
+truth.
 
 - **Why:** the chart ecosystem and realtime interaction are the frontend’s real job; a
   server-rendered UI would fight the four live charts.
@@ -594,11 +604,11 @@ this change are additive. Compose volumes can be recreated for a clean demo.
   semantics and the simulated-short simplification; sentiment boundary and why it stays an
   in-process module for this change.
 - **Demo script:** four live charts, strategy selection, search progress, leaderboard,
-  trade selection and chart highlight, news sentiment distribution, adding the sentiment
-  strategy, and rerunning the loop.
-- **UI design pack:** `docs/design/ui-audit.md`, `docs/design/design-tokens.json`,
-  `docs/design/mockups/crypto-strategy-lab.html`, and the approval record in
-  `docs/design/approvals.md`.
+  trade selection and chart highlight, news sentiment filter with counts and percentages,
+  adding the sentiment strategy, and rerunning the loop.
+- **UI design pack:** `docs/design/mockups/` (product mockup, component/state sheet,
+  tokens, screenshots, review, requirements trace, implementation handoff) and the approval
+  record in `docs/design/approvals.md`.
 
 ## Decision Gates
 

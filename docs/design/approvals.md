@@ -2,40 +2,171 @@
 
 The UI gate is closed until this file records an explicit user approval.
 
-Current status: **approved**
+Current status: **changes-requested** — full UI review refinements awaiting approval
+Current implementation target: **UI v0.2**
 
 | Version | Status | Approved by | Date | Mockup | Notes |
 |---|---|---|---|---|---|
-| v0.1 | approved | Repository owner (in-chat approval) | 2026-11-25 | `docs/design/mockups/crypto-strategy-lab.html` | Initial modern direction; approved for implementation |
+| v0.1 | approved (historical) | Repository owner (in-chat approval) | 2026-11-25 | Removed after v0.2 approval; see Git history | Initial dark direction; implemented realtime slice |
+| v0.2 | changes-requested | Repository owner (original in-chat approval) | 2026-12-08 | `docs/design/mockups/crypto-strategy-lab-v0.2.html` | Originally approved; Discovery, compact-header, and full UI-review refinements await approval |
 
-## UI v0.1
+## UI v0.2
 
-- Status: approved
+- Status: changes-requested; original v0.2 approval retained below
+- Approved by: Repository owner (in-chat approval)
+- Date: 2026-12-08
+- Mockup: `docs/design/mockups/crypto-strategy-lab-v0.2.html`
+- Components and states: `docs/design/mockups/crypto-strategy-lab-v0.2-spec.html`
+- Tokens: `docs/design/mockups/design-tokens-v0.2.json`
+- Screens: realtime, discovery, backtest, news
+- Notes: Approved in chat on 2026-12-08. The approved component rules include light
+  drafting-paper surfaces, neutral tag and badge borders, ink-underlined tabs and segments,
+  no pill badges, no letter icons, borderless/backgroundless icon glyphs, metric tiles with
+  metric-specific 30px sparklines and period labels, a 60px command bar with icon mode tabs
+  and command search, a 44px context bar with an evidence details popover, and a news
+  sentiment filter with counts and percentages. The shell is fixed; component panes, tables,
+  lists, and compacted control strips scroll instead of the page. The page and active view
+  never scroll. The React implementation remains the v0.1 dark slice until implementation
+  work is authorized. Header heights and metadata treatment were later revised; those
+  revisions are recorded below and await approval.
+
+### Discovery reorganization and shared compact headers — awaiting review
+
+- Owner feedback: the spacing-only revision still made each component too small to read
+  all its information. That attempt is superseded by this structural revision.
+- Reuse: the existing mockup, shared CSS, light v0.2 tokens, panes, and leaderboard.
+- Revision: separate **Build & run** and **Leaderboard** into full-height views instead of
+  stacking them. The run summary remains visible in both views. Switching preserves the
+  composer and selected workbench pane; arrow keys, Home, and End operate the view tabs.
+- Keep context editing in the shared context bar, label the page's search window, and
+  replace the header's unrelated idle-run label with the workspace's active-run summary.
+- Header follow-up: all four pages use a shared 48px command bar and 36px context bar on
+  desktop, with 12px outer gutters. Titles use the existing 20px type size, controls share
+  a compact wrapping heading row, and page descriptions remain available to screen readers.
+  Discovery also includes its workspace tabs and run summary in that row. Mobile headers
+  remain content-sized. News retains its sentiment filter without a duplicated top rule.
+- Above 1100px, the workbench has three full-height panes. At smaller widths, Library,
+  Composer, and Run inspector are selectable full-width panes; the library is no longer
+  hidden. Only pane bodies and the leaderboard table scroll.
+- Increase strategy and weight text to 14px, panel headings to 16px, run figures to 18px,
+  and leaderboard text to 14px. Restore 16–24px grouping space and keep Reset / Run search
+  outside the composer scroller. Existing tokens are reused.
+- Rejected alternative: keep compacting a stacked workbench and leaderboard. The trade-off
+  is that building and inspecting the full ranking require a view switch, rather than
+  competing for the same height. No information is removed.
+- No new dependencies, APIs, palette/type tokens, or product capabilities. Shared layout
+  tokens now record the 48/36px header, replacing the Discovery-only exceptions. The React
+  app is unchanged.
+  New artifacts are only the leaderboard and tablet review screenshots:
+  `mockups/screens-v0.2/10-discovery-leaderboard-1440.png` and
+  `mockups/screens-v0.2/11-discovery-composer-768.png`.
+- Approval: pending explicit owner review; do not implement this revision yet.
+- Verification: the prior layout failed visibility checks for the final run-preview and
+  leaderboard rows at 1440×900. Both now pass at 1440×900 and 1280×900, with every library
+  item and composer control visible in Build & run, and every sample result visible in
+  Leaderboard. The full-height reorganization increased the workbench from about 394px
+  to 589px before the compact-header follow-up.
+- Local browser checks also cover 1280×800, 912×686, 800×686, 768×1024, and 390×844:
+  all panes and table rows/columns remain reachable through component scrollers, view
+  switching preserves composer selection, and neither page nor active view scrolls.
+  Keyboard tab navigation and reloading the leaderboard link were exercised. These are
+  local checks, not a new GitHub Actions result.
+- Compact-header verification: at 1440×900 the main workbench now measures about
+  1416×691px, versus 1408×589px before this follow-up. The title, tabs, search window,
+  and run summary fit one toolbar row at 1440 and 1280. The same seven viewport sizes
+  pass page/view overflow and component-reachability checks.
+- All-page verification: Realtime, Discovery (both views), Backtest, and News pass
+  header/heading visibility and no page/view scrolling checks at all seven viewport sizes
+  above. Desktop pages use 48/36px shell rows and a single compact page-heading row.
+  Existing screenshots for Realtime, Backtest, and News are refreshed.
+
+### Full UI review — awaiting approval
+
+- Requested by the owner: review all aspects of the UI and remove AI-template artifacts.
+- Review and reuse inventory: [ui-review-v0.2.md](mockups/ui-review-v0.2.md).
+- Requirement trace: [ui-requirements-trace-v0.2.md](mockups/ui-requirements-trace-v0.2.md).
+- Implementation handoff: [implementation-handoff-v0.2.md](mockups/implementation-handoff-v0.2.md)
+  with measured shell/layout values, component contracts, fixture shapes, formatting,
+  keyboard behavior, state copy, scroller ownership, and acceptance checks.
+- Spec gaps closed in this pass: leaderboard Net P/L and entry parameters, Backtest profit
+  factor, sortable leaderboard, trade-selection chart marker, sentiment score/confidence/
+  model/mapping separation, snapshot aggregate, random-search method and seed, no-trade and
+  volume-gap states, documented ranking, and Bollinger/support-resistance overlays.
+- Additional components designed: select/dropdown menu, overflow menu, toast, tooltip,
+  weight control, square switch, progress, and date range picker. Notification center,
+  pagination, confirmation dialog, and a global search results page are deliberately not
+  added because existing surfaces already cover them.
+- Status and metadata are unboxed; selectable strategy tags retain neutral outlines.
+  Table values and headings are 14px, with mono reserved for numeric evidence.
+- Secondary text changes from `#6E797E` to `#5E6A6F`; the former failed normal-text
+  contrast on the canvas. Ranking scores and news classifications stay neutral; signed
+  profit/loss retains its semantic color.
+- Remove duplicated provenance chrome, the nested signal-preview frame, running-dot halos,
+  filled navigation tiles, and nonfunctional copy/search/help affordances. Provenance is
+  still available in Details and the existing result row.
+- Charts gain readable price scales and sample-bar indices. Headline and OHLC/MA labels
+  use the existing generated candles, rather than unrelated hard-coded values. No live
+  market data or clock timestamps are fabricated.
+- The workspace command uses a native dialog and actual local navigation. Native article
+  buttons, strategy filters, current-page semantics, route/history handling, and popover
+  focus are exercised as prototype UI. News selection updates the reader; missing sample
+  text is explicitly identified instead of reusing another article's body.
+- At short narrow viewports, Backtest inputs scroll inside their own strip and Run backtest
+  stays visible. Run execution, market-data loading, context editing, and ranking remain
+  unimplemented design specimens; no backend behavior is claimed.
+- New file: the review record. No new dependencies or production frontend changes.
+- Approval: pending explicit owner approval of this revision.
+
+## UI v0.1 (historical)
+
+- Status: approved, superseded by v0.2 as the implementation target
 - Approved by: Repository owner (in-chat approval)
 - Date: 2026-11-25
-- Mockup: `docs/design/mockups/crypto-strategy-lab.html`
+- Mockup: removed after v0.2 approval; Git history retains the v0.1 artifact
 - Screens: realtime, discovery, backtest, news
-- Notes: Approved as the visual source of truth for the first frontend implementation. Any material layout, component, or feature change requires a new approval.
+- Notes: Initial dark research-terminal direction. Any material layout, component, or
+  feature change requires a new approval.
 
 ## Review artifacts
 
-- Interactive mockup: `docs/design/mockups/crypto-strategy-lab.html`
-- Realtime: `docs/design/mockups/screens/01-realtime.jpg`
-- Discovery: `docs/design/mockups/screens/02-discovery.jpg`
-- Backtest: `docs/design/mockups/screens/03-backtest.jpg`
-- News: `docs/design/mockups/screens/04-news.jpg`
-- Direction and tokens: `docs/design/ui-audit.md`, `docs/design/design-tokens.json`
+### UI v0.2
+
+- Interactive product mockup: `docs/design/mockups/crypto-strategy-lab-v0.2.html`
+- Component and state sheet: `docs/design/mockups/crypto-strategy-lab-v0.2-spec.html`
+- Shared styles: `docs/design/mockups/crypto-strategy-lab-v0.2.css`
+- Screenshots: `docs/design/mockups/screens-v0.2/`
+- Full UI review: `docs/design/mockups/ui-review-v0.2.md`
+- Requirements trace: `docs/design/mockups/ui-requirements-trace-v0.2.md`
+- Implementation handoff: `docs/design/mockups/implementation-handoff-v0.2.md`
+- Tokens: `docs/design/mockups/design-tokens-v0.2.json`
 - Process: `docs/design/figma-workflow.md`
+
+### UI v0.1 (historical)
+
+- The v0.1 mockup, screenshots, and tokens were removed after v0.2 approval; Git history
+  retains them.
+- Direction: `docs/design/ui-audit.md`
 
 ## Review checklist
 
-- [ ] The primary decision and action are obvious within three seconds.
-- [ ] The chart is the largest element on Realtime; no more than three nested panel levels.
-- [ ] Green and red are reserved for market direction and P&L; one accent is used for action.
-- [ ] Text contrast is at least 4.5:1; icon-only controls have labels.
-- [ ] Loading, empty, error, stale, disconnected, and disabled states are designed.
-- [ ] 1440, 1280, and 768 layouts are specified.
-- [ ] Every screen maps to an approved spec; no out-of-scope feature is in the primary flow.
+- [x] The primary decision and action are obvious within three seconds.
+- [x] The chart is the largest element on Realtime; no more than three nested panel levels.
+- [x] Green and red are reserved for market direction and P&L; petrol is the selection accent.
+- [x] Text contrast is at least 4.5:1; icon-only controls have labels.
+- [x] Loading, empty, error, stale, disconnected, and disabled states are designed.
+- [x] 1440, 1280, and 768 layouts are specified.
+- [x] Every screen maps to an approved spec; no out-of-scope feature is in the primary flow.
+- [x] Status and metadata are unboxed; selectable tags use neutral outlines no lighter than their text.
+- [x] Icons are bare glyphs; no letter icons, icon circles, or tinted icon tiles.
+- [x] Metric tiles use the sparkline type that fits the metric, with a period label.
+- [x] The command bar uses icon mode tabs, a working workspace command, and a sample-data notice.
+- [x] The context bar is human-readable; technical provenance lives in the Details popover.
+- [x] Ranking scores and news classifications stay neutral; signed P&L keeps its semantic color.
+- [x] News uses a sentiment filter with counts and percentages, not a separate distribution card.
+- [x] The page and active view never scroll; panes, tables, lists, and compacted control strips do.
+- [x] At short heights, Backtest keeps a usable chart/trade area and a visible run action.
+- [x] Interactions do not show one thing selected while presenting another item's content.
+- [x] Additional components are designed only where a spec needs them; redundant patterns are listed as not added.
 
 ## Approval template
 
@@ -50,6 +181,6 @@ Current status: **approved**
 - Notes: <conditions or follow-ups>
 ```
 
-Approval must be explicit. “Looks fine” or silence is not approval. If changes are
+Approval must be explicit. "Looks fine" or silence is not approval. If changes are
 requested, set the status to `changes-requested`, list them here, and set
 `x-ui-approval: changes-requested` in the change's `.openspec.yaml`.

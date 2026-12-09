@@ -34,7 +34,7 @@ This runtime view places the proposed libraries in the browser, API, worker, and
 
 - These dependencies are planned; they are not installed or pinned.
 - shadcn/ui copies component source; record actual imports and dependencies when scaffolded.
-- Approved mockup: `docs/design/mockups/crypto-strategy-lab.html`; tokens and approval are under `docs/design/`. Library choice does not authorize UI changes.
+- Approved mockup: `docs/design/mockups/crypto-strategy-lab-v0.2.html`; tokens and approval are under `docs/design/`. Library choice does not authorize UI changes.
 
 ## Runtime and Durable Work
 

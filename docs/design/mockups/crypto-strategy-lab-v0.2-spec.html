@@ -1,0 +1,668 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#eef0eb" />
+    <meta name="color-scheme" content="light" />
+    <title>Crypto Strategy Lab — UI v0.2 — Components and states</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="crypto-strategy-lab-v0.2.css" />
+  </head>
+  <body>
+    <main class="spec-page">
+      <header class="spec-header">
+        <span class="badge copper">Proposal for review</span>
+        <h1>UI v0.2 components and states</h1>
+        <p>
+          Components and states for the four-workspace research dashboard. The original v0.2
+          direction was approved; the layout and UI-review revisions await approval in
+          <code>docs/design/approvals.md</code>. The production React app is unchanged.
+        </p>
+      </header>
+
+      <section class="spec-section" id="tokens">
+        <h2>Color tokens</h2>
+        <p>One action accent. Green and red are reserved for market direction and P&amp;L.</p>
+        <div class="swatch-grid">
+          <div class="swatch"><div class="swatch-chip" style="background:#eef0eb"></div><div class="swatch-meta"><b>Canvas</b><span>#EEF0EB</span></div></div>
+          <div class="swatch"><div class="swatch-chip" style="background:#fbfbf7"></div><div class="swatch-meta"><b>Surface</b><span>#FBFBF7</span></div></div>
+          <div class="swatch"><div class="swatch-chip" style="background:#f4f5f0"></div><div class="swatch-meta"><b>Raised</b><span>#F4F5F0</span></div></div>
+          <div class="swatch"><div class="swatch-chip" style="background:#e6e9e2"></div><div class="swatch-meta"><b>Strong</b><span>#E6E9E2</span></div></div>
+          <div class="swatch"><div class="swatch-chip" style="background:#d2d7cf"></div><div class="swatch-meta"><b>Rule</b><span>#D2D7CF</span></div></div>
+          <div class="swatch"><div class="swatch-chip" style="background:#161a1d"></div><div class="swatch-meta"><b>Text</b><span>#161A1D</span></div></div>
+          <div class="swatch"><div class="swatch-chip" style="background:#5c666b"></div><div class="swatch-meta"><b>Muted</b><span>#5C666B</span></div></div>
+          <div class="swatch"><div class="swatch-chip" style="background:#5e6a6f"></div><div class="swatch-meta"><b>Secondary text</b><span>#5E6A6F</span></div></div>
+          <div class="swatch"><div class="swatch-chip" style="background:#1f6b66"></div><div class="swatch-meta"><b>Accent</b><span>#1F6B66</span></div></div>
+          <div class="swatch"><div class="swatch-chip" style="background:#2f6f8f"></div><div class="swatch-meta"><b>Signal</b><span>#2F6F8F</span></div></div>
+          <div class="swatch"><div class="swatch-chip" style="background:#1e7a52"></div><div class="swatch-meta"><b>Positive</b><span>#1E7A52</span></div></div>
+          <div class="swatch"><div class="swatch-chip" style="background:#b23a48"></div><div class="swatch-meta"><b>Negative</b><span>#B23A48</span></div></div>
+          <div class="swatch"><div class="swatch-chip" style="background:#8a5a12"></div><div class="swatch-meta"><b>Warning</b><span>#8A5A12</span></div></div>
+        </div>
+      </section>
+
+      <section class="spec-section" id="type">
+        <h2>Type scale</h2>
+        <p>Instrument Sans for UI. IBM Plex Mono for prices, metrics, hashes, seeds, and table numbers.</p>
+        <div class="type-row"><span class="sample" style="font-size:36px;font-weight:600;letter-spacing:-.03em">68,412.40</span><span class="meta">36 / mono / hero value</span></div>
+        <div class="type-row"><span class="sample" style="font-size:20px;font-weight:600;letter-spacing:-.03em">Realtime</span><span class="meta">20 / 600 / page title</span></div>
+        <div class="type-row"><span class="sample" style="font-size:16px;font-weight:600">Composite strategy</span><span class="meta">16 / 600 / pane title</span></div>
+        <div class="type-row"><span class="sample" style="font-size:14px;font-weight:600">BTCUSDT</span><span class="meta">14 / 600 / section label</span></div>
+        <div class="type-row"><span class="sample" style="font-size:14px">One asset at four resolutions.</span><span class="meta">14 / 400 / body</span></div>
+        <div class="type-row"><span class="sample" style="font-size:12px;color:var(--muted)">Dataset hash, strategy version, seed</span><span class="meta">12 / 400 / label or metadata</span></div>
+        <div class="type-row"><span class="sample mono" style="font-size:14px">9f2c…a71e&nbsp;&nbsp;0.62&nbsp;&nbsp;1.87</span><span class="meta">14 / mono / tabular data</span></div>
+      </section>
+
+      <section class="spec-section" id="components">
+        <h2>Components</h2>
+        <p>Default, hover, focus, selected, and disabled states. Touch layouts use 44px targets; dense desktop controls stay keyboard reachable.</p>
+        <div class="component-grid">
+          <div class="specimen">
+            <h3>Buttons</h3>
+            <div class="specimen-row">
+              <button class="btn btn-primary" type="button">Run search</button>
+              <button class="btn btn-secondary" type="button">Change context</button>
+              <button class="btn btn-ghost" type="button">Reset</button>
+              <button class="btn btn-secondary" type="button" disabled>Disabled</button>
+            </div>
+          </div>
+          <div class="specimen">
+            <h3>Selectable tags and unboxed status</h3>
+            <div class="specimen-row">
+              <span class="chip">Trend</span>
+              <span class="chip active">Momentum</span>
+              <span class="badge">Neutral</span>
+              <span class="badge live"><span class="dot live"></span> Live</span>
+              <span class="badge warn">Stale</span>
+              <span class="badge positive">Profit</span>
+              <span class="badge negative">Loss</span>
+              <span class="badge copper">Draft</span>
+            </div>
+          </div>
+          <div class="specimen">
+            <h3>Segmented control</h3>
+            <div class="specimen-row">
+              <div class="segmented" role="group" aria-label="Chart linking">
+                <button class="seg-btn active" type="button">Link symbol</button>
+                <button class="seg-btn" type="button">Link interval</button>
+              </div>
+            </div>
+          </div>
+          <div class="specimen">
+            <h3>Fields</h3>
+            <div class="field-sample">
+              <span class="field-label">Symbol</span>
+              <div class="field-control">BTCUSDT</div>
+              <span class="field-label" style="margin-top:6px">Date range</span>
+              <div class="field-control">2026-01-01 to 2026-03-31</div>
+            </div>
+          </div>
+          <div class="specimen">
+            <h3>Metric tile</h3>
+            <div class="metric-tile" style="margin:0">
+              <span class="metric-label">Total return</span>
+              <strong class="metric-value positive">+24.2%</strong>
+              <div class="metric-spark">
+                <svg viewBox="0 0 160 30" preserveAspectRatio="none" role="img" aria-label="Weekly total return change, positive and negative weeks">
+                  <line x1="2" y1="16" x2="158" y2="16" stroke="#d2d7cf" stroke-width="1" stroke-dasharray="2 3" vector-effect="non-scaling-stroke" />
+                  <rect x="2" y="11" width="7" height="5" fill="#1e7a52" opacity=".7" />
+                  <rect x="15" y="16" width="7" height="3" fill="#b23a48" opacity=".7" />
+                  <rect x="28" y="9" width="7" height="7" fill="#1e7a52" opacity=".7" />
+                  <rect x="41" y="13" width="7" height="3" fill="#1e7a52" opacity=".7" />
+                  <rect x="54" y="16" width="7" height="4" fill="#b23a48" opacity=".7" />
+                  <rect x="67" y="8" width="7" height="8" fill="#1e7a52" opacity=".7" />
+                  <rect x="80" y="12" width="7" height="4" fill="#1e7a52" opacity=".7" />
+                  <rect x="93" y="16" width="7" height="3" fill="#b23a48" opacity=".7" />
+                  <rect x="106" y="7" width="7" height="9" fill="#1e7a52" opacity=".7" />
+                  <rect x="119" y="11" width="7" height="5" fill="#1e7a52" opacity=".7" />
+                  <rect x="132" y="16" width="7" height="2" fill="#b23a48" opacity=".7" />
+                  <rect x="145" y="6" width="7" height="10" fill="#1e7a52" opacity=".7" />
+                </svg>
+                <span class="metric-spark-label">weekly</span>
+              </div>
+              <span class="metric-delta positive">net of costs</span>
+            </div>
+          </div>
+          <div class="specimen">
+            <h3>Table row</h3>
+            <table class="mini-table">
+              <thead><tr><th></th><th>Strategy</th><th>Score</th></tr></thead>
+              <tbody>
+                <tr><td class="rank">1</td><td class="strategy">MA + RSI + S/R</td><td class="metric">92.4</td></tr>
+                <tr><td class="rank">2</td><td class="strategy">MA + BB</td><td class="metric">88.1</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="specimen" style="grid-column:span 2">
+            <h3>Chart header</h3>
+            <article class="chart-card">
+              <header class="chart-head">
+                <div class="chart-id">
+                  <span class="coin" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">
+                      <path d="M4 17l5-6 4 3 7-8M15 6h5v5" />
+                    </svg>
+                  </span>
+                  <span class="chart-symbol">
+                    <span class="symbol-select"><select aria-label="Sample symbol"><option>BTCUSDT</option><option>ETHUSDT</option></select></span>
+                    <span class="chart-source">Binance spot</span>
+                  </span>
+                </div>
+                <div class="chart-price">
+                  <span class="price-value">68,412.40</span>
+                  <span class="price-change positive">0.42%</span>
+                </div>
+                <div class="tf-group" role="group" aria-label="Sample interval">
+                  <button class="tf" type="button">1m</button>
+                  <button class="tf active" type="button">5m</button>
+                  <button class="tf" type="button">15m</button>
+                  <button class="tf" type="button">1h</button>
+                  <button class="tf" type="button">4h</button>
+                </div>
+              </header>
+              <div class="state-card-body" style="min-height:80px">
+                <span>Chart body, overlays, volume, and markers</span>
+              </div>
+            </article>
+          </div>
+          <div class="specimen">
+            <h3>Evidence row</h3>
+            <div class="evidence-list">
+              <div class="evidence-row"><span>Dataset hash</span><strong>9f2c…a71e</strong></div>
+              <div class="evidence-row"><span>Strategy version</span><strong>MA+RSI v3</strong></div>
+              <div class="evidence-row"><span>Seed</span><strong>42</strong></div>
+            </div>
+          </div>
+          <div class="specimen" style="grid-column:span 2">
+            <h3>Context bar</h3>
+            <div class="context-bar" style="height:auto; padding:0">
+              <span class="context-label">Active context</span>
+              <span class="context-symbol">BTCUSDT</span>
+              <span class="context-value">5m–4h</span>
+              <span class="context-sep" aria-hidden="true"></span>
+              <span class="context-value">MA + RSI v3</span>
+              <span class="spacer"></span>
+              <button class="btn btn-secondary" type="button">Change context</button>
+              <button class="btn btn-ghost" type="button">Details</button>
+            </div>
+          </div>
+          <div class="specimen" style="grid-column:span 2">
+            <h3>News sentiment filter</h3>
+            <div class="filter-tabs" role="group" aria-label="Sample sentiment filter">
+              <button class="filter-tab active" type="button" aria-pressed="true">All <span class="filter-count">128</span></button>
+              <button class="filter-tab" type="button" aria-pressed="false">Positive <span class="filter-count">54 / 42%</span></button>
+              <button class="filter-tab" type="button" aria-pressed="false">Neutral <span class="filter-count">41 / 32%</span></button>
+              <button class="filter-tab" type="button" aria-pressed="false">Negative <span class="filter-count">28 / 22%</span></button>
+              <button class="filter-tab" type="button" aria-pressed="false">Unclassified <span class="filter-count">5 / 4%</span></button>
+            </div>
+            <span class="news-snapshot">Snapshot 12:00 UTC</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="spec-section" id="additional-components">
+        <h2>Additional components</h2>
+        <p>Only components the current specs need. Short static lists can use a native select; searchable or grouped choices use the menu. Transient events use a toast; persistent failures stay inline or in the pipeline drawer.</p>
+        <div class="component-grid">
+          <div class="specimen" style="grid-column:span 2">
+            <h3>Select and dropdown menu</h3>
+            <div class="select-demo">
+              <button class="select-trigger" type="button" aria-haspopup="listbox" aria-expanded="true">
+                <span>BTCUSDT</span>
+                <svg class="icon" aria-hidden="true"><use href="#i-chevron" /></svg>
+              </button>
+              <div class="select-menu" role="listbox" aria-label="Symbol">
+                <span class="select-group">Spot</span>
+                <button class="select-option selected" type="button" role="option" aria-selected="true">BTCUSDT <span>Bitcoin</span></button>
+                <button class="select-option" type="button" role="option" aria-selected="false">ETHUSDT <span>Ethereum</span></button>
+                <div class="select-separator"></div>
+                <button class="select-option" type="button" role="option" aria-selected="false" aria-disabled="true">SOLUSDT <span>Out of scope</span></button>
+              </div>
+            </div>
+            <p class="state-note">Arrow keys move, Enter selects, Escape closes and returns focus. Group headings are not options. Use a native select for sort order and other short, static lists.</p>
+          </div>
+
+          <div class="specimen">
+            <h3>Overflow menu</h3>
+            <div class="menu-demo">
+              <button class="icon-btn" type="button" aria-label="Chart actions" aria-haspopup="menu" aria-expanded="true">
+                <svg class="icon" viewBox="0 0 16 16" aria-hidden="true" style="fill:currentColor;stroke:none"><circle cx="3" cy="8" r="1.2" /><circle cx="8" cy="8" r="1.2" /><circle cx="13" cy="8" r="1.2" /></svg>
+              </button>
+              <div class="menu" role="menu">
+                <button type="button" role="menuitem">Focus chart</button>
+                <button type="button" role="menuitem">Copy symbol</button>
+                <div class="menu-separator"></div>
+                <button class="menu-danger" type="button" role="menuitem">Remove chart</button>
+              </div>
+            </div>
+            <p class="state-note">Secondary actions only. The primary action stays visible. Escape closes and returns focus.</p>
+          </div>
+
+          <div class="specimen">
+            <h3>Tooltip</h3>
+            <div class="tooltip-demo">
+              <button class="link-btn" type="button" aria-describedby="tooltip-null">Profit factor definition</button>
+              <div class="tooltip" role="tooltip" id="tooltip-null">Not defined when there are no losing trades.</div>
+            </div>
+            <p class="state-note">Hover or focus. Escape dismisses. Never put essential-only information in a tooltip.</p>
+          </div>
+
+          <div class="specimen" style="grid-column:span 2">
+            <h3>Toast and inline notice</h3>
+            <div class="toast-stack">
+              <div class="toast" role="status">
+                <span class="toast-marker"></span>
+                <div><strong>Run 143 paused</strong><span>Stopped after 37 of 120 candidates. Resume when ready.</span></div>
+                <button class="icon-btn" type="button" aria-label="Dismiss pause notice"><svg class="icon" aria-hidden="true"><use href="#i-close" /></svg></button>
+              </div>
+              <div class="toast error" role="alert">
+                <span class="toast-marker"></span>
+                <div><strong>Search failed</strong><span>No experiment was recorded. Check the dataset and stop conditions.</span></div>
+                <button class="icon-btn" type="button" aria-label="Dismiss search error"><svg class="icon" aria-hidden="true"><use href="#i-close" /></svg></button>
+              </div>
+            </div>
+            <p class="state-note">Max three. Success and info dismiss after 6s; errors persist until dismissed. No notification center for a single-user lab.</p>
+          </div>
+
+          <div class="specimen">
+            <h3>Weight control</h3>
+            <div class="weight-control">
+              <div class="weight-label"><span>MA 20/50</span><b>0.40</b></div>
+              <input type="range" min="0" max="1" step="0.05" value="0.4" aria-label="MA 20/50 weight" />
+              <div class="weight-scale"><span>0.00</span><span>1.00</span></div>
+            </div>
+            <div class="field-error">Weights must sum to 1.00. Current total 0.90.</div>
+          </div>
+
+          <div class="specimen">
+            <h3>Switch</h3>
+            <div class="switch-demo">
+              <label class="switch-row"><input type="checkbox" checked /><span class="switch-box" aria-hidden="true"></span>MA Crossover</label>
+              <label class="switch-row"><input type="checkbox" /><span class="switch-box" aria-hidden="true"></span>RSI</label>
+              <label class="switch-row"><input type="checkbox" disabled /><span class="switch-box" aria-hidden="true"></span>Disabled</label>
+            </div>
+            <p class="state-note">Square check, not an iOS pill. Use a native checkbox for semantics.</p>
+          </div>
+
+          <div class="specimen">
+            <h3>Progress</h3>
+            <div class="progress">
+              <div class="progress-meta"><span>37 of 120 candidates</span><span>31%</span></div>
+              <div class="progress-track"><div class="progress-fill" style="width:31%"></div></div>
+            </div>
+            <p class="state-note">Paused at the next boundary. 2 failures recorded.</p>
+          </div>
+
+          <div class="specimen" style="grid-column:span 2">
+            <h3>Date range picker</h3>
+            <div class="date-demo">
+              <div class="date-trigger">
+                <span class="field-label">Date range</span>
+                <span>2026-01-01 to 2026-03-31</span>
+              </div>
+              <div class="date-popover">
+                <div class="date-fields">
+                  <label class="field"><span class="field-label">Start</span><input class="field-control" type="date" value="2026-01-01" /></label>
+                  <label class="field"><span class="field-label">End</span><input class="field-control" type="date" value="2026-03-31" /></label>
+                </div>
+                <div class="date-presets">
+                  <button class="chip" type="button">30 days</button>
+                  <button class="chip" type="button">90 days</button>
+                  <button class="chip" type="button">YTD</button>
+                  <button class="chip" type="button">Max</button>
+                </div>
+                <div class="date-actions">
+                  <button class="btn btn-ghost" type="button">Cancel</button>
+                  <button class="btn btn-primary" type="button">Apply</button>
+                </div>
+              </div>
+            </div>
+            <p class="state-note">Use native date inputs. Validate a closed range with the end after the start; apply only a valid range.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="spec-section" id="not-adding">
+        <h2>Not adding</h2>
+        <p>These would duplicate existing surfaces or invent scope:</p>
+        <ul class="muted" style="margin:0;padding-left:18px;line-height:1.8;font-size:13px">
+          <li><strong>Notification center or bell.</strong> The run ledger, pipeline drawer, and toasts already carry status.</li>
+          <li><strong>Pagination.</strong> Tables and lists scroll; virtualize the news list when it grows.</li>
+          <li><strong>Confirmation dialog.</strong> No destructive action is in scope; Reset remains a specimen. Add one only when a destructive action exists.</li>
+          <li><strong>Global search results page.</strong> The workspace command navigates existing workspaces; experiment search is not in scope.</li>
+        </ul>
+      </section>
+
+      <section class="spec-section" id="states-matrix">
+        <h2>Component states</h2>
+        <p>Pinned states, rendered side by side. The state name belongs in the row label, not inside the control.</p>
+        <div class="matrix-wrap">
+          <table class="matrix">
+            <thead>
+              <tr>
+                <th>Component</th>
+                <th>Default</th>
+                <th>Hover</th>
+                <th>Focus</th>
+                <th>Selected / active</th>
+                <th>Disabled</th>
+                <th>Invalid / loading / error</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Button</td>
+                <td><button class="btn btn-primary" type="button">Run search</button></td>
+                <td><button class="btn btn-primary is-hover" type="button">Run search</button></td>
+                <td><button class="btn btn-primary is-focus" type="button">Run search</button></td>
+                <td><button class="btn btn-primary is-active" type="button">Run search</button></td>
+                <td><button class="btn btn-primary" type="button" disabled>Run search</button></td>
+                <td><button class="btn btn-secondary" type="button" disabled>Running…</button></td>
+              </tr>
+              <tr>
+                <td>Tag</td>
+                <td><span class="badge">Neutral</span></td>
+                <td><span class="badge live"><span class="dot live"></span> Live</span></td>
+                <td><span class="badge is-focus">Focus</span></td>
+                <td><span class="badge copper">Selected</span></td>
+                <td><span class="badge" style="opacity:.45">Disabled</span></td>
+                <td><span class="badge negative">Error</span></td>
+              </tr>
+              <tr>
+                <td>Field</td>
+                <td><div class="field-control">BTCUSDT</div></td>
+                <td><div class="field-control is-hover">BTCUSDT</div></td>
+                <td><div class="field-control is-focus">BTCUSDT</div></td>
+                <td><div class="field-control">5m</div></td>
+                <td><div class="field-control" style="opacity:.45">Disabled</div></td>
+                <td><div class="field-control is-invalid">30m</div></td>
+              </tr>
+              <tr>
+                <td>Tabs</td>
+                <td><div class="segmented"><button class="seg-btn" type="button">Realtime</button><button class="seg-btn" type="button">Discovery</button></div></td>
+                <td><div class="segmented"><button class="seg-btn" type="button" style="color:var(--muted)">Realtime</button><button class="seg-btn" type="button">Discovery</button></div></td>
+                <td><div class="segmented"><button class="seg-btn is-focus" type="button">Realtime</button><button class="seg-btn" type="button">Discovery</button></div></td>
+                <td><div class="segmented"><button class="seg-btn" type="button">Realtime</button><button class="seg-btn active" type="button">Discovery</button></div></td>
+                <td><div class="segmented"><button class="seg-btn" type="button" disabled>Realtime</button><button class="seg-btn" type="button" disabled>Discovery</button></div></td>
+                <td><span class="state-note">No loading state</span></td>
+              </tr>
+              <tr>
+                <td>Table row</td>
+                <td><table class="mini-table"><tbody><tr><td class="strategy">MA + RSI</td><td class="metric">92.4</td></tr></tbody></table></td>
+                <td><table class="mini-table"><tbody><tr class="is-hover"><td class="strategy">MA + RSI</td><td class="metric">92.4</td></tr></tbody></table></td>
+                <td><table class="mini-table"><tbody><tr class="is-focus"><td class="strategy">MA + RSI</td><td class="metric">92.4</td></tr></tbody></table></td>
+                <td><table class="mini-table"><tbody><tr class="is-selected"><td class="strategy">MA + RSI</td><td class="metric">92.4</td></tr></tbody></table></td>
+                <td><table class="mini-table"><tbody><tr style="opacity:.45"><td class="strategy">MA + RSI</td><td class="metric">92.4</td></tr></tbody></table></td>
+                <td><table class="mini-table"><tbody><tr><td class="strategy faint">—</td><td class="metric faint">—</td></tr></tbody></table></td>
+              </tr>
+              <tr>
+                <td>Data state</td>
+                <td><span class="badge live"><span class="dot live"></span> Live</span></td>
+                <td><span class="badge">Connected</span></td>
+                <td><span class="badge warn">Stale 00:42</span></td>
+                <td><span class="badge copper">Running</span></td>
+                <td><span class="badge">Paused</span></td>
+                <td><span class="badge negative">Provider failed</span></td>
+              </tr>
+              <tr>
+                <td>Select option</td>
+                <td><span class="badge">BTCUSDT</span></td>
+                <td><span class="badge is-hover">ETHUSDT</span></td>
+                <td><span class="badge is-focus">BTCUSDT</span></td>
+                <td><span class="badge copper">BTCUSDT</span></td>
+                <td><span class="badge" style="opacity:.45">SOLUSDT</span></td>
+                <td><span class="state-note">No matches</span></td>
+              </tr>
+              <tr>
+                <td>Menu item</td>
+                <td><span class="badge">Focus chart</span></td>
+                <td><span class="badge is-hover">Copy symbol</span></td>
+                <td><span class="badge is-focus">Focus chart</span></td>
+                <td><span class="badge negative">Remove chart</span></td>
+                <td><span class="badge" style="opacity:.45">Remove chart</span></td>
+                <td><span class="state-note">No actions</span></td>
+              </tr>
+              <tr>
+                <td>Toast</td>
+                <td><span class="badge live">Run paused</span></td>
+                <td><span class="badge positive">Saved</span></td>
+                <td><span class="badge is-focus">Dismiss</span></td>
+                <td><span class="badge warn">Provider retry</span></td>
+                <td><span class="state-note">—</span></td>
+                <td><span class="badge negative">Search failed</span></td>
+              </tr>
+              <tr>
+                <td>Tooltip</td>
+                <td><span class="badge">Definition</span></td>
+                <td><span class="badge is-hover">Definition</span></td>
+                <td><span class="badge is-focus">Definition</span></td>
+                <td><span class="state-note">—</span></td>
+                <td><span class="state-note">—</span></td>
+                <td><span class="state-note">—</span></td>
+              </tr>
+              <tr>
+                <td>Weight control</td>
+                <td><span class="badge">0.40</span></td>
+                <td><span class="badge is-hover">0.40</span></td>
+                <td><span class="badge is-focus">0.40</span></td>
+                <td><span class="badge copper">0.40</span></td>
+                <td><span class="badge" style="opacity:.45">0.40</span></td>
+                <td><span class="badge negative">Sum 0.90</span></td>
+              </tr>
+              <tr>
+                <td>Switch</td>
+                <td><span class="badge">Off</span></td>
+                <td><span class="badge is-hover">Off</span></td>
+                <td><span class="badge is-focus">Off</span></td>
+                <td><span class="badge copper">On</span></td>
+                <td><span class="badge" style="opacity:.45">On</span></td>
+                <td><span class="state-note">—</span></td>
+              </tr>
+              <tr>
+                <td>Progress</td>
+                <td><span class="badge">0%</span></td>
+                <td><span class="state-note">—</span></td>
+                <td><span class="badge is-focus">31%</span></td>
+                <td><span class="badge copper">31%</span></td>
+                <td><span class="badge">Paused</span></td>
+                <td><span class="badge negative">Failed</span></td>
+              </tr>
+              <tr>
+                <td>Date input</td>
+                <td><span class="badge">2026-01-01</span></td>
+                <td><span class="badge is-hover">2026-01-01</span></td>
+                <td><span class="badge is-focus">2026-01-01</span></td>
+                <td><span class="badge copper">Range</span></td>
+                <td><span class="badge" style="opacity:.45">2026-01-01</span></td>
+                <td><span class="badge negative">End before start</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="spec-section" id="states">
+        <h2>States</h2>
+        <p>Every state says what happened and what to do next. No state presents stale data as live.</p>
+        <div class="state-grid">
+          <div class="state-card">
+            <div class="state-card-head"><span class="badge">Loading</span><span>Chart fetching</span></div>
+            <div class="state-card-body">
+              <div class="skeleton"><span></span><span></span><span></span></div>
+            </div>
+          </div>
+          <div class="state-card">
+            <div class="state-card-head"><span class="badge">Empty</span><span>Chart</span></div>
+            <div class="state-card-body">
+              <div><strong>No candles in this range.</strong><span>Choose a range with stored market data.</span></div>
+            </div>
+          </div>
+          <div class="state-card">
+            <div class="state-card-head"><span class="badge negative">Error</span><span>Chart</span></div>
+            <div class="state-card-body">
+              <div><strong>BTCUSDT 30m is outside the supported scope.</strong><span>Choose 1m, 5m, 15m, 1h, or 4h.</span></div>
+            </div>
+          </div>
+          <div class="state-card">
+            <div class="state-card-head"><span class="badge warn">Stale</span><span>Chart</span></div>
+            <div class="state-card-body">
+              <div><strong>Feed stalled 42s ago.</strong><span>Showing the last closed candle. Reconnect is automatic.</span></div>
+            </div>
+          </div>
+          <div class="state-card">
+            <div class="state-card-head"><span class="badge warn">Disconnected</span><span>Workspace</span></div>
+            <div class="state-card-body">
+              <div><strong>Market stream disconnected.</strong><span>Other charts continue. Last update 12:03:58.</span></div>
+            </div>
+          </div>
+          <div class="state-card">
+            <div class="state-card-head"><span class="badge">Disabled</span><span>Action</span></div>
+            <div class="state-card-body">
+              <div><button class="btn btn-primary" type="button" disabled>Run search</button><div class="state-note" style="margin-top:8px">Add a stop condition before running.</div></div>
+            </div>
+          </div>
+          <div class="state-card">
+            <div class="state-card-head"><span class="badge">Empty</span><span>Leaderboard</span></div>
+            <div class="state-card-body">
+              <div><strong>No completed experiments in this context.</strong><span>Run a backtest to create the first entry.</span></div>
+            </div>
+          </div>
+          <div class="state-card">
+            <div class="state-card-head"><span class="badge">Volume gap</span><span>Chart</span></div>
+            <div class="state-card-body">
+              <div><strong>Volume is missing for 2 candles.</strong><span>The candles remain visible; the gap is marked instead of inventing volume.</span></div>
+            </div>
+          </div>
+          <div class="state-card">
+            <div class="state-card-head"><span class="badge">No trades</span><span>Backtest</span></div>
+            <div class="state-card-body">
+              <div><strong>No trades in this range.</strong><span>Trade count is zero. Return, win rate, drawdown, profit factor, and Sharpe are not defined.</span></div>
+            </div>
+          </div>
+          <div class="state-card">
+            <div class="state-card-head"><span class="badge warn">Null metric</span><span>Table row</span></div>
+            <div class="state-card-body">
+              <div><strong>Profit factor is not defined.</strong><span>There are no losing trades in this result. Ranking eligibility is a decision gate.</span></div>
+            </div>
+          </div>
+          <div class="state-card">
+            <div class="state-card-head"><span class="badge warn">Unclassified</span><span>News</span></div>
+            <div class="state-card-body">
+              <div><strong>Sentiment inference failed.</strong><span>The article is stored and visible. It is not mapped to neutral.</span></div>
+            </div>
+          </div>
+          <div class="state-card">
+            <div class="state-card-head"><span class="badge negative">Provider failure</span><span>Pipeline</span></div>
+            <div class="state-card-body">
+              <div><strong>One RSS provider is unavailable.</strong><span>Charts and backtests continue. Last successful run 11:58.</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="spec-section" id="layout">
+        <h2>Layout and scrollers</h2>
+        <p>Desktop shell rows are fixed. The page and active view never scroll; only the named regions do. Full measurements and implementation order are in <code>docs/design/mockups/implementation-handoff-v0.2.md</code>.</p>
+        <div class="matrix-wrap">
+          <table class="matrix">
+            <thead><tr><th>Region</th><th>Desktop size</th><th>Owns scroll</th><th>Fixed content</th></tr></thead>
+            <tbody>
+              <tr><td>Command bar</td><td>48px</td><td>Never</td><td>Brand, modes, command, sample notice, guide</td></tr>
+              <tr><td>Context bar</td><td>36px</td><td>Never</td><td>Symbol, range, strategy, Change context, Details</td></tr>
+              <tr><td>Workspace</td><td>1fr, 12px gutter</td><td>Never</td><td>Page heading</td></tr>
+              <tr><td>Run ledger</td><td>44px</td><td>Never</td><td>Recent runs, Open Discovery</td></tr>
+              <tr><td>Realtime chart grid</td><td>2 × 2, gap 12, row min 300</td><td>At short heights</td><td>Chart headers</td></tr>
+              <tr><td>Context drawer</td><td>300px; overlays ≤1280</td><td>Always</td><td>Drawer head</td></tr>
+              <tr><td>Discovery panes</td><td>280 / 1fr / 320; 240 / 1fr / 280 ≤1280</td><td>Bodies</td><td>Pane heads, composer footer</td></tr>
+              <tr><td>Leaderboard table</td><td>Full height, 10 columns</td><td>Always</td><td>Head, sort, ranking note</td></tr>
+              <tr><td>Backtest trade table</td><td>35% split, 44px rows</td><td>Always</td><td>Panel head with PF</td></tr>
+              <tr><td>Backtest filter strip</td><td>7 fields + action</td><td>Short + narrow only</td><td>Run backtest</td></tr>
+              <tr><td>News list / reader</td><td>360px / 1fr; body max 60ch</td><td>Always</td><td>Filter, reader heading</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="matrix-wrap" style="margin-top:12px">
+          <table class="matrix">
+            <thead><tr><th>Range</th><th>Shell</th><th>Layout change</th></tr></thead>
+            <tbody>
+              <tr><td>≥1281</td><td>48 / 36 / 44</td><td>Full desktop; three Discovery panes; 2×2 charts</td></tr>
+              <tr><td>1101–1280</td><td>48 / 36 / 44</td><td>Drawer overlays; Discovery 240/1fr/280; metric band scrolls</td></tr>
+              <tr><td>821–1100</td><td>48 / 36 / 44</td><td>Discovery one pane at a time; Backtest filters 4 columns</td></tr>
+              <tr><td>641–820</td><td>auto / auto / hidden ledger</td><td>Header wraps; chart controls move below symbol; Backtest/News stack</td></tr>
+              <tr><td>≤640</td><td>auto / auto / hidden ledger</td><td>Leaderboard context wraps; touch targets 44px</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="spec-section" id="data-formatting">
+        <h2>Data formatting</h2>
+        <p>Use the same formatter across pages and tests. Nulls are explicit, never zero.</p>
+        <div class="matrix-wrap">
+          <table class="matrix">
+            <thead><tr><th>Value</th><th>Rule</th><th>Example</th></tr></thead>
+            <tbody>
+              <tr><td>Price</td><td>2 decimals, thousands separators</td><td><code>68,412.40</code></td></tr>
+              <tr><td>Currency P/L</td><td>Sign, dollar, 2 decimals</td><td><code>+$2,420.00</code></td></tr>
+              <tr><td>Percent</td><td>1 decimal; sign for P/L and change</td><td><code>+24.2%</code>, <code>−8.4%</code></td></tr>
+              <tr><td>Score / PF / Sharpe</td><td>Score 1 decimal; PF and Sharpe 2</td><td><code>92.4</code>, <code>1.87</code>, <code>1.42</code></td></tr>
+              <tr><td>Sentiment</td><td>Label plus signed score; confidence separate</td><td><code>Positive +0.62</code>, <code>Confidence 0.78</code></td></tr>
+              <tr><td>Null metric</td><td>Em dash plus explanation</td><td><code>—</code></td></tr>
+              <tr><td>Timestamp</td><td>UTC, <code>HH:MM</code> in UI; ISO in fixtures</td><td><code>12:04 UTC</code></td></tr>
+              <tr><td>Hash</td><td>Truncate the middle</td><td><code>9f2c…a71e</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="spec-section" id="interaction">
+        <h2>Interaction and keyboard</h2>
+        <p>Every action below is implemented in the mockup except the marked specimens. Specimens must not be presented as working in the product.</p>
+        <div class="matrix-wrap">
+          <table class="matrix">
+            <thead><tr><th>Action</th><th>Trigger</th><th>Result</th><th>Focus</th></tr></thead>
+            <tbody>
+              <tr><td>Navigate</td><td>Mode tab</td><td>Page + hash + <code>aria-current</code></td><td>Stays on tab</td></tr>
+              <tr><td>Workspace command</td><td>Button or Ctrl/Cmd+K</td><td>Dialog opens; filter; Enter chooses</td><td>Filter, then trigger</td></tr>
+              <tr><td>Discovery view</td><td>Tab, arrows, Home/End</td><td>Build or Leaderboard</td><td>Selected tab</td></tr>
+              <tr><td>Discovery pane</td><td>Library/Composer/Run ≤1100</td><td>One pane visible</td><td>Stays on button</td></tr>
+              <tr><td>Strategy filter</td><td>Typing or category</td><td>Rows filter; empty message</td><td>Input</td></tr>
+              <tr><td>News filter</td><td>Sentiment button</td><td>Rows filter; first visible loads if needed</td><td>Stays on button</td></tr>
+              <tr><td>Article</td><td>Click/Enter/Space</td><td>Reader updates; missing text explicit</td><td>Article button</td></tr>
+              <tr><td>Trade</td><td>Click/Enter/Space</td><td>Footer + chart marker update</td><td>Trade row</td></tr>
+              <tr><td>Sort leaderboard</td><td>Select change</td><td>Rows reorder; ranks unchanged</td><td>Select</td></tr>
+              <tr><td>Details / Pipeline</td><td>Button; Escape</td><td>Open/close; focus returns</td><td>Close, then trigger</td></tr>
+              <tr><td>Run search / backtest</td><td>Primary button</td><td>Specimen only; no backend call</td><td>Button</td></tr>
+              <tr><td>Chart interval / symbol</td><td>Control</td><td>Specimen only in the mockup</td><td>Control</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="spec-section" id="rules">
+        <h2>Usage rules</h2>
+        <p>These rules are part of the prompt and the review checklist.</p>
+        <ul class="muted" style="margin:0;padding-left:18px;line-height:1.8;font-size:13px">
+          <li>No order execution, order book, portfolio, authentication, stop-loss, SMC, Wyckoff, or prompt-to-strategy.</li>
+          <li>No acid green, neon gradients, glassmorphism, gradient washes, glowing text, or emoji icons.</li>
+          <li>No text below 12px. No all-caps labels as decoration. No decorative middle dots or em dashes.</li>
+          <li>Never use letters as app or market icons. Use a vector mark or a neutral square marker.</li>
+          <li>Icons never sit in a bordered or tinted container. Use the glyph alone; no icon chips, circles, or tinted tiles.</li>
+          <li>Metric tiles use the sparkline type that fits the metric and a period label; do not reuse one line shape for all six.</li>
+          <li>Keep the shell fixed. Scroll panes, tables, lists, and compacted control strips; never the page or active view.</li>
+          <li>Status and metadata are unboxed. Only selectable tags need a neutral outline; never use pills or tinted tag borders.</li>
+          <li>Green and red only for market direction and P&amp;L; always pair with a sign or arrow.</li>
+          <li>Petrol marks selection and focus. Primary actions are ink-filled; signal blue is for secondary data and links.</li>
+          <li>Ranking scores and news classifications are not profit/loss. Keep their values neutral.</li>
+          <li>Charts are the largest element on Realtime. No more than three nested panel levels.</li>
+          <li>Every screen maps to an approved capability spec; unresolved elements are shown as concepts, not contracts.</li>
+        </ul>
+      </section>
+    </main>
+  </body>
+</html>

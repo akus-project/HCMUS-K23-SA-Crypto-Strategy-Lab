@@ -13,8 +13,8 @@ interaction. Purely backend changes do not need it.
 | Artifact | Purpose |
 |---|---|
 | `docs/design/ui-audit.md` | Current-screen audit, direction, tokens, screen blueprints |
-| `docs/design/mockups/crypto-strategy-lab.html` | High-fidelity, Figma-importable mockup |
-| `docs/design/design-tokens.json` | Color, type, spacing, radius, and motion tokens |
+| `docs/design/mockups/crypto-strategy-lab-v0.2.html` | High-fidelity, Figma-importable mockup |
+| `docs/design/mockups/design-tokens-v0.2.json` | Color, type, spacing, radius, and motion tokens |
 | `docs/design/approvals.md` | Approval record with version, date, and approver |
 | `openspec/changes/<change>/design.md` | Change-level UI gate and link to the approved mockup |
 | `.openspec.yaml` `x-ui-approval` | Machine-readable gate: `pending`, `approved`, or `changes-requested` |
@@ -73,7 +73,7 @@ Create a Figma file named `<project> — UI v<version>`. Use the frames listed i
 
 Requirements:
 
-- Use `docs/design/design-tokens.json` for color, type, spacing, radius, and motion.
+- Use `docs/design/mockups/design-tokens-v0.2.json` for color, type, spacing, radius, and motion.
 - Build components for chips, buttons, inputs, tabs, table rows, metric tiles, and chart
   headers. Use variants for default/hover/focus/disabled/selected.
 - Show real content, not lorem ipsum.
@@ -85,7 +85,7 @@ Requirements:
 
 #### If Figma is not directly available
 
-Use the HTML mockup at `docs/design/mockups/crypto-strategy-lab.html`:
+Use the HTML mockup at `docs/design/mockups/crypto-strategy-lab-v0.2.html`:
 
 1. Open it in a browser at 1440 x 900.
 2. Import it into Figma with the `html.to.design` plugin, or rebuild the frames from the
