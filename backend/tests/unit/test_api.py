@@ -46,3 +46,20 @@ async def test_strategy_catalog_exposes_registered_parameter_schemas() -> None:
         schema = strategy["parameter_schema"]
         assert schema["type"] == "object"
         assert set(schema["properties"]) == expected_parameters[strategy["id"]]
+
+
+@pytest.mark.asyncio
+async def test_historical_candle_api_rejects_unsupported_scope_before_database() -> None:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get(
+            "/api/candles",
+            params={
+                "symbol": "XRPUSDT",
+                "timeframe": "5m",
+                "start": "2026-01-01T00:00:00Z",
+                "end": "2026-01-01T00:05:00Z",
+            },
+        )
+    assert response.status_code == 400
+    assert "symbol" in response.json()["detail"]

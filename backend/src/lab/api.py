@@ -5,16 +5,20 @@ from __future__ import annotations
 import logging
 import re
 import time
+from dataclasses import asdict
+from datetime import datetime
 from uuid import uuid4
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.routing import APIRoute
-from psycopg import AsyncConnection
+from psycopg import AsyncConnection, connect
 from psycopg import Error as PsycopgError
 from starlette.middleware.base import RequestResponseEndpoint
 
 from lab.config import ConfigurationError, database_url
+from lab.market.persistence import CandleRepository
+from lab.market.scope import SUPPORTED_SYMBOLS, SUPPORTED_TIMEFRAMES, validate_market_request
 from lab.observability import configure_logging, correlation_context
 from lab.strategy.definitions import thaw
 from lab.strategy.registry import create_default_registry
@@ -23,6 +27,26 @@ configure_logging()
 logger = logging.getLogger("lab.api.request")
 app = FastAPI(title="Crypto Strategy Lab API")
 strategy_registry = create_default_registry()
+
+
+@app.get("/api/symbols")
+def market_scope() -> dict[str, list[str]]:
+    return {"symbols": sorted(SUPPORTED_SYMBOLS), "timeframes": sorted(SUPPORTED_TIMEFRAMES)}
+
+
+@app.get("/api/candles")
+def historical_candles(
+    symbol: str, timeframe: str, start: datetime, end: datetime
+) -> list[dict[str, object]]:
+    try:
+        validate_market_request(symbol, timeframe, start, end)
+        with connect(database_url(), connect_timeout=2) as connection:
+            candles = CandleRepository(connection).history(symbol, timeframe, start, end)
+        return [asdict(candle) for candle in candles]
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="market data unavailable") from error
 
 
 @app.get("/api/strategies")
