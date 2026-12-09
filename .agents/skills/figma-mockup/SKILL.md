@@ -63,7 +63,9 @@ If Figma is not directly available:
 3. Import it into Figma with `html.to.design`, or rebuild the frames from the HTML and
    tokens.
 4. Capture screenshots for the review request.
-5. Report the actual artifact path. Never claim a Figma link exists if only HTML exists.
+5. Capture the key interaction states and update
+   `docs/design/mockups/crypto-strategy-lab-v0.2-flows.html` with deep links.
+6. Report the actual artifact path. Never claim a Figma link exists if only HTML exists.
 
 ## Ask for approval
 

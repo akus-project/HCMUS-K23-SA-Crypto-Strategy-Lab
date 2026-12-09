@@ -88,6 +88,9 @@ Current implementation target: **UI v0.2**
 - Implementation handoff: [implementation-handoff-v0.2.md](mockups/implementation-handoff-v0.2.md)
   with measured shell/layout values, component contracts, fixture shapes, formatting,
   keyboard behavior, state copy, scroller ownership, and acceptance checks.
+- Interaction mockup: [crypto-strategy-lab-v0.2-flows.html](mockups/crypto-strategy-lab-v0.2-flows.html)
+  with 13 deep-linked states across Discovery, Realtime, Backtest, News, and shared patterns.
+  Wired, representative, and backend-required steps are labelled.
 - Spec gaps closed in this pass: leaderboard Net P/L and entry parameters, Backtest profit
   factor, sortable leaderboard, trade-selection chart marker, sentiment score/confidence/
   model/mapping separation, snapshot aggregate, random-search method and seed, no-trade and
@@ -133,6 +136,8 @@ Current implementation target: **UI v0.2**
 
 - Interactive product mockup: `docs/design/mockups/crypto-strategy-lab-v0.2.html`
 - Component and state sheet: `docs/design/mockups/crypto-strategy-lab-v0.2-spec.html`
+- Interaction flows: `docs/design/mockups/crypto-strategy-lab-v0.2-flows.html`
+- Flow styles: `docs/design/mockups/crypto-strategy-lab-v0.2-flows.css`
 - Shared styles: `docs/design/mockups/crypto-strategy-lab-v0.2.css`
 - Screenshots: `docs/design/mockups/screens-v0.2/`
 - Full UI review: `docs/design/mockups/ui-review-v0.2.md`
@@ -167,6 +172,7 @@ Current implementation target: **UI v0.2**
 - [x] At short heights, Backtest keeps a usable chart/trade area and a visible run action.
 - [x] Interactions do not show one thing selected while presenting another item's content.
 - [x] Additional components are designed only where a spec needs them; redundant patterns are listed as not added.
+- [x] Interaction flows link to prototype states and label wired, representative, and backend-required steps.
 
 ## Approval template
 

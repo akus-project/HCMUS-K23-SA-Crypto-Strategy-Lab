@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Crypto Strategy Lab — UI v0.2 — User interaction flows</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="crypto-strategy-lab-v0.2.css" />
+    <link rel="stylesheet" href="crypto-strategy-lab-v0.2-flows.css" />
+  </head>
+  <body class="flow-body">
+    <main class="flow-page">
+      <header class="flow-header">
+        <div class="flow-links">
+          <a href="crypto-strategy-lab-v0.2.html">Open product mockup</a>
+          <a href="crypto-strategy-lab-v0.2-spec.html">Component sheet</a>
+          <a href="implementation-handoff-v0.2.md">Implementation handoff</a>
+          <a href="ui-requirements-trace-v0.2.md">Requirements trace</a>
+          <a href="../approvals.md">Approval record</a>
+        </div>
+        <h1>User interaction flows</h1>
+        <p>
+          Five journeys across the research loop. Each step opens the prototype at that state.
+          Wired steps are real local UI state; representative and backend steps are labelled.
+          The prototype uses deterministic sample data and does not load market data, run
+          searches, or execute backtests.
+        </p>
+        <div class="flow-legend" aria-label="Interaction status legend">
+          <span><span class="legend-marker"></span>Wired in prototype</span>
+          <span><span class="legend-marker representative"></span>Representative state</span>
+          <span><span class="legend-marker backend"></span>Specimen / backend required</span>
+        </div>
+      </header>
+
+      <nav class="flow-nav" aria-label="Interaction flows">
+        <a href="#discovery-flow">Discovery</a>
+        <a href="#realtime-flow">Realtime</a>
+        <a href="#backtest-flow">Backtest</a>
+        <a href="#news-flow">News</a>
+        <a href="#cross-flow">Cross-workspace</a>
+        <a href="#coverage">Coverage</a>
+      </nav>
+
+      <section class="flow-section" id="discovery-flow">
+        <header class="flow-section-head">
+          <span class="flow-number">Flow 1</span>
+          <div>
+            <h2>Discovery: compose, run, inspect</h2>
+            <p>The primary question is what to test next. The page separates building from comparing the ranking.</p>
+          </div>
+        </header>
+        <div class="flow-storyboard">
+          <article class="flow-step">
+            <div class="flow-step-head">
+              <span class="flow-step-number">1</span>
+              <span class="flow-state">Draft</span>
+              <span class="flow-tag representative">Representative</span>
+            </div>
+            <figure class="flow-shot">
+              <img src="screens-v0.2/02-discovery-1440.png" alt="Discovery Build and run with the composite strategy draft" />
+              <figcaption>Build &amp; run, draft composition</figcaption>
+            </figure>
+            <h3>Compose the composite</h3>
+            <p>The draft shows selected strategies, weights, policy, and stop conditions.</p>
+            <dl class="flow-facts">
+              <dt>Result</dt><dd>Tags, weights, policy, and limits are displayed. The signal preview stays “Not evaluated”.</dd>
+              <dt>Edge</dt><dd>Selection and weight controls are specimens. A draft is not a result; do not fabricate BUY/SELL or a score.</dd>
+            </dl>
+            <a class="flow-link" href="crypto-strategy-lab-v0.2.html#discovery">Open draft state</a>
+          </article>
+
+          <article class="flow-step">
+            <div class="flow-step-head">
+              <span class="flow-step-number">2</span>
+              <span class="flow-state">Pause requested</span>
+              <span class="flow-tag">Wired</span>
+            </div>
+            <figure class="flow-shot">
+              <img src="screens-v0.2/flows/01-discovery-paused-1440.png" alt="Discovery with a pause requested toast and disabled pause button" />
+              <figcaption>Pause at boundary, acknowledgement</figcaption>
+            </figure>
+            <h3>Pause at a safe boundary</h3>
+            <p>Request a pause while the run is active. The run stops after the current candidate.</p>
+            <dl class="flow-facts">
+              <dt>Result</dt><dd>The button becomes “Pause requested” and disables; a toast confirms the boundary.</dd>
+              <dt>Edge</dt><dd>This is a request, not a paused run. The actual pause and resume are backend states.</dd>
+            </dl>
+            <a class="flow-link" href="crypto-strategy-lab-v0.2.html#discovery/paused">Open pause state</a>
+          </article>
+
+          <article class="flow-step">
+            <div class="flow-step-head">
+              <span class="flow-step-number">3</span>
+              <span class="flow-state">Results, sorted</span>
+              <span class="flow-tag">Wired</span>
+            </div>
+            <figure class="flow-shot">
+              <img src="screens-v0.2/flows/09-leaderboard-wins-1440.png" alt="Discovery Leaderboard sorted by win rate with official ranks unchanged" />
+              <figcaption>Leaderboard sorted by win rate</figcaption>
+            </figure>
+            <h3>Compare and sort evidence</h3>
+            <p>Switch to Leaderboard, sort by win rate, and read the experiment detail row.</p>
+            <dl class="flow-facts">
+              <dt>Result</dt><dd>Rows reorder; official ranks stay 1, 3, 2, 4, 5; #142 keeps its detail row.</dd>
+              <dt>Edge</dt><dd>Null PF/Sharpe is shown as a decision gate, not an approved ranking rule.</dd>
+            </dl>
+            <a class="flow-link" href="crypto-strategy-lab-v0.2.html#discovery/leaderboard/wins">Open sorted results</a>
+          </article>
+
+          <article class="flow-step">
+            <div class="flow-step-head">
+              <span class="flow-step-number">4</span>
+              <span class="flow-state">Empty filter</span>
+              <span class="flow-tag">Wired</span>
+            </div>
+            <figure class="flow-shot">
+              <img src="screens-v0.2/flows/08-discovery-empty-1440.png" alt="Discovery strategy library with no matching strategies" />
+              <figcaption>No strategies match the filter</figcaption>
+            </figure>
+            <h3>Recover from an empty filter</h3>
+            <p>Combine a text query with a category; the library reports the empty result instead of showing blank rows.</p>
+            <dl class="flow-facts">
+              <dt>Result</dt><dd>“No strategies match these filters.” appears below the category row.</dd>
+              <dt>Edge</dt><dd>Clearing the query or choosing All restores the list.</dd>
+            </dl>
+            <a class="flow-link" href="crypto-strategy-lab-v0.2.html#discovery/filter-empty">Open empty filter</a>
+          </article>
+        </div>
+      </section>
+
+      <section class="flow-section" id="realtime-flow">
+        <header class="flow-section-head">
+          <span class="flow-number">Flow 2</span>
+          <div>
+            <h2>Realtime: compare and inspect</h2>
+            <p>Four charts share a chart grid, not a card wall. The context drawer carries the selected chart’s evidence.</p>
+          </div>
+        </header>
+        <div class="flow-storyboard">
+          <article class="flow-step">
+            <div class="flow-step-head">
+              <span class="flow-step-number">1</span>
+              <span class="flow-state">Four charts</span>
+              <span class="flow-tag representative">Representative</span>
+            </div>
+            <figure class="flow-shot">
+              <img src="screens-v0.2/01-realtime-1440.png" alt="Realtime four-chart grid with context drawer and stale third chart" />
+              <figcaption>Four chart contexts and the context drawer</figcaption>
+            </figure>
+            <h3>Compare four contexts</h3>
+            <p>Each chart has its own symbol select and interval tabs. The drawer shows the selected chart’s overlay and evidence.</p>
+            <dl class="flow-facts">
+              <dt>Result</dt><dd>MA, Bollinger Bands, support/resistance, volume, and signal markers share a readable price axis.</dd>
+              <dt>Edge</dt><dd>Chart 3 is stale: amber rule, last-closed-candle copy. Live reload is backend behavior.</dd>
+            </dl>
+            <a class="flow-link" href="crypto-strategy-lab-v0.2.html#realtime">Open Realtime</a>
+          </article>
+
+          <article class="flow-step">
+            <div class="flow-step-head">
+              <span class="flow-step-number">2</span>
+              <span class="flow-state">Details open</span>
+              <span class="flow-tag">Wired</span>
+            </div>
+            <figure class="flow-shot">
+              <img src="screens-v0.2/flows/03-realtime-details-1440.png" alt="Experiment details popover over the Realtime charts" />
+              <figcaption>Context bar Details popover</figcaption>
+            </figure>
+            <h3>Inspect provenance without leaving the charts</h3>
+            <p>Open Details from the context bar. The popover carries experiment, status, dataset hash, strategy version, parameters, fees, seed, engine, and revision.</p>
+            <dl class="flow-facts">
+              <dt>Result</dt><dd>Focus moves to Close and returns to Details. Escape also closes it.</dd>
+              <dt>Edge</dt><dd>No dense provenance ribbon in the chart canvas.</dd>
+            </dl>
+            <a class="flow-link" href="crypto-strategy-lab-v0.2.html#realtime/details">Open Details</a>
+          </article>
+        </div>
+      </section>
+
+      <section class="flow-section" id="backtest-flow">
+        <header class="flow-section-head">
+          <span class="flow-number">Flow 3</span>
+          <div>
+            <h2>Backtest: run, inspect, tie to chart</h2>
+            <p>The filter bar, metric band, chart, and trade table form one evidence surface.</p>
+          </div>
+        </header>
+        <div class="flow-storyboard">
+          <article class="flow-step">
+            <div class="flow-step-head">
+              <span class="flow-step-number">1</span>
+              <span class="flow-state">Inputs and metrics</span>
+              <span class="flow-tag representative">Representative</span>
+            </div>
+            <figure class="flow-shot">
+              <img src="screens-v0.2/03-backtest-1440.png" alt="Backtest filter bar, six metric tiles, chart, and trade table" />
+              <figcaption>Inputs, metric band, chart and trades</figcaption>
+            </figure>
+            <h3>Set the context and read the result</h3>
+            <p>Symbol, timeframe, range, capital, strategy, fees, and slippage feed the run. The six-metric band uses a different sparkline per metric.</p>
+            <dl class="flow-facts">
+              <dt>Result</dt><dd>Profit factor is in the trade header; provenance stays in Details.</dd>
+              <dt>Edge</dt><dd>Run is a specimen. No-trade and invalid-range states are in the sheet.</dd>
+            </dl>
+            <a class="flow-link" href="crypto-strategy-lab-v0.2.html#backtest">Open Backtest</a>
+          </article>
+
+          <article class="flow-step">
+            <div class="flow-step-head">
+              <span class="flow-step-number">2</span>
+              <span class="flow-state">Trade selected</span>
+              <span class="flow-tag">Wired</span>
+            </div>
+            <figure class="flow-shot">
+              <img src="screens-v0.2/flows/04-backtest-trade-1440.png" alt="Backtest trade row selected, chart marker moved, footer updated" />
+              <figcaption>Third trade selected; marker and footer agree</figcaption>
+            </figure>
+            <h3>Tie a trade to the chart</h3>
+            <p>Click a row, or focus it and press Enter/Space. The selected row gets a petrol rule and the chart highlights the matching marker.</p>
+            <dl class="flow-facts">
+              <dt>Result</dt><dd>Entry, exit, and return update; the marker ring moves; `aria-selected` follows.</dd>
+              <dt>Edge</dt><dd>Markers are illustrative sample data, not the exact simulated series.</dd>
+            </dl>
+            <a class="flow-link" href="crypto-strategy-lab-v0.2.html#backtest/trade">Open selected trade</a>
+          </article>
+
+          <article class="flow-step">
+            <div class="flow-step-head">
+              <span class="flow-step-number">3</span>
+              <span class="flow-state">Details open</span>
+              <span class="flow-tag">Wired</span>
+            </div>
+            <figure class="flow-shot">
+              <img src="screens-v0.2/flows/05-backtest-details-1440.png" alt="Backtest with the experiment details popover open" />
+              <figcaption>Experiment details over the Backtest result</figcaption>
+            </figure>
+            <h3>Check the experiment before trusting the metric</h3>
+            <p>Open Details to compare dataset, parameters, costs, seed, engine, and revision with the result on screen.</p>
+            <dl class="flow-facts">
+              <dt>Result</dt><dd>One evidence surface; no duplicate seven-cell strip.</dd>
+              <dt>Edge</dt><dd>Null metrics remain null; never invent a value.</dd>
+            </dl>
+            <a class="flow-link" href="crypto-strategy-lab-v0.2.html#backtest/details">Open Backtest Details</a>
+          </article>
+        </div>
+      </section>
+
+      <section class="flow-section" id="news-flow">
+        <header class="flow-section-head">
+          <span class="flow-number">Flow 4</span>
+          <div>
+            <h2>News: filter, read, inspect pipeline</h2>
+            <p>The sentiment filter scopes the list; the reader and pipeline explain the classification.</p>
+          </div>
+        </header>
+        <div class="flow-storyboard">
+          <article class="flow-step">
+            <div class="flow-step-head">
+              <span class="flow-step-number">1</span>
+              <span class="flow-state">Negative filter</span>
+              <span class="flow-tag">Wired</span>
+            </div>
+            <figure class="flow-shot">
+              <img src="screens-v0.2/flows/06-news-negative-1440.png" alt="News filtered to negative sentiment with the matching article in the reader" />
+              <figcaption>Negative filter and matching reader</figcaption>
+            </figure>
+            <h3>Filter and read the same item</h3>
+            <p>Select a sentiment; the list scopes immediately. If the selected article is filtered out, the first visible article loads.</p>
+            <dl class="flow-facts">
+              <dt>Result</dt><dd>Reader updates source, time, symbols, signed score, confidence, model, and mapping.</dd>
+              <dt>Edge</dt><dd>Missing sample body is stated explicitly; it is never borrowed from another article.</dd>
+            </dl>
+            <a class="flow-link" href="crypto-strategy-lab-v0.2.html#news/sentiment-negative">Open negative filter</a>
+          </article>
+
+          <article class="flow-step">
+            <div class="flow-step-head">
+              <span class="flow-step-number">2</span>
+              <span class="flow-state">Pipeline open</span>
+              <span class="flow-tag">Wired</span>
+            </div>
+            <figure class="flow-shot">
+              <img src="screens-v0.2/flows/07-news-pipeline-1440.png" alt="News pipeline status drawer with collected, stored, analyzed, snapshot and retry" />
+              <figcaption>Pipeline status and provider retry</figcaption>
+            </figure>
+            <h3>See why an item is unclassified</h3>
+            <p>Open Pipeline to read collected, stored/deduplicated, analyzed, snapshot, last run, and the provider retry note.</p>
+            <dl class="flow-facts">
+              <dt>Result</dt><dd>Focus moves to Close and returns to Pipeline. Charts and backtests are explicitly unaffected.</dd>
+              <dt>Edge</dt><dd>The unclassified article stays visible and is not mapped to neutral.</dd>
+            </dl>
+            <a class="flow-link" href="crypto-strategy-lab-v0.2.html#news/pipeline">Open pipeline</a>
+          </article>
+        </div>
+      </section>
+
+      <section class="flow-section" id="cross-flow">
+        <header class="flow-section-head">
+          <span class="flow-number">Flow 5</span>
+          <div>
+            <h2>Cross-workspace: command and notice</h2>
+            <p>Two shared patterns keep navigation and acknowledgement out of the page content.</p>
+          </div>
+        </header>
+        <div class="flow-storyboard">
+          <article class="flow-step">
+            <div class="flow-step-head">
+              <span class="flow-step-number">1</span>
+              <span class="flow-state">Command open</span>
+              <span class="flow-tag">Wired</span>
+            </div>
+            <figure class="flow-shot">
+              <img src="screens-v0.2/flows/02-command-1440.png" alt="Workspace command dialog over the Realtime workspace" />
+              <figcaption>Go to workspace dialog</figcaption>
+            </figure>
+            <h3>Navigate without hunting for a tab</h3>
+            <p>Press Ctrl/Cmd+K or use the command button. Type to filter, use ArrowDown/Enter, and Escape to close.</p>
+            <dl class="flow-facts">
+              <dt>Result</dt><dd>The selected workspace opens; focus returns to the command button.</dd>
+              <dt>Edge</dt><dd>No results announces an empty state. This is navigation, not experiment search.</dd>
+            </dl>
+            <a class="flow-link" href="crypto-strategy-lab-v0.2.html#realtime/command">Open command</a>
+          </article>
+
+          <article class="flow-step">
+            <div class="flow-step-head">
+              <span class="flow-step-number">2</span>
+              <span class="flow-state">Notice</span>
+              <span class="flow-tag">Wired</span>
+            </div>
+            <figure class="flow-shot">
+              <img src="screens-v0.2/flows/01-discovery-paused-1440.png" alt="Pause requested toast at the top right of Discovery" />
+              <figcaption>Pause acknowledgement toast</figcaption>
+            </figure>
+            <h3>Acknowledge a transient action</h3>
+            <p>The pause toast confirms the request without blocking the workspace. It dismisses on close or after six seconds.</p>
+            <dl class="flow-facts">
+              <dt>Result</dt><dd>Top-right notice with a status role and a 44px close control.</dd>
+              <dt>Edge</dt><dd>No notification center. Persistent failures stay inline or in Pipeline.</dd>
+            </dl>
+            <a class="flow-link" href="crypto-strategy-lab-v0.2.html#discovery/paused">Open pause notice</a>
+          </article>
+        </div>
+      </section>
+
+      <section class="flow-section" id="coverage">
+        <header class="flow-section-head">
+          <span class="flow-number">Coverage</span>
+          <div>
+            <h2>What the prototype actually does</h2>
+            <p>Wired interactions are local UI state. Specimens require the backend and must not be presented as working.</p>
+          </div>
+        </header>
+        <div class="matrix-wrap flow-coverage">
+          <table class="matrix">
+            <thead>
+              <tr><th>Action</th><th>Trigger</th><th>Status</th><th>Needs backend</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Mode navigation</td><td>Mode tab</td><td><span class="flow-tag">Wired</span></td><td>No</td></tr>
+              <tr><td>Workspace command</td><td>Ctrl/Cmd+K or button</td><td><span class="flow-tag">Wired</span></td><td>No</td></tr>
+              <tr><td>Discovery view</td><td>Build &amp; run / Leaderboard</td><td><span class="flow-tag">Wired</span></td><td>No</td></tr>
+              <tr><td>Pane switch</td><td>Library / Composer / Run at ≤1100</td><td><span class="flow-tag">Wired</span></td><td>No</td></tr>
+              <tr><td>Strategy filter</td><td>Text or category</td><td><span class="flow-tag">Wired</span></td><td>No</td></tr>
+              <tr><td>Strategy selection / weights</td><td>Composer tags and bars</td><td><span class="flow-tag representative">Representative</span></td><td>Yes</td></tr>
+              <tr><td>Pause request</td><td>Pause at boundary</td><td><span class="flow-tag">Wired</span></td><td>Actual pause</td></tr>
+              <tr><td>Leaderboard sort</td><td>Sort select</td><td><span class="flow-tag">Wired</span></td><td>No</td></tr>
+              <tr><td>Trade select</td><td>Row click / Enter / Space</td><td><span class="flow-tag">Wired</span></td><td>No</td></tr>
+              <tr><td>News filter</td><td>Sentiment button</td><td><span class="flow-tag">Wired</span></td><td>No</td></tr>
+              <tr><td>Article select</td><td>Article button</td><td><span class="flow-tag">Wired</span></td><td>No</td></tr>
+              <tr><td>Details / Pipeline</td><td>Context or Pipeline button</td><td><span class="flow-tag">Wired</span></td><td>No</td></tr>
+              <tr><td>Backtest inputs</td><td>Filter fields</td><td><span class="flow-tag representative">Representative</span></td><td>Yes</td></tr>
+              <tr><td>Run search / backtest</td><td>Primary button</td><td><span class="flow-tag backend">Specimen</span></td><td>Yes</td></tr>
+              <tr><td>Chart symbol / interval</td><td>Select or interval tabs</td><td><span class="flow-tag representative">Representative</span></td><td>Yes</td></tr>
+              <tr><td>Context symbol</td><td>Context bar symbol</td><td><span class="flow-tag representative">Representative</span></td><td>Yes</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <footer class="flow-footer">
+        <a href="crypto-strategy-lab-v0.2.html">Product mockup</a>
+        <a href="crypto-strategy-lab-v0.2-spec.html">Component sheet</a>
+        <a href="implementation-handoff-v0.2.md">Implementation handoff</a>
+        <a href="ui-requirements-trace-v0.2.md">Requirements trace</a>
+        <a href="../approvals.md">Approval record</a>
+        <span>UI v0.2 · changes-requested · sample data</span>
+      </footer>
+    </main>
+  </body>
+</html>

@@ -3,6 +3,7 @@
 Scope: the Figma-importable HTML mockup and its component sheet, not `web/src/`.
 Status: revision in review; the owner has not approved these changes.
 Implementation details: [implementation-handoff-v0.2.md](implementation-handoff-v0.2.md).
+Interaction mockup: [crypto-strategy-lab-v0.2-flows.html](crypto-strategy-lab-v0.2-flows.html).
 
 ## Direction
 
