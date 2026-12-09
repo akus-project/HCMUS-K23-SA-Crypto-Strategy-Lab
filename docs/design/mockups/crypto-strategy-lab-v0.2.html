@@ -118,19 +118,17 @@
         </nav>
 
         <div class="command-meta">
-          <button class="command-search" type="button" aria-label="Search experiments, strategies, and runs">
+          <button class="command-search" type="button" id="workspaceCommand" aria-label="Go to workspace" aria-haspopup="dialog" aria-controls="workspaceMenu" aria-expanded="false">
             <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
-            <span>Search experiments</span>
+            <span>Go to workspace</span>
             <kbd>⌘K</kbd>
           </button>
           <div class="status-cluster">
-            <span class="run-state"><span class="dot"></span> Run idle</span>
-            <span class="status-sep" aria-hidden="true"></span>
-            <span class="feed-state"><span class="dot live"></span> Feed live</span>
+            <span class="feed-state">Sample data</span>
           </div>
-          <button class="icon-btn" type="button" aria-label="Help">
+          <a class="icon-btn" href="crypto-strategy-lab-v0.2-spec.html" aria-label="Open component and state guide" title="Component and state guide">
             <svg class="icon" aria-hidden="true"><use href="#i-help" /></svg>
-          </button>
+          </a>
         </div>
       </header>
 
@@ -143,12 +141,7 @@
           </button>
           <span class="context-value context-range">5m–4h</span>
           <span class="context-sep sep-strategy" aria-hidden="true"></span>
-          <span class="context-value context-strategy">MA + RSI v3</span>
-          <span class="context-sep sep-dataset" aria-hidden="true"></span>
-          <span class="context-value context-dataset">Dataset 9f2c…a71e</span>
-          <span class="context-sep sep-run" aria-hidden="true"></span>
-          <span class="context-value context-run">Run #142</span>
-          <span class="context-value muted context-completed">Completed 12:04</span>
+          <span class="context-value context-strategy">MA + RSI + S/R v3</span>
           <span class="spacer"></span>
           <button class="btn btn-secondary" type="button">Change context</button>
           <button class="btn btn-ghost" type="button" id="detailsToggle" aria-expanded="false" aria-controls="contextDetails">
@@ -156,9 +149,9 @@
           </button>
         </div>
 
-        <div class="context-details" id="contextDetails" hidden>
+        <div class="context-details" id="contextDetails" role="region" aria-label="Experiment details" hidden>
           <div class="details-head">
-            <span class="panel-label">Experiment evidence</span>
+            <span class="panel-label">Experiment details</span>
             <button class="icon-btn" type="button" id="detailsClose" aria-label="Close details">
               <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
             </button>
@@ -174,9 +167,6 @@
             <div class="details-item"><span>Engine</span><strong>0.1</strong></div>
             <div class="details-item"><span>Code revision</span><strong>6d47c18</strong></div>
           </div>
-          <div class="details-actions">
-            <button class="btn btn-ghost" type="button">Copy context</button>
-          </div>
         </div>
       </div>
 
@@ -186,7 +176,7 @@
           <div class="workspace-head">
             <div>
               <h1 class="workspace-title">Realtime</h1>
-              <p class="workspace-sub">One asset at four resolutions. Link a control when the charts should move together.</p>
+              <p class="sr-only">One asset at four resolutions. Link a control when the charts should move together.</p>
             </div>
             <div class="workspace-actions">
               <div class="segmented" role="group" aria-label="Chart linking">
@@ -217,7 +207,7 @@
                           <option>ETHUSDT</option>
                         </select>
                       </span>
-                      <span class="chart-source">Binance spot</span>
+                      <span class="chart-source">Binance spot, MA 20</span>
                     </span>
                   </div>
                   <div class="chart-price">
@@ -234,14 +224,14 @@
                 </header>
                 <div class="chart-body" id="chart-1"></div>
                 <footer class="chart-foot">
-                  <span>Vol <strong>1.24K</strong></span>
-                  <span>MA20 <strong>68,390.22</strong></span>
+                  <span>Vol <strong data-chart-value="volume">1.24K</strong></span>
+                  <span>MA20 <strong data-chart-value="average">68,390.22</strong></span>
                   <span class="spacer"></span>
-                  <span>C <strong>68,412.40</strong></span>
+                  <span>C <strong data-chart-value="close">68,412.40</strong></span>
                   <span class="break"></span>
-                  <span>O <strong>68,201.10</strong></span>
-                  <span>H <strong>68,455.80</strong></span>
-                  <span>L <strong>68,188.40</strong></span>
+                  <span>O <strong data-chart-value="open">68,201.10</strong></span>
+                  <span>H <strong data-chart-value="high">68,455.80</strong></span>
+                  <span>L <strong data-chart-value="low">68,188.40</strong></span>
                 </footer>
               </article>
 
@@ -261,7 +251,7 @@
                           <option>ETHUSDT</option>
                         </select>
                       </span>
-                      <span class="chart-source">Binance spot</span>
+                      <span class="chart-source">Binance spot, BB 20,2</span>
                     </span>
                   </div>
                   <div class="chart-price">
@@ -278,14 +268,14 @@
                 </header>
                 <div class="chart-body" id="chart-2"></div>
                 <footer class="chart-foot">
-                  <span>Vol <strong>2.07K</strong></span>
-                  <span>MA20 <strong>68,365.84</strong></span>
+                  <span>Vol <strong data-chart-value="volume">2.07K</strong></span>
+                  <span>MA20 <strong data-chart-value="average">68,365.84</strong></span>
                   <span class="spacer"></span>
-                  <span>C <strong>68,410.10</strong></span>
+                  <span>C <strong data-chart-value="close">68,410.10</strong></span>
                   <span class="break"></span>
-                  <span>O <strong>68,104.20</strong></span>
-                  <span>H <strong>68,498.00</strong></span>
-                  <span>L <strong>68,061.70</strong></span>
+                  <span>O <strong data-chart-value="open">68,104.20</strong></span>
+                  <span>H <strong data-chart-value="high">68,498.00</strong></span>
+                  <span>L <strong data-chart-value="low">68,061.70</strong></span>
                 </footer>
               </article>
 
@@ -305,7 +295,7 @@
                           <option>ETHUSDT</option>
                         </select>
                       </span>
-                      <span class="chart-source">Binance spot</span>
+                      <span class="chart-source">Binance spot, MA 20</span>
                     </span>
                   </div>
                   <div class="chart-price">
@@ -345,7 +335,7 @@
                           <option>ETHUSDT</option>
                         </select>
                       </span>
-                      <span class="chart-source">Binance spot</span>
+                      <span class="chart-source">Binance spot, S/R 20</span>
                     </span>
                   </div>
                   <div class="chart-price">
@@ -362,14 +352,14 @@
                 </header>
                 <div class="chart-body" id="chart-4"></div>
                 <footer class="chart-foot">
-                  <span>Vol <strong>8.41K</strong></span>
-                  <span>MA20 <strong>67,984.12</strong></span>
+                  <span>Vol <strong data-chart-value="volume">8.41K</strong></span>
+                  <span>MA20 <strong data-chart-value="average">67,984.12</strong></span>
                   <span class="spacer"></span>
-                  <span>C <strong>68,201.60</strong></span>
+                  <span>C <strong data-chart-value="close">68,201.60</strong></span>
                   <span class="break"></span>
-                  <span>O <strong>67,602.00</strong></span>
-                  <span>H <strong>68,540.00</strong></span>
-                  <span>L <strong>67,410.50</strong></span>
+                  <span>O <strong data-chart-value="open">67,602.00</strong></span>
+                  <span>H <strong data-chart-value="high">68,540.00</strong></span>
+                  <span>L <strong data-chart-value="low">67,410.50</strong></span>
                 </footer>
               </article>
             </div>
@@ -417,12 +407,12 @@
                 <span class="panel-label">Evidence</span>
                 <div class="evidence-list">
                   <div class="evidence-row"><span>Dataset hash</span><strong>9f2c…a71e</strong></div>
-                  <div class="evidence-row"><span>Strategy version</span><strong>MA+RSI v3</strong></div>
+                  <div class="evidence-row"><span>Strategy version</span><strong>MA+RSI+S/R v3</strong></div>
                   <div class="evidence-row"><span>Parameters</span><strong>20/50, 14, 20</strong></div>
                   <div class="evidence-row"><span>Seed</span><strong>42</strong></div>
                   <div class="evidence-row"><span>Engine</span><strong>0.1</strong></div>
                 </div>
-                <button class="link-btn" type="button">Open experiment</button>
+                <a class="link-btn" href="#discovery/leaderboard">Inspect result</a>
               </div>
             </aside>
           </div>
@@ -430,18 +420,28 @@
 
         <!-- Discovery -->
         <section class="view" data-panel="discovery" aria-label="Discovery">
-          <div class="workspace-head">
+          <div class="discovery-toolbar">
             <div>
               <h1 class="workspace-title">Discovery</h1>
-              <p class="workspace-sub">Compose a strategy, run a bounded search, compare the evidence.</p>
+              <p class="sr-only">Compose a strategy, run a bounded search, compare the evidence.</p>
             </div>
-            <div class="workspace-actions">
-              <span class="badge">BTCUSDT 5m, 2026-01-01 to 2026-03-31</span>
-              <button class="btn btn-secondary" type="button">Change context</button>
+            <div class="discovery-tabs" role="tablist" aria-label="Discovery workspace">
+              <button class="discovery-tab active" id="discovery-build-tab" type="button" role="tab" aria-selected="true" aria-controls="discovery-build" data-discovery-tab="build">Build &amp; run</button>
+              <button class="discovery-tab" id="discovery-leaderboard-tab" type="button" role="tab" aria-selected="false" aria-controls="discovery-leaderboard" tabindex="-1" data-discovery-tab="leaderboard">Leaderboard</button>
+            </div>
+            <div class="discovery-context">
+              <span class="context-value" aria-label="Search window: BTCUSDT 5m, 2026-01-01 to 2026-03-31">BTCUSDT 5m, 2026-01-01 to 2026-03-31</span>
+              <span class="run-state"><span class="dot running"></span>Run 143: 37 of 120 tested (31%)</span>
             </div>
           </div>
 
-          <div class="discovery-grid">
+          <div class="discovery-pane-tabs segmented" role="group" aria-label="Workbench panel">
+            <button class="seg-btn" type="button" aria-pressed="false" data-discovery-pane="library">Library</button>
+            <button class="seg-btn active" type="button" aria-pressed="true" data-discovery-pane="composer">Composer</button>
+            <button class="seg-btn" type="button" aria-pressed="false" data-discovery-pane="run">Run inspector</button>
+          </div>
+
+          <div class="discovery-grid" id="discovery-build" role="tabpanel" aria-labelledby="discovery-build-tab" data-pane="composer">
             <aside class="panel library" aria-label="Strategy library">
               <div class="panel-head">
                 <h2 class="panel-title">Strategy library</h2>
@@ -450,14 +450,14 @@
               <div class="library-body">
                 <div class="library-search">
                   <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
-                  <span>Filter strategies</span>
+                  <input id="strategyFilter" type="search" aria-label="Filter strategies" placeholder="Filter strategies" autocomplete="off" />
                 </div>
-                <div class="filter-tabs" role="tablist" aria-label="Strategy categories">
-                  <button class="filter-tab active" type="button" role="tab" aria-selected="true">All</button>
-                  <button class="filter-tab" type="button" role="tab" aria-selected="false">Trend</button>
-                  <button class="filter-tab" type="button" role="tab" aria-selected="false">Momentum</button>
-                  <button class="filter-tab" type="button" role="tab" aria-selected="false">Volatility</button>
-                  <button class="filter-tab" type="button" role="tab" aria-selected="false">Structure</button>
+                <div class="filter-tabs" role="group" aria-label="Strategy categories">
+                  <button class="filter-tab active" type="button" aria-pressed="true">All</button>
+                  <button class="filter-tab" type="button" aria-pressed="false">Trend</button>
+                  <button class="filter-tab" type="button" aria-pressed="false">Momentum</button>
+                  <button class="filter-tab" type="button" aria-pressed="false">Volatility</button>
+                  <button class="filter-tab" type="button" aria-pressed="false">Structure</button>
                 </div>
                 <div class="strategy-list">
                   <div class="strategy-row">
@@ -481,6 +481,7 @@
                     <span class="switch on" aria-label="Support and resistance enabled"></span>
                   </div>
                 </div>
+                <p class="state-note" id="strategyEmpty" role="status" hidden>No strategies match these filters.</p>
               </div>
             </aside>
 
@@ -492,7 +493,7 @@
                 <span class="panel-label">BTCUSDT 5m</span>
               </div>
               <div class="composer-body">
-                <div class="composer-block">
+                <div class="composer-block composer-selection">
                   <span class="block-label">Selected strategies</span>
                   <div class="selected-chips">
                     <span class="chip active">MA 20/50</span>
@@ -501,7 +502,7 @@
                   </div>
                 </div>
 
-                <div class="composer-block">
+                <div class="composer-block composer-weights">
                   <span class="block-label">Weights</span>
                   <div class="weight-row">
                     <div class="weight-label"><span>MA 20/50</span><b>0.40</b></div>
@@ -517,7 +518,7 @@
                   </div>
                 </div>
 
-                <div class="composer-block">
+                <div class="composer-block composer-policy">
                   <span class="block-label">Combination policy</span>
                   <div class="policy-row">
                     <div class="segmented" role="group" aria-label="Combination policy">
@@ -529,12 +530,11 @@
                 </div>
 
                 <div class="signal-preview">
-                  <span class="signal-pill"><svg class="icon" style="width:11px;height:11px"><use href="#i-up" /></svg>BUY</span>
-                  <span class="muted">MA + RSI + S/R</span>
-                  <span class="score">0.62<small>weighted score</small></span>
+                  <span class="block-label">Signal preview</span>
+                  <span class="panel-label">Not evaluated</span>
                 </div>
 
-                <div class="composer-block">
+                <div class="composer-block composer-limits">
                   <span class="block-label">Stop conditions</span>
                   <div class="stop-grid">
                     <div class="stop-item"><span>Max candidates</span><strong>120</strong></div>
@@ -543,13 +543,13 @@
                   </div>
                 </div>
 
-                <div class="composer-actions">
-                  <button class="btn btn-ghost" type="button">Reset</button>
-                  <button class="btn btn-primary" type="button">
-                    <svg class="icon" aria-hidden="true"><use href="#i-play" /></svg>
-                    Run search
-                  </button>
-                </div>
+              </div>
+              <div class="composer-actions">
+                <button class="btn btn-ghost" type="button">Reset</button>
+                <button class="btn btn-primary" type="button">
+                  <svg class="icon" aria-hidden="true"><use href="#i-play" /></svg>
+                  Run search
+                </button>
               </div>
             </section>
 
@@ -560,6 +560,7 @@
               </div>
               <div class="run-body">
                 <div class="run-state-large"><span class="dot running"></span> Testing candidates</div>
+                <p class="state-note">Random search, seed 42</p>
                 <div class="progress">
                   <div class="progress-meta"><span>37 of 120 candidates</span><span>31%</span></div>
                   <div class="progress-track"><div class="progress-fill"></div></div>
@@ -593,15 +594,25 @@
             </aside>
           </div>
 
-          <section class="panel leaderboard" aria-label="Leaderboard">
+          <section class="panel leaderboard" id="discovery-leaderboard" role="tabpanel" aria-labelledby="discovery-leaderboard-tab" hidden>
             <div class="leaderboard-head">
               <h2 class="panel-title">Leaderboard</h2>
               <span class="leaderboard-context">BTCUSDT 5m, 2026-01-01 to 2026-03-31</span>
               <span class="spacer"></span>
               <span class="badge">Top 10</span>
-              <button class="btn btn-ghost" type="button">Sort: Score</button>
+              <label class="sort-control">
+                <span aria-hidden="true">Sort</span>
+                <span class="sr-only">Sort leaderboard</span>
+                <select id="leaderboardSort">
+                  <option value="score">Score</option>
+                  <option value="return">Total return</option>
+                  <option value="win">Win rate</option>
+                  <option value="drawdown">Max drawdown</option>
+                  <option value="sharpe">Sharpe</option>
+                </select>
+              </label>
             </div>
-            <div class="table-wrap">
+            <div class="table-wrap" role="region" aria-label="Ranked sample experiments" tabindex="0">
               <table class="data-table">
                 <thead>
                   <tr>
@@ -609,6 +620,7 @@
                     <th>Strategy</th>
                     <th class="num">Score</th>
                     <th class="num">Total return</th>
+                    <th class="num">Net P/L</th>
                     <th class="num">Win rate</th>
                     <th class="num">Max DD</th>
                     <th class="num">Trades</th>
@@ -617,61 +629,66 @@
                   </tr>
                 </thead>
                 <tbody>
-                  <tr class="selected-row">
+                  <tr class="selected-row" data-experiment="142" data-score="92.4" data-return="24.2" data-win="58.3" data-drawdown="-8.4" data-sharpe="1.42">
                     <td class="rank">1</td>
                     <td class="strategy-cell">MA + RSI + S/R</td>
                     <td class="num score">92.4</td>
                     <td class="num positive">+24.2%</td>
+                    <td class="num positive">+$2,420.00</td>
                     <td class="num">58.3%</td>
                     <td class="num negative">−8.4%</td>
                     <td class="num">36</td>
                     <td class="num">1.87</td>
                     <td class="num">1.42</td>
                   </tr>
-                  <tr class="detail-row">
-                    <td colspan="9">
-                      Experiment <b>#142</b>, MA+RSI v3, dataset <b>9f2c…a71e</b>, seed <b>42</b>,
-                      engine <b>0.1</b>, completed <b>12:04</b>
+                  <tr class="detail-row" data-detail-for="142">
+                    <td colspan="10">
+                      Experiment <b>#142</b>, MA+RSI+S/R v3, parameters <b>20/50, 14, 20</b>,
+                      dataset <b>9f2c…a71e</b>, seed <b>42</b>, engine <b>0.1</b>, completed <b>12:04</b>
                     </td>
                   </tr>
-                  <tr>
+                  <tr data-experiment="141" data-score="88.1" data-return="21.7" data-win="55.6" data-drawdown="-9.1" data-sharpe="1.21">
                     <td class="rank">2</td>
                     <td class="strategy-cell">MA + BB</td>
                     <td class="num score">88.1</td>
                     <td class="num positive">+21.7%</td>
+                    <td class="num positive">+$2,170.00</td>
                     <td class="num">55.6%</td>
                     <td class="num negative">−9.1%</td>
                     <td class="num">32</td>
                     <td class="num">1.64</td>
                     <td class="num">1.21</td>
                   </tr>
-                  <tr>
+                  <tr data-experiment="140" data-score="84.7" data-return="18.4" data-win="57.1" data-drawdown="-10.2" data-sharpe="1.08">
                     <td class="rank">3</td>
                     <td class="strategy-cell">RSI + S/R</td>
                     <td class="num score">84.7</td>
                     <td class="num positive">+18.4%</td>
-                    <td class="num">52.8%</td>
+                    <td class="num positive">+$1,840.00</td>
+                    <td class="num">57.1%</td>
                     <td class="num negative">−10.2%</td>
                     <td class="num">29</td>
                     <td class="num">1.51</td>
                     <td class="num">1.08</td>
                   </tr>
-                  <tr>
+                  <tr data-experiment="139" data-score="79.2" data-return="14.8" data-win="50.0" data-drawdown="-11.4" data-sharpe="0">
                     <td class="rank">4</td>
                     <td class="strategy-cell">BB + S/R</td>
                     <td class="num score">79.2</td>
                     <td class="num positive">+14.8%</td>
+                    <td class="num positive">+$1,480.00</td>
                     <td class="num">50.0%</td>
                     <td class="num negative">−11.4%</td>
                     <td class="num">28</td>
                     <td class="num faint">—</td>
                     <td class="num faint">—</td>
                   </tr>
-                  <tr>
+                  <tr data-experiment="138" data-score="74.6" data-return="11.3" data-win="47.2" data-drawdown="-12.8" data-sharpe="0.84">
                     <td class="rank">5</td>
                     <td class="strategy-cell">MA Crossover</td>
                     <td class="num score">74.6</td>
                     <td class="num positive">+11.3%</td>
+                    <td class="num positive">+$1,130.00</td>
                     <td class="num">47.2%</td>
                     <td class="num negative">−12.8%</td>
                     <td class="num">25</td>
@@ -681,8 +698,12 @@
                 </tbody>
               </table>
             </div>
+            <details class="rank-note">
+              <summary>How ranking works</summary>
+              <p>Score ranks experiments in this context. Ties break by higher total return, then lower maximum drawdown, then earlier completion.</p>
+            </details>
             <p class="null-note">
-              — Profit factor and Sharpe are not defined for this result. Null-metric ranking eligibility
+              Profit factor and Sharpe are not defined for this result. Null-metric ranking eligibility
               remains a decision gate; this row is shown for review, not as an approved rule.
             </p>
           </section>
@@ -693,22 +714,24 @@
           <div class="workspace-head">
             <div>
               <h1 class="workspace-title">Backtest</h1>
-              <p class="workspace-sub">Simulate one strategy version and inspect every recorded input.</p>
+              <p class="sr-only">Simulate one strategy version and inspect every recorded input.</p>
             </div>
             <div class="workspace-actions">
-              <span class="badge">BTCUSDT 5m, 2026-01-01 to 2026-03-31</span>
+              <span class="context-value">BTCUSDT 5m, 2026-01-01 to 2026-03-31</span>
             </div>
           </div>
 
           <section class="panel filter-shell" aria-label="Backtest filters">
             <div class="filter-bar">
-              <div class="field"><span class="field-label">Symbol</span><div class="field-control">BTCUSDT</div></div>
-              <div class="field"><span class="field-label">Timeframe</span><div class="field-control">5m</div></div>
-              <div class="field"><span class="field-label">Date range</span><div class="field-control">2026-01-01 to 2026-03-31</div></div>
-              <div class="field"><span class="field-label">Capital</span><div class="field-control mono">$10,000</div></div>
-              <div class="field"><span class="field-label">Strategy</span><div class="field-control">MA + RSI + S/R</div></div>
-              <div class="field"><span class="field-label">Fees</span><div class="field-control mono">10 bps</div></div>
-              <div class="field"><span class="field-label">Slippage</span><div class="field-control mono">5 bps</div></div>
+              <div class="filter-inputs" role="group" aria-label="Backtest inputs" tabindex="0">
+                <div class="field"><span class="field-label">Symbol</span><div class="field-control">BTCUSDT</div></div>
+                <div class="field"><span class="field-label">Timeframe</span><div class="field-control">5m</div></div>
+                <div class="field field-date"><span class="field-label">Date range</span><div class="field-control">2026-01-01 to 2026-03-31</div></div>
+                <div class="field"><span class="field-label">Capital</span><div class="field-control mono">$10,000</div></div>
+                <div class="field"><span class="field-label">Strategy</span><div class="field-control">MA + RSI + S/R</div></div>
+                <div class="field"><span class="field-label">Fees</span><div class="field-control mono">10 bps</div></div>
+                <div class="field"><span class="field-label">Slippage</span><div class="field-control mono">5 bps</div></div>
+              </div>
               <button class="btn btn-primary" type="button">
                 <svg class="icon" aria-hidden="true"><use href="#i-play" /></svg>
                 Run backtest
@@ -728,7 +751,7 @@
             </div>
             <div class="metric-tile">
               <span class="metric-label">Net P/L</span>
-              <strong class="metric-value">+$2,420.00</strong>
+              <strong class="metric-value positive">+$2,420.00</strong>
               <div class="metric-spark">
                 <svg id="spark-pnl" viewBox="0 0 160 30" preserveAspectRatio="none" role="img" aria-label="Weekly net profit and loss change over 36 trades"></svg>
                 <span class="metric-spark-label">weekly</span>
@@ -746,7 +769,7 @@
             </div>
             <div class="metric-tile">
               <span class="metric-label">Max drawdown</span>
-              <strong class="metric-value negative">-8.4%</strong>
+              <strong class="metric-value negative">−8.4%</strong>
               <div class="metric-spark">
                 <svg id="spark-drawdown" viewBox="0 0 160 30" preserveAspectRatio="none" role="img" aria-label="Underwater drawdown curve, deepest at 8.4 percent"></svg>
                 <span class="metric-spark-label">drawdown</span>
@@ -777,16 +800,15 @@
             <section class="panel chart-panel" aria-label="Backtest chart">
               <div class="panel-head">
                 <h2 class="panel-title">BTCUSDT 5m</h2>
-                <span class="badge">MA + RSI + S/R</span>
-                <span class="badge">36 trades</span>
+                <span class="panel-label">MA + RSI + S/R</span>
                 <span class="spacer"></span>
-                <span class="panel-label">Selected trade #18</span>
+                <span class="panel-label">Illustrative trade markers</span>
               </div>
               <div class="chart-body" id="backtest-chart"></div>
-              <footer class="chart-foot">
-                <span>Entry <strong>68,102.40</strong></span>
-                <span>Exit <strong>68,448.10</strong></span>
-                <span class="positive">+0.51%</span>
+              <footer class="chart-foot" aria-live="polite" aria-atomic="true">
+                <span>Entry <strong id="tradeEntry">68,102.40</strong></span>
+                <span>Exit <strong id="tradeExit">68,448.10</strong></span>
+                <span class="positive" id="tradeReturn">+0.51%</span>
                 <span class="spacer"></span>
                 <span>Fees <strong>10 bps</strong></span>
                 <span>Slippage <strong>5 bps</strong></span>
@@ -796,38 +818,30 @@
             <section class="panel trade-panel" aria-label="Trades">
               <div class="panel-head">
                 <h2 class="panel-title">Trades</h2>
-                <span class="badge">36</span>
+                <span class="panel-label">36 trades</span>
                 <span class="spacer"></span>
-                <span class="panel-label">Net P/L</span>
-                <span class="positive mono">+$2,420.00</span>
+                <span class="panel-label">Profit factor</span>
+                <span class="mono">1.87</span>
               </div>
-              <div class="table-wrap">
+              <div class="table-wrap" role="region" aria-label="Sample trades" tabindex="0">
                 <table class="data-table trade-table">
+                  <caption class="sr-only">Sample trades. Select a row with Enter or Space to preview its entry, exit, and return. The chart uses illustrative sample candles.</caption>
                   <thead>
                     <tr><th>Side</th><th class="num">Entry</th><th class="num">Exit</th><th class="num">P/L</th><th class="num">Duration</th></tr>
                   </thead>
                   <tbody>
-                    <tr class="selected-row"><td class="side long">Long</td><td class="num">68,102.40</td><td class="num">68,448.10</td><td class="num positive">+0.51%</td><td class="num">1h 25m</td></tr>
-                    <tr><td class="side short">Short</td><td class="num">68,512.00</td><td class="num">68,388.40</td><td class="num positive">+0.18%</td><td class="num">4h 10m</td></tr>
-                    <tr><td class="side long">Long</td><td class="num">68,304.10</td><td class="num">68,201.60</td><td class="num negative">−0.15%</td><td class="num">2h 05m</td></tr>
-                    <tr><td class="side long">Long</td><td class="num">68,018.70</td><td class="num">68,377.20</td><td class="num positive">+0.52%</td><td class="num">6h 40m</td></tr>
-                    <tr><td class="side short">Short</td><td class="num">68,455.30</td><td class="num">68,220.90</td><td class="num positive">+0.34%</td><td class="num">3h 15m</td></tr>
-                    <tr><td class="side long">Long</td><td class="num">68,120.00</td><td class="num">67,980.50</td><td class="num negative">−0.20%</td><td class="num">1h 55m</td></tr>
+                    <tr class="selected-row" data-marker="1"><td class="side long">Long</td><td class="num">68,102.40</td><td class="num">68,448.10</td><td class="num positive">+0.51%</td><td class="num">1h 25m</td></tr>
+                    <tr data-marker="2"><td class="side short">Short</td><td class="num">68,512.00</td><td class="num">68,388.40</td><td class="num positive">+0.18%</td><td class="num">4h 10m</td></tr>
+                    <tr data-marker="3"><td class="side long">Long</td><td class="num">68,304.10</td><td class="num">68,201.60</td><td class="num negative">−0.15%</td><td class="num">2h 05m</td></tr>
+                    <tr data-marker="4"><td class="side long">Long</td><td class="num">68,018.70</td><td class="num">68,377.20</td><td class="num positive">+0.52%</td><td class="num">6h 40m</td></tr>
+                    <tr data-marker="0"><td class="side short">Short</td><td class="num">68,455.30</td><td class="num">68,220.90</td><td class="num positive">+0.34%</td><td class="num">3h 15m</td></tr>
+                    <tr data-marker="1"><td class="side long">Long</td><td class="num">68,120.00</td><td class="num">67,980.50</td><td class="num negative">−0.20%</td><td class="num">1h 55m</td></tr>
                   </tbody>
                 </table>
               </div>
             </section>
           </div>
 
-          <div class="provenance-strip" aria-label="Experiment provenance">
-            <div class="prov-cell"><span>Dataset hash</span><strong>9f2c…a71e</strong></div>
-            <div class="prov-cell"><span>Strategy version</span><strong>MA+RSI v3</strong></div>
-            <div class="prov-cell"><span>Parameters</span><strong>20/50, 14, 20</strong></div>
-            <div class="prov-cell"><span>Fees / slippage</span><strong>10 / 5 bps</strong></div>
-            <div class="prov-cell"><span>Seed</span><strong>42</strong></div>
-            <div class="prov-cell"><span>Engine</span><strong>0.1</strong></div>
-            <div class="prov-cell"><span>Code revision</span><strong>6d47c18</strong></div>
-          </div>
         </section>
 
         <!-- News -->
@@ -835,72 +849,76 @@
           <div class="workspace-head">
             <div>
               <h1 class="workspace-title">News</h1>
-              <p class="workspace-sub">Published context and point-in-time sentiment for the selected coin.</p>
+              <p class="sr-only">Published context and point-in-time sentiment for the selected coin.</p>
             </div>
             <div class="workspace-actions">
-              <span class="badge">BTCUSDT, 1h window</span>
-              <button class="btn btn-secondary" type="button" id="pipelineButton">Pipeline</button>
+              <span class="context-value">BTCUSDT, 1h window</span>
+              <button class="btn btn-secondary" type="button" id="pipelineButton" aria-expanded="false" aria-controls="pipelineDrawer">Pipeline</button>
             </div>
           </div>
 
           <div class="news-filter">
-            <div class="filter-tabs" role="tablist" aria-label="Sentiment filter">
-              <button class="filter-tab active" type="button" role="tab" aria-selected="true" data-sentiment="all">
+            <div class="filter-tabs" role="group" aria-label="Sentiment filter">
+              <button class="filter-tab active" type="button" aria-pressed="true" data-sentiment="all">
                 All <span class="filter-count">128</span>
               </button>
-              <button class="filter-tab" type="button" role="tab" aria-selected="false" data-sentiment="positive">
+              <button class="filter-tab" type="button" aria-pressed="false" data-sentiment="positive">
                 Positive <span class="filter-count">54 / 42%</span>
               </button>
-              <button class="filter-tab" type="button" role="tab" aria-selected="false" data-sentiment="neutral">
+              <button class="filter-tab" type="button" aria-pressed="false" data-sentiment="neutral">
                 Neutral <span class="filter-count">41 / 32%</span>
               </button>
-              <button class="filter-tab" type="button" role="tab" aria-selected="false" data-sentiment="negative">
+              <button class="filter-tab" type="button" aria-pressed="false" data-sentiment="negative">
                 Negative <span class="filter-count">28 / 22%</span>
               </button>
-              <button class="filter-tab" type="button" role="tab" aria-selected="false" data-sentiment="unclassified">
+              <button class="filter-tab" type="button" aria-pressed="false" data-sentiment="unclassified">
                 Unclassified <span class="filter-count">5 / 4%</span>
               </button>
             </div>
-            <span class="news-snapshot">Snapshot 12:00 UTC</span>
+            <span class="news-snapshot">
+              <span>Snapshot 12:00 UTC</span>
+              <span>Aggregate Positive +0.18</span>
+            </span>
           </div>
 
           <div class="news-grid">
             <section class="panel article-list" aria-label="Articles">
-              <div class="article-row selected" data-sentiment="positive">
-                <div class="article-meta"><span>CoinDesk</span><span>12:02 UTC</span></div>
-                <div class="article-title">Bitcoin holds above $68K as ETF inflows steady</div>
-                <div class="article-tags"><span class="badge positive">Positive 0.78</span><span class="badge">BTCUSDT</span></div>
-              </div>
-              <div class="article-row" data-sentiment="neutral">
-                <div class="article-meta"><span>The Block</span><span>11:48 UTC</span></div>
-                <div class="article-title">Derivatives open interest cools after the weekly expiry</div>
-                <div class="article-tags"><span class="badge">Neutral 0.51</span><span class="badge">BTCUSDT</span></div>
-              </div>
-              <div class="article-row" data-sentiment="positive">
-                <div class="article-meta"><span>Reuters</span><span>11:21 UTC</span></div>
-                <div class="article-title">Exchange outflows slow as long-term holders stay put</div>
-                <div class="article-tags"><span class="badge positive">Positive 0.66</span><span class="badge">BTCUSDT</span></div>
-              </div>
-              <div class="article-row" data-sentiment="unclassified">
-                <div class="article-meta"><span>CoinTelegraph</span><span>10:57 UTC</span></div>
-                <div class="article-title">Miner revenue compresses as hash rate climbs</div>
-                <div class="article-tags"><span class="badge warning">Unclassified</span><span class="badge">BTCUSDT</span></div>
-              </div>
-              <div class="article-row" data-sentiment="negative">
-                <div class="article-meta"><span>Bloomberg</span><span>10:40 UTC</span></div>
-                <div class="article-title">Risk assets pause ahead of the next macro print</div>
-                <div class="article-tags"><span class="badge negative">Negative 0.62</span><span class="badge">BTCUSDT</span></div>
-              </div>
+              <button class="article-row selected" type="button" data-sentiment="positive" data-symbols="BTCUSDT ETHUSDT" data-score="+0.62" data-confidence="0.78" aria-pressed="true">
+                <span class="article-meta"><span>CoinDesk</span><span>12:02 UTC</span></span>
+                <span class="article-title">Bitcoin holds above $68K as ETF inflows steady</span>
+                <span class="article-tags"><span class="article-sentiment">Positive +0.62</span></span>
+              </button>
+              <button class="article-row" type="button" data-sentiment="neutral" data-symbols="BTCUSDT" data-score="0.00" data-confidence="0.51" aria-pressed="false">
+                <span class="article-meta"><span>The Block</span><span>11:48 UTC</span></span>
+                <span class="article-title">Derivatives open interest cools after the weekly expiry</span>
+                <span class="article-tags"><span class="article-sentiment">Neutral 0.00</span></span>
+              </button>
+              <button class="article-row" type="button" data-sentiment="positive" data-symbols="BTCUSDT" data-score="+0.41" data-confidence="0.66" aria-pressed="false">
+                <span class="article-meta"><span>Reuters</span><span>11:21 UTC</span></span>
+                <span class="article-title">Exchange outflows slow as long-term holders stay put</span>
+                <span class="article-tags"><span class="article-sentiment">Positive +0.41</span></span>
+              </button>
+              <button class="article-row" type="button" data-sentiment="unclassified" data-symbols="BTCUSDT" data-score="" data-confidence="" aria-pressed="false">
+                <span class="article-meta"><span>CoinTelegraph</span><span>10:57 UTC</span></span>
+                <span class="article-title">Miner revenue compresses as hash rate climbs</span>
+                <span class="article-tags"><span class="article-sentiment">Unclassified</span></span>
+              </button>
+              <button class="article-row" type="button" data-sentiment="negative" data-symbols="BTCUSDT" data-score="-0.55" data-confidence="0.62" aria-pressed="false">
+                <span class="article-meta"><span>Bloomberg</span><span>10:40 UTC</span></span>
+                <span class="article-title">Risk assets pause ahead of the next macro print</span>
+                <span class="article-tags"><span class="article-sentiment">Negative −0.55</span></span>
+              </button>
             </section>
 
             <article class="panel reader" aria-label="Article">
-              <div class="reader-kicker"><span>CoinDesk</span><span>12:02 UTC</span><span>Sample content</span></div>
-              <h1 class="reader-title">Bitcoin holds above $68K as ETF inflows steady</h1>
+              <div class="reader-kicker"><span id="articleSource">CoinDesk</span><span id="articleTime">12:02 UTC</span><span>Sample content</span></div>
+              <h2 class="reader-title">Bitcoin holds above $68K as ETF inflows steady</h2>
               <div class="reader-meta">
-                <span>BTCUSDT</span>
-                <span>ETHUSDT</span>
-                <span class="badge positive">Positive 0.78</span>
+                <span id="articleSymbols">BTCUSDT ETHUSDT</span>
+                <span id="articleSentiment">Positive +0.62</span>
+                <span id="articleConfidence">Confidence 0.78</span>
                 <span>Model finbert-v2</span>
+                <span>Mapping v1</span>
               </div>
               <div class="reader-body">
                 <p>
@@ -913,19 +931,19 @@
                   derivatives book. Perpetual funding remained close to neutral, while open interest
                   eased after the weekly expiry.
                 </p>
-                <div class="note">
-                  Sentiment is calculated from the article summary at publication time. It is not a
-                  trading recommendation and does not change the strategy engine's signal.
-                </div>
                 <p>
                   The next catalyst is the macro data release later in the week. Until then, the
                   desk expects the current range to hold, with liquidity thinner into the close.
                 </p>
               </div>
+              <details class="reader-explanation">
+                <summary>About this classification</summary>
+                <p>Article sentiment is not a recommendation to buy or sell. The model and scores shown here are sample values.</p>
+              </details>
             </article>
           </div>
 
-          <aside class="pipeline-drawer" id="pipelineDrawer" aria-label="Pipeline status" hidden>
+          <aside class="pipeline-drawer" id="pipelineDrawer" role="region" aria-label="Pipeline status" hidden>
             <div class="pipeline-head">
               <h2 class="panel-title">Pipeline status</h2>
               <span class="badge">1 retry</span>
@@ -953,9 +971,28 @@
         <span class="run-item"><span class="dot live"></span><span class="run-id">#140</span> Completed <span class="run-time">11:42</span></span>
         <span class="run-item"><span class="dot warn"></span><span class="run-id">#139</span> Paused <span class="run-time">11:20</span></span>
         <span class="spacer"></span>
-        <a href="#discovery">View all runs</a>
+        <a href="#discovery">Open Discovery</a>
       </footer>
     </div>
+
+    <div class="toast-region" id="toastRegion"></div>
+
+    <dialog class="workspace-menu" id="workspaceMenu" aria-labelledby="workspaceMenuTitle">
+      <div class="details-head">
+        <h2 class="panel-title" id="workspaceMenuTitle">Go to workspace</h2>
+        <button class="icon-btn" id="workspaceMenuClose" type="button" aria-label="Close workspace menu">
+          <svg class="icon" aria-hidden="true"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <input id="workspaceMenuFilter" type="search" aria-label="Filter workspaces" placeholder="Find a workspace" autocomplete="off" />
+      <div class="workspace-menu-options">
+        <button type="button" data-command-view="realtime">Realtime</button>
+        <button type="button" data-command-view="discovery">Discovery</button>
+        <button type="button" data-command-view="backtest">Backtest</button>
+        <button type="button" data-command-view="news">News</button>
+      </div>
+      <p class="state-note" id="workspaceMenuEmpty" role="status" hidden>No matching workspace.</p>
+    </dialog>
 
     <script>
       const formatPrice = (n, digits = 2) =>
@@ -1034,14 +1071,43 @@
           bodies += `<rect x="${cx - bodyW / 2}" y="${top}" width="${bodyW}" height="${h}" rx="1" fill="${color}" opacity=".9"/>`;
         });
 
+        let bands = "";
+        if (opts.bollinger) {
+          const period = 20;
+          const upper = [];
+          const lower = [];
+          for (let i = period - 1; i < candles.length; i++) {
+            let sum = 0;
+            for (let j = i - period + 1; j <= i; j++) sum += candles[j].close;
+            const mean = sum / period;
+            let variance = 0;
+            for (let j = i - period + 1; j <= i; j++) variance += (candles[j].close - mean) ** 2;
+            const sd = Math.sqrt(variance / period);
+            upper.push(`${x(i)},${y(mean + 2 * sd)}`);
+            lower.push(`${x(i)},${y(mean - 2 * sd)}`);
+          }
+          if (upper.length > 1) {
+            bands = `<polygon points="${upper.join(" ")} ${lower.slice().reverse().join(" ")}" fill="#2f6f8f" opacity=".06"/><polyline points="${upper.join(" ")}" fill="none" stroke="#2f6f8f" stroke-width="1" opacity=".4"/><polyline points="${lower.join(" ")}" fill="none" stroke="#2f6f8f" stroke-width="1" opacity=".4"/>`;
+          }
+        }
+
+        let zone = "";
+        if (opts.supportZone) {
+          const zoneTop = max - range * 0.55;
+          const zoneBottom = max - range * 0.72;
+          zone = `<rect x="${padX}" y="${y(zoneTop)}" width="${W - padX * 2}" height="${y(zoneBottom) - y(zoneTop)}" fill="#8a5a12" opacity=".05"/><line x1="${padX}" y1="${y(zoneTop)}" x2="${W - padX}" y2="${y(zoneTop)}" stroke="#8a5a12" stroke-width="1" stroke-dasharray="3 4" opacity=".35"/><line x1="${padX}" y1="${y(zoneBottom)}" x2="${W - padX}" y2="${y(zoneBottom)}" stroke="#8a5a12" stroke-width="1" stroke-dasharray="3 4" opacity=".35"/>`;
+        }
+
         let ma = "";
+        let latestAverage;
         const period = 20;
         const points = [];
         for (let i = 0; i < candles.length; i++) {
           if (i < period - 1) continue;
           let sum = 0;
           for (let j = i - period + 1; j <= i; j++) sum += candles[j].close;
-          points.push(`${x(i)},${y(sum / period)}`);
+          latestAverage = sum / period;
+          points.push(`${x(i)},${y(latestAverage)}`);
         }
         if (points.length > 1) {
           ma = `<polyline points="${points.join(" ")}" fill="none" stroke="#2f6f8f" stroke-width="1.6" stroke-linejoin="round" opacity=".9"/>`;
@@ -1062,7 +1128,7 @@
           const path = buy
             ? `M ${mx - 4} ${my + 5} L ${mx + 4} ${my + 5} L ${mx} ${my - 2} Z`
             : `M ${mx - 4} ${my - 5} L ${mx + 4} ${my - 5} L ${mx} ${my + 2} Z`;
-          markers = `<path d="${path}" fill="${color}" opacity=".95"/><text x="${mx}" y="${buy ? my + 20 : my - 10}" text-anchor="middle" fill="${color}" font-family="IBM Plex Mono, monospace" font-size="9" letter-spacing=".08em">${opts.marker}</text>`;
+          markers = `<path d="${path}" fill="${color}" opacity=".95"/>`;
         }
 
         let tradeMarkers = "";
@@ -1084,7 +1150,27 @@
           });
         }
 
-        el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${opts.label || "Price chart"}">${grid}${vols}${bodies}${ma}${lastLine}${markers}${tradeMarkers}</svg>`;
+        const priceLabels = Array.from({ length: 4 }, (_, index) =>
+          `<span style="top:${index / 3 * 100}%">${formatPrice(max - range * index / 3)}</span>`,
+        ).join("");
+        el.innerHTML = `<div class="chart-plot"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${opts.label || "Sample price chart"}${opts.marker ? `, ${opts.marker} marker` : ""}">${grid}${vols}${bands}${zone}${bodies}${ma}${lastLine}${markers}${tradeMarkers}</svg><div class="price-axis" aria-label="Price scale">${priceLabels}</div></div><div class="bar-axis" aria-label="Sample candle indices"><span>Bar 1</span><span>${Math.round(candles.length / 2)}</span><span>${candles.length}</span></div>`;
+        const selectedTrade = opts.trades?.find((trade) => trade.selected);
+        if (selectedTrade) el.dataset.selectedMarker = String(opts.trades.indexOf(selectedTrade));
+
+        const card = el.closest(".chart-card");
+        if (card) {
+          card.querySelector(".price-value").textContent = formatPrice(last.close);
+          const change = (last.close / candles[0].open - 1) * 100;
+          const changeLabel = card.querySelector(".price-change");
+          changeLabel.textContent = `${change >= 0 ? "+" : "−"}${Math.abs(change).toFixed(2)}%`;
+          changeLabel.title = `Change over ${candles.length} sample candles`;
+          changeLabel.classList.toggle("positive", change >= 0);
+          changeLabel.classList.toggle("negative", change < 0);
+          const values = { ...last, average: latestAverage };
+          card.querySelectorAll("[data-chart-value]").forEach((label) => {
+            label.textContent = formatPrice(values[label.dataset.chartValue]);
+          });
+        }
       }
 
       function renderSparkline(target, spec) {
@@ -1198,45 +1284,61 @@
       sparks.forEach((spec) => renderSparkline(spec.id, spec));
 
       const charts = [
-        { id: "chart-1", seed: 11, start: 68200, vol: 0.0028, marker: "BUY" },
-        { id: "chart-2", seed: 23, start: 68100, vol: 0.0036 },
-        { id: "chart-3", seed: 37, start: 67900, vol: 0.0052 },
-        { id: "chart-4", seed: 53, start: 67400, vol: 0.0072 },
+        { id: "chart-1", seed: 11, start: 68200, vol: 0.0028, marker: "BUY", label: "MA 20, signal marker" },
+        { id: "chart-2", seed: 23, start: 68100, vol: 0.0036, bollinger: true, label: "Bollinger Bands 20, 2" },
+        { id: "chart-3", seed: 37, start: 67900, vol: 0.0052, label: "MA 20, stale" },
+        { id: "chart-4", seed: 53, start: 67400, vol: 0.0072, supportZone: true, label: "Support and resistance zone" },
       ];
 
       charts.forEach((chart) => {
         renderChart(chart.id, makeCandles(chart.seed, 64, chart.start, chart.vol), {
           marker: chart.marker,
-          label: "BTCUSDT candlestick chart",
+          bollinger: chart.bollinger,
+          supportZone: chart.supportZone,
+          label: `BTCUSDT candlestick chart, ${chart.label}`,
         });
       });
 
-      renderChart(
-        "backtest-chart",
-        makeCandles(71, 96, 68200, 0.0034),
-        {
-          label: "BTCUSDT backtest chart with selected trade",
-          trades: [
-            { index: 22, side: "BUY" },
-            { index: 31, side: "SELL", selected: true },
-            { index: 48, side: "BUY" },
-            { index: 58, side: "SELL" },
-            { index: 74, side: "BUY" },
-          ],
-        },
-      );
+      const backtestCandles = makeCandles(71, 96, 68200, 0.0034);
+      const backtestTrades = [
+        { index: 22, side: "BUY" },
+        { index: 31, side: "SELL" },
+        { index: 48, side: "BUY" },
+        { index: 58, side: "SELL" },
+        { index: 74, side: "BUY" },
+      ];
 
-      const modeButtons = Array.from(document.querySelectorAll("[data-view]"));
+      function renderBacktest(selectedMarker = 1) {
+        renderChart("backtest-chart", backtestCandles, {
+          label: "BTCUSDT illustrative backtest candle chart and trade markers",
+          trades: backtestTrades.map((trade, index) => ({ ...trade, selected: index === selectedMarker })),
+        });
+      }
+
+      renderBacktest();
+
+      const modeButtons = Array.from(document.querySelectorAll(".mode[data-view]"));
       const views = ["realtime", "discovery", "backtest", "news"];
 
       function setView(view) {
         if (!views.includes(view)) return;
         document.body.dataset.view = view;
+        document.querySelector(".context-range").textContent = view === "realtime" ? "5m–4h" : view === "news" ? "1h window" : "5m";
+        if (view === "news" || view === "discovery") {
+          document.getElementById("contextDetails").hidden = true;
+          document.getElementById("detailsToggle").setAttribute("aria-expanded", "false");
+        }
         modeButtons.forEach((button) => {
-          button.classList.toggle("active", button.dataset.view === view);
+          const active = button.dataset.view === view;
+          button.classList.toggle("active", active);
+          if (active) button.setAttribute("aria-current", "page");
+          else button.removeAttribute("aria-current");
         });
-        if (window.location.hash !== `#${view}`) {
-          history.replaceState(null, "", `#${view}`);
+        const hash = view === "discovery" && document.body.dataset.discoveryPanel === "leaderboard"
+          ? "#discovery/leaderboard"
+          : `#${view}`;
+        if (window.location.hash !== hash) {
+          window.location.hash = hash;
         }
       }
 
@@ -1244,16 +1346,180 @@
         button.addEventListener("click", () => setView(button.dataset.view));
       });
 
-      const initialView = window.location.hash.replace("#", "");
+      const [initialView, initialDiscoveryPanel] = window.location.hash.replace("#", "").split("/");
       setView(views.includes(initialView) ? initialView : "realtime");
+
+      const discoveryTabs = Array.from(document.querySelectorAll("[data-discovery-tab]"));
+      const discoveryBuild = document.getElementById("discovery-build");
+      const discoveryLeaderboard = document.getElementById("discovery-leaderboard");
+      const discoveryPaneTabs = document.querySelector(".discovery-pane-tabs");
+
+      function setDiscoveryPanel(panel) {
+        const leaderboard = panel === "leaderboard";
+        document.body.dataset.discoveryPanel = leaderboard ? "leaderboard" : "build";
+        discoveryBuild.hidden = leaderboard;
+        discoveryLeaderboard.hidden = !leaderboard;
+        discoveryPaneTabs.hidden = leaderboard;
+        discoveryTabs.forEach((tab) => {
+          const selected = tab.dataset.discoveryTab === document.body.dataset.discoveryPanel;
+          tab.classList.toggle("active", selected);
+          tab.setAttribute("aria-selected", String(selected));
+          tab.tabIndex = selected ? 0 : -1;
+        });
+        if (document.body.dataset.view === "discovery") setView("discovery");
+      }
+
+      discoveryTabs.forEach((tab, index) => {
+        tab.addEventListener("click", () => setDiscoveryPanel(tab.dataset.discoveryTab));
+        tab.addEventListener("keydown", (event) => {
+          let next;
+          if (event.key === "ArrowRight") next = (index + 1) % discoveryTabs.length;
+          else if (event.key === "ArrowLeft") next = (index - 1 + discoveryTabs.length) % discoveryTabs.length;
+          else if (event.key === "Home") next = 0;
+          else if (event.key === "End") next = discoveryTabs.length - 1;
+          else return;
+          event.preventDefault();
+          setDiscoveryPanel(discoveryTabs[next].dataset.discoveryTab);
+          discoveryTabs[next].focus({ preventScroll: true });
+        });
+      });
+
+      document.querySelectorAll("[data-discovery-pane]").forEach((button) => {
+        button.addEventListener("click", () => {
+          discoveryBuild.dataset.pane = button.dataset.discoveryPane;
+          document.querySelectorAll("[data-discovery-pane]").forEach((item) => {
+            const selected = item === button;
+            item.classList.toggle("active", selected);
+            item.setAttribute("aria-pressed", String(selected));
+          });
+        });
+      });
+
+      setDiscoveryPanel(initialDiscoveryPanel);
+
+      window.addEventListener("hashchange", () => {
+        const [view, panel] = window.location.hash.slice(1).split("/");
+        if (view === "discovery") setDiscoveryPanel(panel);
+        setView(views.includes(view) ? view : "realtime");
+      });
+
+      const workspaceCommand = document.getElementById("workspaceCommand");
+      const workspaceMenu = document.getElementById("workspaceMenu");
+      const workspaceMenuFilter = document.getElementById("workspaceMenuFilter");
+      const workspaceOptions = Array.from(document.querySelectorAll("[data-command-view]"));
+      const workspaceMenuEmpty = document.getElementById("workspaceMenuEmpty");
+      workspaceCommand.querySelector("kbd").textContent = navigator.platform.includes("Mac") ? "⌘K" : "Ctrl K";
+
+      function filterWorkspaces() {
+        const query = workspaceMenuFilter.value.trim().toLowerCase();
+        workspaceOptions.forEach((option) => {
+          option.hidden = !option.textContent.toLowerCase().includes(query);
+        });
+        workspaceMenuEmpty.hidden = workspaceOptions.some((option) => !option.hidden);
+      }
+
+      function openWorkspaceMenu() {
+        workspaceMenuFilter.value = "";
+        filterWorkspaces();
+        workspaceMenu.showModal();
+        workspaceCommand.setAttribute("aria-expanded", "true");
+        workspaceMenuFilter.focus();
+      }
+
+      workspaceCommand.addEventListener("click", openWorkspaceMenu);
+      document.getElementById("workspaceMenuClose").addEventListener("click", () => workspaceMenu.close());
+      workspaceMenuFilter.addEventListener("input", filterWorkspaces);
+      workspaceMenuFilter.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowDown" || event.key === "Enter") {
+          const first = workspaceOptions.find((option) => !option.hidden);
+          if (first) {
+            event.preventDefault();
+            if (event.key === "Enter") first.click();
+            else first.focus();
+          }
+        }
+      });
+      workspaceOptions.forEach((option) => {
+        option.addEventListener("click", () => {
+          setView(option.dataset.commandView);
+          workspaceMenu.close();
+        });
+      });
+      workspaceMenu.addEventListener("close", () => {
+        workspaceCommand.setAttribute("aria-expanded", "false");
+        const visibleCommand = getComputedStyle(workspaceCommand).display !== "none";
+        (visibleCommand ? workspaceCommand : document.querySelector(".mode.active")).focus({ preventScroll: true });
+      });
+      document.addEventListener("keydown", (event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+          event.preventDefault();
+          if (workspaceMenu.open) workspaceMenu.close();
+          else openWorkspaceMenu();
+        }
+      });
+
+      const strategyFilter = document.getElementById("strategyFilter");
+      const strategyCategories = document.querySelectorAll('[aria-label="Strategy categories"] .filter-tab');
+      const strategyRows = Array.from(document.querySelectorAll(".strategy-row"));
+      let strategyCategory = "all";
+
+      function filterStrategies() {
+        const query = strategyFilter.value.trim().toLowerCase();
+        strategyRows.forEach((row) => {
+          const category = row.querySelector(".strategy-meta small").textContent.split(",")[0].toLowerCase();
+          row.hidden = !row.textContent.toLowerCase().includes(query) ||
+            (strategyCategory !== "all" && category !== strategyCategory);
+        });
+        document.getElementById("strategyEmpty").hidden = strategyRows.some((row) => !row.hidden);
+      }
+
+      strategyFilter.addEventListener("input", filterStrategies);
+      strategyCategories.forEach((category) => {
+        category.addEventListener("click", () => {
+          strategyCategory = category.textContent.toLowerCase();
+          strategyCategories.forEach((item) => {
+            item.classList.toggle("active", item === category);
+            item.setAttribute("aria-pressed", String(item === category));
+          });
+          filterStrategies();
+        });
+      });
+
+      const toastRegion = document.getElementById("toastRegion");
+
+      function showToast({ title, message, variant = "", persistent = false }) {
+        const toast = document.createElement("div");
+        toast.className = `toast ${variant}`.trim();
+        toast.setAttribute("role", variant === "error" ? "alert" : "status");
+        toast.innerHTML = `<span class="toast-marker"></span><div><strong></strong><span></span></div><button class="icon-btn" type="button" aria-label="Dismiss notification"><svg class="icon" aria-hidden="true"><use href="#i-close" /></svg></button>`;
+        toast.querySelector("strong").textContent = title;
+        toast.querySelector("div span").textContent = message;
+        const close = () => toast.remove();
+        toast.querySelector("button").addEventListener("click", close);
+        toastRegion.append(toast);
+        if (!persistent) setTimeout(close, 6000);
+      }
+
+      const pauseButton = document.querySelector(".run-inspector .btn-secondary");
+      pauseButton.addEventListener("click", () => {
+        pauseButton.disabled = true;
+        pauseButton.textContent = "Pause requested";
+        showToast({
+          title: "Pause requested",
+          message: "Run 143 stops after the current candidate. Resume when ready.",
+        });
+      });
 
       const layout = document.getElementById("realtimeLayout");
       const drawerToggle = document.getElementById("drawerToggle");
       const drawerClose = document.getElementById("drawerClose");
 
       function setDrawer(open) {
+        const returnFocus = !open && document.getElementById("contextDrawer").contains(document.activeElement);
         layout.classList.toggle("drawer-closed", !open);
         drawerToggle.setAttribute("aria-expanded", String(open));
+        if (open) drawerClose.focus({ preventScroll: true });
+        else if (returnFocus) drawerToggle.focus({ preventScroll: true });
       }
 
       if (window.innerWidth <= 1280) setDrawer(false);
@@ -1282,57 +1548,130 @@
       const pipelineDrawer = document.getElementById("pipelineDrawer");
       const pipelineClose = document.getElementById("pipelineClose");
 
-      pipelineButton.addEventListener("click", () => {
-        pipelineDrawer.hidden = !pipelineDrawer.hidden;
-      });
+      function setPipeline(open) {
+        const returnFocus = !open && pipelineDrawer.contains(document.activeElement);
+        pipelineDrawer.hidden = !open;
+        pipelineButton.setAttribute("aria-expanded", String(open));
+        if (open) pipelineClose.focus({ preventScroll: true });
+        else if (returnFocus) pipelineButton.focus({ preventScroll: true });
+      }
 
-      pipelineClose.addEventListener("click", () => {
-        pipelineDrawer.hidden = true;
+      pipelineButton.addEventListener("click", () => {
+        setDetails(false);
+        setPipeline(pipelineDrawer.hidden);
       });
+      pipelineClose.addEventListener("click", () => setPipeline(false));
 
       const detailsToggle = document.getElementById("detailsToggle");
       const detailsPanel = document.getElementById("contextDetails");
       const detailsClose = document.getElementById("detailsClose");
 
       function setDetails(open) {
+        const returnFocus = !open && detailsPanel.contains(document.activeElement);
         detailsPanel.hidden = !open;
         detailsToggle.setAttribute("aria-expanded", String(open));
+        if (open) detailsClose.focus({ preventScroll: true });
+        else if (returnFocus) detailsToggle.focus({ preventScroll: true });
       }
 
-      detailsToggle.addEventListener("click", () => setDetails(detailsPanel.hidden));
+      detailsToggle.addEventListener("click", () => {
+        setPipeline(false);
+        setDetails(detailsPanel.hidden);
+      });
       detailsClose.addEventListener("click", () => setDetails(false));
       document.addEventListener("keydown", (event) => {
-        if (event.key === "Escape") setDetails(false);
+        if (event.key === "Escape") {
+          setDetails(false);
+          setPipeline(false);
+          if (document.getElementById("contextDrawer").contains(document.activeElement)) setDrawer(false);
+        }
       });
 
-      document.querySelectorAll(".trade-table tbody tr").forEach((row) => {
-        row.addEventListener("click", () => {
-          document.querySelectorAll(".trade-table tbody tr").forEach((item) => item.classList.remove("selected-row"));
-          row.classList.add("selected-row");
+      const tradeRows = document.querySelectorAll(".trade-table tbody tr");
+      function selectTrade(row) {
+        tradeRows.forEach((item) => {
+          item.classList.toggle("selected-row", item === row);
+          item.setAttribute("aria-selected", String(item === row));
+        });
+        document.getElementById("tradeEntry").textContent = row.cells[1].textContent;
+        document.getElementById("tradeExit").textContent = row.cells[2].textContent;
+        const tradeReturn = document.getElementById("tradeReturn");
+        tradeReturn.textContent = row.cells[3].textContent;
+        tradeReturn.classList.toggle("positive", row.cells[3].classList.contains("positive"));
+        tradeReturn.classList.toggle("negative", row.cells[3].classList.contains("negative"));
+        renderBacktest(Number(row.dataset.marker));
+      }
+      tradeRows.forEach((row) => {
+        row.tabIndex = 0;
+        row.setAttribute("aria-selected", String(row.classList.contains("selected-row")));
+        row.addEventListener("click", () => selectTrade(row));
+        row.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            selectTrade(row);
+          }
         });
       });
 
-      document.querySelectorAll(".article-row").forEach((row) => {
-        row.addEventListener("click", () => {
-          document.querySelectorAll(".article-row").forEach((item) => item.classList.remove("selected"));
-          row.classList.add("selected");
-        });
-      });
+      const leaderboardBody = document.querySelector(".leaderboard tbody");
+      const leaderboardSort = document.getElementById("leaderboardSort");
+      const leaderboardDetail = leaderboardBody.querySelector(".detail-row");
+
+      function sortLeaderboard() {
+        const key = leaderboardSort.value;
+        const rows = Array.from(leaderboardBody.querySelectorAll("tr:not(.detail-row)"));
+        const direction = key === "drawdown" ? 1 : -1;
+        rows.sort((a, b) => direction * (Number(a.dataset[key]) - Number(b.dataset[key])));
+        leaderboardDetail.remove();
+        rows.forEach((row) => leaderboardBody.append(row));
+        const selected = rows.find((row) => row.classList.contains("selected-row"));
+        if (selected) selected.after(leaderboardDetail);
+      }
+
+      leaderboardSort.addEventListener("change", sortLeaderboard);
 
       const sentimentTabs = document.querySelectorAll(".filter-tab[data-sentiment]");
-      const articleRows = document.querySelectorAll(".article-row");
+      const articleRows = Array.from(document.querySelectorAll(".article-row"));
+      const readerBody = document.querySelector(".reader-body");
+      const firstArticleBody = readerBody.innerHTML;
+
+      function selectArticle(row) {
+        articleRows.forEach((item) => {
+          item.classList.toggle("selected", item === row);
+          item.setAttribute("aria-pressed", String(item === row));
+        });
+        document.querySelector(".reader-title").textContent = row.querySelector(".article-title").textContent;
+        document.getElementById("articleSource").textContent = row.querySelector(".article-meta span:first-child").textContent;
+        document.getElementById("articleTime").textContent = row.querySelector(".article-meta span:last-child").textContent;
+        document.getElementById("articleSymbols").textContent = row.dataset.symbols;
+        document.getElementById("articleSentiment").textContent = row.querySelector(".article-sentiment").textContent;
+        document.getElementById("articleConfidence").textContent = row.dataset.confidence
+          ? `Confidence ${row.dataset.confidence}`
+          : "No model result";
+        if (row === articleRows[0]) readerBody.innerHTML = firstArticleBody;
+        else {
+          const note = document.createElement("p");
+          note.textContent = "Full article text is not included in this design preview.";
+          readerBody.replaceChildren(note);
+        }
+        document.querySelector(".reader").scrollTop = 0;
+      }
+
+      articleRows.forEach((row) => row.addEventListener("click", () => selectArticle(row)));
 
       sentimentTabs.forEach((tab) => {
         tab.addEventListener("click", () => {
           sentimentTabs.forEach((item) => {
             const active = item === tab;
             item.classList.toggle("active", active);
-            item.setAttribute("aria-selected", String(active));
+            item.setAttribute("aria-pressed", String(active));
           });
           const filter = tab.dataset.sentiment;
           articleRows.forEach((row) => {
             row.hidden = filter !== "all" && row.dataset.sentiment !== filter;
           });
+          const selected = articleRows.find((row) => row.classList.contains("selected"));
+          if (!selected || selected.hidden) selectArticle(articleRows.find((row) => !row.hidden));
         });
       });
     </script>

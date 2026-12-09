@@ -14,7 +14,7 @@ interaction. Purely backend changes do not need it.
 |---|---|
 | `docs/design/ui-audit.md` | Current-screen audit, direction, tokens, screen blueprints |
 | `docs/design/mockups/crypto-strategy-lab-v0.2.html` | High-fidelity, Figma-importable mockup |
-| `docs/design/design-tokens.json` | Color, type, spacing, radius, and motion tokens |
+| `docs/design/mockups/design-tokens-v0.2.json` | Color, type, spacing, radius, and motion tokens |
 | `docs/design/approvals.md` | Approval record with version, date, and approver |
 | `openspec/changes/<change>/design.md` | Change-level UI gate and link to the approved mockup |
 | `.openspec.yaml` `x-ui-approval` | Machine-readable gate: `pending`, `approved`, or `changes-requested` |
@@ -73,7 +73,7 @@ Create a Figma file named `<project> — UI v<version>`. Use the frames listed i
 
 Requirements:
 
-- Use `docs/design/design-tokens.json` for color, type, spacing, radius, and motion.
+- Use `docs/design/mockups/design-tokens-v0.2.json` for color, type, spacing, radius, and motion.
 - Build components for chips, buttons, inputs, tabs, table rows, metric tiles, and chart
   headers. Use variants for default/hover/focus/disabled/selected.
 - Show real content, not lorem ipsum.

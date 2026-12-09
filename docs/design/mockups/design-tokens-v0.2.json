@@ -16,7 +16,7 @@
     "text": { "$type": "color", "$value": "#161A1D" },
     "on-text": { "$type": "color", "$value": "#F7F7F3" },
     "muted": { "$type": "color", "$value": "#5C666B" },
-    "faint": { "$type": "color", "$value": "#6E797E" },
+    "faint": { "$type": "color", "$value": "#5E6A6F" },
     "accent": { "$type": "color", "$value": "#1F6B66" },
     "signal": { "$type": "color", "$value": "#2F6F8F" },
     "positive": { "$type": "color", "$value": "#1E7A52" },
@@ -73,8 +73,8 @@
     "easing": { "$type": "cubicBezier", "$value": [0.2, 0.8, 0.2, 1] }
   },
   "layout": {
-    "command-bar": { "$type": "dimension", "$value": "60px" },
-    "context-bar": { "$type": "dimension", "$value": "44px" },
+    "command-bar": { "$type": "dimension", "$value": "48px" },
+    "context-bar": { "$type": "dimension", "$value": "36px" },
     "run-ledger": { "$type": "dimension", "$value": "44px" },
     "drawer": { "$type": "dimension", "$value": "300px" },
     "content-max": { "$type": "dimension", "$value": "1600px" },

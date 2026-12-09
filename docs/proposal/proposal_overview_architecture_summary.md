@@ -265,8 +265,8 @@ must not stop unrelated charts or technical backtests.
 | Trading | Simulated long/short backtests | Real-money execution, configurable sizing, leverage, margin, funding, stop-loss, take-profit, trailing-stop |
 | Infrastructure | Two roles and PostgreSQL | Accounts, external brokers, microservices |
 
-- **Approved UI v0.2:** `docs/design/mockups/crypto-strategy-lab-v0.2.html`.
-- **Tokens:** `docs/design/design-tokens.json`. **Approval:** `docs/design/approvals.md`.
+- **UI v0.2 (revision awaiting approval):** `docs/design/mockups/crypto-strategy-lab-v0.2.html`.
+- **Tokens:** `docs/design/mockups/design-tokens-v0.2.json`. **Approval:** `docs/design/approvals.md`.
 - **Screens:** Realtime, Discovery, Backtest, and News. New libraries do not authorize visual or scope changes.
 - Replaceability scenarios do not commit extension features to the MVP.
 
@@ -279,7 +279,7 @@ must not stop unrelated charts or technical backtests.
   failure isolation, search bounds, and leaderboard updates.
 - A path toward 100,000 candidates requires measured CPU, memory, serialization, queue,
   and database evidence; worker count alone is not a capacity proof.
-- README, architecture diagrams, ADRs, demo script, and the approved UI pack remain
+- README, architecture diagrams, ADRs, demo script, and the UI pack remain
   deliverables. ADRs explain the two roles, durable queue/process pool, explicit registry,
   aggregation, execution assumptions, WebSocket backpressure, and sentiment boundary.
 - Local checks run in Ubuntu/Docker; required Actions jobs are `CI / spec`, `CI / lint`,

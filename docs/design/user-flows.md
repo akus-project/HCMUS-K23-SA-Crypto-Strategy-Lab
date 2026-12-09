@@ -1,6 +1,6 @@
 # Product user flows — bootstrap scope
 
-**Status:** Review draft, 2026-11-29. The flows interpret proposed behavior and the approved UI v0.1; they do not approve new layouts or claim implementation. Rectangles are actions or states, diamonds are decisions, arrows indicate possible flow, and endpoints describe outcomes. Unspecified interactions are identified below instead of being prescribed.
+**Status:** Review draft, 2026-11-29. The flows interpret proposed behavior and the historical v0.1 design; they do not approve new layouts or claim implementation. The current UI v0.2 revision is awaiting approval. Rectangles are actions or states, diamonds are decisions, arrows indicate possible flow, and endpoints describe outcomes. Unspecified interactions are identified below instead of being prescribed.
 
 ## 1. Overall navigation
 
@@ -34,7 +34,7 @@ flowchart TD
 
 </details>
 
-**Nodes and relationships:** The four workspace nodes are the tabs in the mockup. The result and trade nodes are required outcomes; their exact transition or presentation is not established by the mockup. Sources: [approved mockup](mockups/crypto-strategy-lab-v0.2.html), [UI audit](ui-audit.md), [leaderboard: Entry traceability](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/leaderboard/spec.md), and [dashboard: Trade selection](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md). Whether the selected leaderboard result opens the Backtest screen is unresolved.
+**Nodes and relationships:** The four workspace nodes are the tabs in the mockup. The result and trade nodes are required outcomes; their exact transition or presentation is not established by the mockup. Sources: [UI mockup](mockups/crypto-strategy-lab-v0.2.html), [UI audit](ui-audit.md), [leaderboard: Entry traceability](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/leaderboard/spec.md), and [dashboard: Trade selection](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md). Whether the selected leaderboard result opens the Backtest screen is unresolved.
 
 ## 2. Realtime charts
 
@@ -230,8 +230,8 @@ flowchart TD
 3. **No-trade metrics versus ranking:** Backtesting defines profit factor and Sharpe as null in some cases, while the leaderboard excludes entries lacking required metrics. Clarify whether defined nulls are valid ranking values, and how sorting treats them; do not assume no-trade results are ranked. See the [decision gate](../architecture/decision-gates.md#deferred-decisions).
 4. **Realtime data versus volume gaps:** Market data requires OHLCV on every returned historical candle, whereas the dashboard describes rendering a candle with missing volume. Clarify when that UI state can occur and which contract applies. See the [decision gate](../architecture/decision-gates.md#deferred-decisions).
 5. **Sentiment and historical reproducibility:** The sentiment strategy uses a timestamped snapshot, but the artifacts do not clearly specify historical, point-in-time sentiment inputs and their identity for a reproducible backtest. Define how look-ahead is prevented before relying on those results. See the [decision gate](../architecture/decision-gates.md#deferred-decisions).
-6. **Mockup-only actions:** “Save draft”, “Open source”, “Use in strategy”, the focus control and some command-bar elements appear in the approved mockup, but their complete behavior is not established by the delta specs. These diagrams do not infer persistence, navigation, or additional functionality.
+6. **Mockup-only actions:** “Save draft”, “Open source”, “Use in strategy”, the focus control and some command-bar elements appear in the mockup, but their complete behavior is not established by the delta specs. These diagrams do not infer persistence, navigation, or additional functionality.
 7. **Course examples and scope:** The course illustrates additional timeframes and advanced strategies; its explicit MVP is narrower. The proposal selects BTCUSDT/ETHUSDT and 1m/5m/15m/1h/4h; prompt/URL strategies, SMC, Wyckoff, stop loss and take profit are outside this change. Source-screen examples do not override that scope.
 8. **Planning and evidence:** the active change has a three-workstream [`tasks.md`](../../openspec/changes/bootstrap-crypto-strategy-lab/tasks.md), mirrored in [Issue #1](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/1). PR3 implements the seven named Actions jobs, and tasks 0.1-2.3 are checked against source, local Ubuntu/Docker verification, and passing run 46566897072. Business-feature task boxes remain unchecked until their own evidence is available, as required by `AGENTS.md`.
 
-These findings are questions for the stated capability gates, not changes to the requirements or the approved mockup. The final-candle closure question has been resolved in the backtesting spec and ADR-006. The course materials also include an individual architecture exercise and lectures on product development and event-driven architecture; they inform the need to explain decisions and trade-offs but do not add user flows by themselves.
+These findings are questions for the stated capability gates, not changes to the requirements or the mockup. The final-candle closure question has been resolved in the backtesting spec and ADR-006. The course materials also include an individual architecture exercise and lectures on product development and event-driven architecture; they inform the need to explain decisions and trade-offs but do not add user flows by themselves.

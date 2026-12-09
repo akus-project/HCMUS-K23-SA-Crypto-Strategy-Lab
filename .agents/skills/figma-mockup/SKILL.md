@@ -19,9 +19,11 @@ approved a mockup version and the approval is recorded.
 
 1. The change's `proposal.md`, specs, and `design.md`.
 2. `docs/design/ui-audit.md` for the current direction and screen blueprints.
-3. `docs/design/design-tokens.json` for the approved token direction.
+3. `docs/design/mockups/design-tokens-v0.2.json` for the approved token direction.
 4. `docs/design/approvals.md` and the change's `.openspec.yaml` for the current gate.
 5. `docs/design/figma-workflow.md` for the full process.
+6. `docs/design/mockups/implementation-handoff-v0.2.md` for measurements, contracts, and
+   acceptance checks once a mockup exists.
 
 Do not use the old demo screens as the visual source of truth. They are a feature
 inventory.
@@ -34,10 +36,11 @@ inventory.
 
 ## Design
 
-- Use the tokens in `docs/design/design-tokens.json`. Do not introduce new colors, fonts,
+- Use the tokens in `docs/design/mockups/design-tokens-v0.2.json`. Do not introduce new colors, fonts,
   radii, or spacing scales without a recorded decision.
-- Follow the direction: dark research terminal, one canvas, few borders, strong hierarchy,
-  tabular data numbers, one accent for action, green/red only for market direction/P&L.
+- Follow the current direction: light instrument ledger, drafting-paper surfaces, petrol
+  selection, square controls, bare icon glyphs, tabular data numbers, one accent, green/red
+  only for market direction/P&L. The dark v0.1 direction is historical.
 - Design the real states: loading, empty, error, stale, disconnected, disabled.
 - Use SVG icons, not emoji.
 - Keep the frontend a thin view. Do not add strategy, backtest, or ranking logic to the
@@ -48,7 +51,7 @@ inventory.
 Preferred:
 
 1. Create or update a Figma file named `<project> — UI v<version>`.
-2. Use `docs/design/design-tokens.json` as Figma variables.
+2. Use `docs/design/mockups/design-tokens-v0.2.json` as Figma variables.
 3. Build the frames listed in `docs/design/ui-audit.md`.
 4. Build component variants for chips, buttons, inputs, tabs, table rows, metric tiles,
    and chart headers.
