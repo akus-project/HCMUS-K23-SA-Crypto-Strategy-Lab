@@ -76,7 +76,9 @@ dataset that produced it.
 ### Requirement: Entry metrics
 
 Every leaderboard entry SHALL expose its score, total return, net profit or loss, win
-rate, maximum drawdown, trade count, profit factor, and Sharpe ratio.
+rate, maximum drawdown, trade count, profit factor, and Sharpe ratio. Results with a
+null profit factor or Sharpe ratio, including otherwise valid no-trade results, SHALL
+be excluded from ranking.
 
 #### Scenario: Complete row
 
@@ -88,10 +90,17 @@ rate, maximum drawdown, trade count, profit factor, and Sharpe ratio.
 - **WHEN** an entry lacks a required metric
 - **THEN** the entry is excluded from the leaderboard
 
+#### Scenario: Defined null metrics
+
+- **WHEN** a completed experiment has a null profit factor or Sharpe ratio
+- **THEN** it does not appear in the leaderboard, including when its zero-trade metrics are valid backtest outputs
+
 ### Requirement: Sortable metrics
 
-The system SHALL allow clients to sort a context's leaderboard by total return, win rate,
-maximum drawdown, or Sharpe ratio without re-running backtests.
+The system SHALL allow clients to sort a context's eligible leaderboard entries by
+total return, win rate, maximum drawdown, or Sharpe ratio without re-running backtests.
+Because entries with null required metrics are excluded, they never participate in
+ascending or descending sorting.
 
 #### Scenario: Sort by return
 
