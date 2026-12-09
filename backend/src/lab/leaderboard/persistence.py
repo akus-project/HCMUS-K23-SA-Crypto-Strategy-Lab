@@ -1,0 +1,137 @@
+"""PostgreSQL materialization and context-scoped leaderboard reads."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from psycopg import AsyncConnection
+
+from lab.backtest.evaluation import Metrics
+from lab.leaderboard.models import LeaderboardEntry
+from lab.leaderboard.ranking import DEFAULT_SCORE, LeaderboardScore, SortMetric, rank_entries
+
+
+class LeaderboardRepository:
+    def __init__(self, connection: AsyncConnection) -> None:
+        self._connection = connection
+
+    async def refresh_context(
+        self,
+        symbol: str,
+        timeframe: str,
+        dataset_start: datetime,
+        dataset_end: datetime,
+        *,
+        formula: LeaderboardScore = DEFAULT_SCORE,
+    ) -> None:
+        cursor = await self._connection.execute(
+            """
+            SELECT id, symbol, timeframe, dataset_start, dataset_end, dataset_hash,
+                   strategy_definition_id, strategy_version, combination, metrics, completed_at
+            FROM experiments
+            WHERE status = 'completed' AND symbol = %s AND timeframe = %s
+              AND dataset_start = %s AND dataset_end = %s
+            """,
+            (symbol, timeframe, dataset_start, dataset_end),
+        )
+        entries: list[LeaderboardEntry] = []
+        for row in await cursor.fetchall():
+            try:
+                combination = row[8]
+                entries.append(
+                    LeaderboardEntry(
+                        experiment_id=row[0],
+                        symbol=row[1],
+                        timeframe=row[2],
+                        dataset_start=row[3],
+                        dataset_end=row[4],
+                        dataset_hash=row[5],
+                        strategy_definition_id=row[6],
+                        strategy_version=row[7],
+                        parameters=combination["parameters"],
+                        completed_at=row[10],
+                        metrics=Metrics(**row[9]),
+                    )
+                )
+            except (KeyError, TypeError, ValueError):
+                continue
+        ranked = rank_entries(entries, formula=formula)
+        async with self._connection.transaction():
+            await self._connection.execute(
+                """
+                DELETE FROM leaderboard_entries
+                WHERE symbol = %s AND timeframe = %s AND dataset_start = %s AND dataset_end = %s
+                """,
+                (symbol, timeframe, dataset_start, dataset_end),
+            )
+            for rank, entry in enumerate(ranked, start=1):
+                await self._connection.execute(
+                    """
+                    INSERT INTO leaderboard_entries (
+                        experiment_id, symbol, timeframe, dataset_start, dataset_end,
+                        score, rank, completed_at
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        entry.experiment_id,
+                        entry.symbol,
+                        entry.timeframe,
+                        entry.dataset_start,
+                        entry.dataset_end,
+                        entry.score,
+                        rank,
+                        entry.completed_at,
+                    ),
+                )
+
+    async def entries(
+        self,
+        symbol: str,
+        timeframe: str,
+        dataset_start: datetime,
+        dataset_end: datetime,
+        *,
+        sort_by: SortMetric = "score",
+        descending: bool | None = None,
+        limit: int = 10,
+        formula: LeaderboardScore = DEFAULT_SCORE,
+    ) -> list[LeaderboardEntry]:
+        cursor = await self._connection.execute(
+            """
+            SELECT leaderboard.experiment_id, experiment.symbol, experiment.timeframe,
+                   experiment.dataset_start, experiment.dataset_end, experiment.dataset_hash,
+                   experiment.strategy_definition_id, experiment.strategy_version,
+                   experiment.combination, experiment.metrics, leaderboard.completed_at,
+                   leaderboard.score
+            FROM leaderboard_entries AS leaderboard
+            JOIN experiments AS experiment ON experiment.id = leaderboard.experiment_id
+            WHERE leaderboard.symbol = %s AND leaderboard.timeframe = %s
+              AND leaderboard.dataset_start = %s AND leaderboard.dataset_end = %s
+            ORDER BY leaderboard.rank
+            """,
+            (symbol, timeframe, dataset_start, dataset_end),
+        )
+        entries: list[LeaderboardEntry] = []
+        for row in await cursor.fetchall():
+            try:
+                entries.append(
+                    LeaderboardEntry(
+                        experiment_id=row[0],
+                        symbol=row[1],
+                        timeframe=row[2],
+                        dataset_start=row[3],
+                        dataset_end=row[4],
+                        dataset_hash=row[5],
+                        strategy_definition_id=row[6],
+                        strategy_version=row[7],
+                        parameters=row[8]["parameters"],
+                        completed_at=row[10],
+                        metrics=Metrics(**row[9]),
+                        score=row[11],
+                    )
+                )
+            except (KeyError, TypeError, ValueError):
+                continue
+        return rank_entries(
+            entries, sort_by=sort_by, descending=descending, limit=limit, formula=formula
+        )

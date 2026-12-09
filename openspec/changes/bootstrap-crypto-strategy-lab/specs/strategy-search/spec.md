@@ -10,12 +10,19 @@ explicit stop conditions and observable progress.
 ### Requirement: Candidate generation
 
 The system SHALL generate candidate strategy combinations from registered strategies and
-their parameter sets, and SHALL NOT generate duplicate candidates within a run.
+their parameter sets, with at least two strategies per candidate, and SHALL NOT generate
+duplicate candidates within a run. A search with fewer than two eligible strategies
+SHALL be rejected.
 
 #### Scenario: Combination set
 
 - **WHEN** a search run includes MA, RSI, Bollinger, and support/resistance
 - **THEN** the run can generate two-strategy and multi-strategy combinations from that set
+
+#### Scenario: Insufficient strategy set
+
+- **WHEN** a search run has fewer than two eligible strategies
+- **THEN** the run is rejected rather than generating a one-strategy candidate
 
 #### Scenario: Duplicate candidate
 
@@ -52,6 +59,11 @@ SHALL NOT run a search without a stop condition.
 
 - **WHEN** a run reaches its configured maximum duration
 - **THEN** the run stops and reports a completed state
+
+#### Scenario: No improvement limit
+
+- **WHEN** the configured number of consecutive tested candidates fails to improve the best result
+- **THEN** the run stops and reports no improvement as its reason
 
 #### Scenario: No stop condition
 
@@ -92,6 +104,19 @@ prevents further progress.
 
 - **WHEN** one candidate fails during evaluation
 - **THEN** the run records the failure, increments the failure count, and continues to the next candidate
+
+### Requirement: Fair job scheduling
+
+The system SHALL dispatch available job classes in round-robin order, allowing each
+nonempty class a dispatch opportunity within one cycle when execution capacity becomes
+available. An orchestrator waiting for candidate results SHALL NOT hold an execution
+slot.
+
+#### Scenario: Search cannot starve other jobs
+
+- **GIVEN** search candidates and other eligible jobs are waiting
+- **WHEN** execution capacity becomes available over a full scheduling cycle
+- **THEN** each nonempty job class receives a dispatch opportunity and a waiting search orchestrator consumes no execution slot
 
 ### Requirement: Replaceable search method
 

@@ -41,8 +41,14 @@ def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
             "WHERE schemaname = 'public' AND tablename = 'strategy_definitions'"
         ).fetchone()[0]
 
-    assert tables == [("strategy_definitions",)]
-    assert applied_revisions == [("0002_strategy_definitions",)]
+    assert {table[0] for table in tables} == {
+        "strategy_definitions",
+        "candles",
+        "experiments",
+        "trades",
+        "leaderboard_entries",
+    }
+    assert applied_revisions == [("0005_leaderboard",)]
     assert is_superuser is False
     assert can_create_public_objects is False
     assert table_owner == "lab_migrator"

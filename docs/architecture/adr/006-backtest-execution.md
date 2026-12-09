@@ -1,6 +1,6 @@
 # ADR-006: explicit backtest execution and simulated short
 
-Why the backtest engine uses explicit execution rules; nothing is implemented.
+Why the backtest engine uses explicit execution rules.
 
 The sequence places signal evaluation before persisted trades, metrics, and ranking.
 
@@ -8,7 +8,8 @@ The sequence places signal evaluation before persisted trades, metrics, and rank
 
 [Editable Archify source](../../artifacts/archify/process/process-view-2.json) | [Interactive view](../../artifacts/archify/process/process-view-2.html)
 
-**Status:** accepted in the active OpenSpec design; unimplemented.
+**Status:** accepted in the active OpenSpec design; deterministic execution,
+strategy-independent evaluation, and a transactional experiment ledger implemented.
 
 **Decision:** Evaluate a strategy after candle N closes and execute at candle N+1 open, with configured per-side fees/slippage, at most one position, and reversal closing before opening the opposite side. The Python engine and evaluator remain explicit modules rather than an opaque backtesting DSL.
 

@@ -1,1 +1,1 @@
-"""Leaderboard bounded context."""
+"""Context-scoped experiment ranking."""

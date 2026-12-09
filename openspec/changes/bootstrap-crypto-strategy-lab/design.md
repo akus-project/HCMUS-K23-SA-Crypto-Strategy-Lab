@@ -257,6 +257,16 @@ category metadata (trend, momentum, volatility, structure, information) to requi
 diversity. It is not built in this change, but the generator boundary and category field
 exist so it can replace random search without touching the backtester.
 
+Task 3.8 reuses `StrategyDefinition`, the existing registry's parameter validation,
+the immutable definition repository, and the backtest/evaluation contracts.
+`backend/src/lab/search/random.py` samples version-pinned combinations lazily, choosing
+at most one parameter/version set per strategy identity; a repeated candidate is evaluated
+once per run. `backend/src/lab/search/bounds.py` records explicit positive stop limits and
+reasons, while `backend/src/lab/search/service.py` consumes candidate/evaluation contracts
+without changing the engine. No public route, dependency, migration, or deletion is added.
+Eagerly materializing the full power set was rejected because parameter variants multiply
+the search space before any configured stop condition can take effect.
+
 Workers dispatch pure, picklable backtest inputs to a bounded ProcessPoolExecutor.
 Database sessions, sockets, and event-bus objects do not cross process boundaries.
 The parent persists results and emits events after commit. A bounded asyncio.Queue may
@@ -296,6 +306,20 @@ drawdown, or Sharpe from stored metrics without re-running backtests.
   ranks on every read costs more as experiments accumulate.
 - **Trade-off:** the read model is eventually consistent. UI updates arrive after the
   experiment transaction commits.
+
+Task 3.10 reuses the stored experiment metrics and immutable strategy parameter snapshot.
+The ranking adapter rebuilds the affected `(symbol, timeframe, dataset_start, dataset_end)`
+read model after experiment commit, retaining only completed rows with every required
+metric present and non-null. API reads support Top-K and metric ordering from those stored
+values; changing the score formula rebuilds ranks without running the backtester. The
+score components and tie-break order above are implemented by a pure ranking module so
+the DB adapter cannot alter eligibility or ordering rules. The existing experiment API
+refreshes rankings after saving; `GET /api/leaderboard` accepts the context, sort, direction,
+and limit and returns traceable rows. Migration
+`migrations/versions/0005_leaderboard.py` adds the ranked read model; the new
+`backend/src/lab/leaderboard/` modules separate entry values, pure ranking, and PostgreSQL
+materialization. No dependency or external service is introduced, and no existing
+implementation is deleted.
 
 ### 10. RSS news and pretrained sentiment
 
@@ -453,6 +477,16 @@ Key tables and constraints:
   code_revision, status, metrics, created_at, completed_at)`.
 - `trades(experiment_id, seq, side, entry_time, entry_price, exit_time, exit_price,
   quantity, pnl, fees, exit_reason)`.
+
+Task 3.7 records `strategy_version` alongside `strategy_definition_id` in experiments so
+the pair references the immutable definition version; the original table sketch omitted
+the version despite the reproducibility requirement. The `combination` JSON records the
+definition parameters and explicit initial equity (the latter is required to reproduce
+quote-currency results). `code_revision` is the SHA-256 of packaged Python source paths
+and contents, since runtime images do not contain a Git checkout. Each rerun inserts a
+new experiment with the exact candle-content hash; experiments and trades commit in one
+transaction. The existing strategy resolver, market history repository, and FastAPI
+process are reused. No new dependency or service is introduced.
 - `search_runs(id, symbol, timeframe, dataset_start, dataset_end, method, config, seed,
   status, tested, failed, stop_reason, created_at, started_at, completed_at)`.
 - `search_candidates(id, run_id, candidate_hash, definition, status, experiment_id, error)`
@@ -616,6 +650,15 @@ Python/FastAPI was approved on 2026-11-29. The repository owner approved force-c
 any open backtest position at the final candle close, with exit fees/slippage applied and
 the result counted as a closed trade, on 2026-11-30. Vite, the approved UI, random-only
 MVP search, durable jobs, and the sentiment strategy remain in scope.
+
+Volume is nullable end-to-end: missing source volume remains null, and an aggregate's
+volume is null if any source candle in its interval has null volume. OHLC values remain
+required. This resolves the `Missing volume contract` gate in
+`docs/architecture/decision-gates.md`.
+
+Historical candle queries include both the `start` and `end` candle open times. If any
+expected candle in the valid range is absent, the query fails without returning partial
+data.
 
 No unresolved decision blocks the repository scaffold and harness in PR2: that work is
 limited to the already selected stack and module boundaries and does not implement
