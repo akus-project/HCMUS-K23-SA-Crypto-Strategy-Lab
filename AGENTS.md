@@ -77,7 +77,7 @@ Run from the repository root.
    pattern.
 4. For UI: `docs/design/ui-audit.md`, `docs/design/figma-workflow.md`, and
    `docs/design/approvals.md`.
-5. For React implementation or review: [web/AGENTS.md](web/AGENTS.md).
+5. For React or Python work, read [web/AGENTS.md](web/AGENTS.md) or [backend/AGENTS.md](backend/AGENTS.md).
 
 ### Editing and verification
 
