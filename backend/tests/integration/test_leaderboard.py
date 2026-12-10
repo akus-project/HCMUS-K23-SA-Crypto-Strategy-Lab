@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import os
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -18,7 +19,7 @@ from lab.strategy import StrategyDefinition, create_default_registry
 from lab.strategy.persistence import StrategyDefinitionRepository
 
 
-async def seed_context() -> tuple[datetime, datetime, UUID, UUID]:
+async def seed_context(*, refresh: bool = True) -> tuple[datetime, datetime, UUID, UUID]:
     minute_offset = uuid4().int % (365 * 24 * 60)
     start = datetime.now(UTC).replace(second=0, microsecond=0) + timedelta(minutes=minute_offset)
     end = start + timedelta(days=1)
@@ -54,7 +55,7 @@ async def seed_context() -> tuple[datetime, datetime, UUID, UUID]:
             )
         )
         experiments = ExperimentRepository(connection)
-        baseline = Metrics(0.1, 10, 0.5, 0.1, 3, 2.0, 1.0)
+        baseline = Metrics(0.1, 10, 0.8, 0.1, 3, 2.0, 1.0)
         better = Metrics(0.2, 20, 0.6, 0.05, 4, 3.0, 1.2)
         null = Metrics(0.0, 0, 0, 0, 0, None, None)
         first = await experiments.add(inputs, simulation, baseline)
@@ -75,14 +76,15 @@ async def seed_context() -> tuple[datetime, datetime, UUID, UUID]:
             """,
             (uuid4(), first),
         )
-        repository = LeaderboardRepository(connection)
-        await repository.refresh_context("BTCUSDT", "1m", start, end)
+        if refresh:
+            await LeaderboardRepository(connection).refresh_context("BTCUSDT", "1m", start, end)
     return start, end, first, second
 
 
 @pytest.mark.asyncio
 async def test_leaderboard_materializes_context_ranks_and_recomputes_score() -> None:
     start, end, first, second = await seed_context()
+    new_formula = LeaderboardScore(return_weight=0, win_weight=1, risk_weight=0)
     async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
         repository = LeaderboardRepository(connection)
         entries = await repository.entries("BTCUSDT", "1m", start, end)
@@ -94,20 +96,61 @@ async def test_leaderboard_materializes_context_ranks_and_recomputes_score() -> 
             "1m",
             start,
             end,
-            formula=LeaderboardScore(return_weight=1, win_weight=0, risk_weight=0),
+            formula=new_formula,
         )
-        assert changed[0].score == pytest.approx(60)
+        assert changed[0].experiment_id == first
+        assert changed[0].score == pytest.approx(80)
         await repository.refresh_context(
             "BTCUSDT",
             "1m",
             start,
             end,
-            formula=LeaderboardScore(return_weight=1, win_weight=0, risk_weight=0),
+            formula=new_formula,
         )
         stored = await connection.execute(
-            "SELECT score FROM leaderboard_entries WHERE experiment_id = %s", (second,)
+            "SELECT score FROM leaderboard_entries WHERE experiment_id = %s", (first,)
         )
-        assert (await stored.fetchone())[0] == pytest.approx(60)
+        assert (await stored.fetchone())[0] == pytest.approx(80)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get(
+            "/api/leaderboard",
+            params={
+                "symbol": "BTCUSDT",
+                "timeframe": "1m",
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+            },
+        )
+    assert response.status_code == 200
+    assert [row["experiment_id"] for row in response.json()] == [str(first), str(second)]
+    assert [row["score"] for row in response.json()] == pytest.approx([80, 60])
+
+
+@pytest.mark.asyncio
+async def test_concurrent_refreshes_publish_one_ranking_for_a_new_context() -> None:
+    start, end, first, second = await seed_context(refresh=False)
+    context = ("BTCUSDT", "1m", start, end)
+    database_url = os.environ["DATABASE_URL"]
+    async with (
+        await AsyncConnection.connect(database_url) as writer,
+        await AsyncConnection.connect(database_url) as concurrent_writer,
+    ):
+        repository = LeaderboardRepository(writer)
+        async with asyncio.timeout(5), asyncio.TaskGroup() as tasks:
+            async with writer.transaction():
+                await repository.refresh_context(*context)
+                tasks.create_task(
+                    LeaderboardRepository(concurrent_writer).refresh_context(*context)
+                )
+                while True:
+                    blockers = await writer.execute(
+                        "SELECT pg_blocking_pids(%s)", (concurrent_writer.info.backend_pid,)
+                    )
+                    if writer.info.backend_pid in (await blockers.fetchone())[0]:
+                        break
+        assert [row.experiment_id for row in await repository.entries(*context)] == [second, first]
 
 
 @pytest.mark.asyncio
@@ -148,3 +191,112 @@ async def test_leaderboard_api_sorts_and_returns_traceability() -> None:
         "metrics",
     } <= row.keys()
     assert invalid.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_leaderboard_api_default_top_k_drawdown_sort_and_null_exclusion() -> None:
+    minute_offset = uuid4().int % (365 * 24 * 60)
+    start = datetime.now(UTC).replace(second=0, microsecond=0) + timedelta(minutes=minute_offset)
+    end = start + timedelta(days=2)
+    strategy_id = uuid4()
+    registry = create_default_registry()
+    simulation = Simulation((), (1000.0, 1000.0), 1000.0)
+    inputs = ExperimentInput(
+        "BTCUSDT",
+        "1m",
+        start,
+        end,
+        "hash-top-k",
+        strategy_id,
+        1,
+        {"period": 2},
+        1000,
+        0,
+        0,
+        1,
+        "1",
+        "revision",
+    )
+    expected_ranked: list[UUID] = []
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
+        await StrategyDefinitionRepository(connection).add(
+            StrategyDefinition(
+                strategy_id,
+                1,
+                "rsi",
+                f"TopK {uuid4()}",
+                "momentum",
+                {"period": 2},
+                registry.parameter_schema("rsi"),
+            )
+        )
+        experiments = ExperimentRepository(connection)
+        for index in range(12):
+            metrics = Metrics(
+                total_return=0.05 + index * 0.01,
+                net_pnl=10.0 + index,
+                win_rate=0.5,
+                max_drawdown=0.30 - index * 0.02,
+                trade_count=3,
+                profit_factor=2.0,
+                sharpe_ratio=1.0 + index * 0.1,
+            )
+            expected_ranked.append(await experiments.add(inputs, simulation, metrics))
+        null_sharpe_id = await experiments.add(
+            inputs, simulation, Metrics(0.9, 90, 0.9, 0.001, 5, 4.0, None)
+        )
+        zero_trade_id = await experiments.add(
+            inputs, simulation, Metrics(0.0, 0.0, 0.0, 0.0, 0, None, None)
+        )
+        await LeaderboardRepository(connection).refresh_context("BTCUSDT", "1m", start, end)
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        default_view = await client.get(
+            "/api/leaderboard",
+            params={
+                "symbol": "BTCUSDT",
+                "timeframe": "1m",
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+            },
+        )
+        drawdown_asc = await client.get(
+            "/api/leaderboard",
+            params={
+                "symbol": "BTCUSDT",
+                "timeframe": "1m",
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+                "sort_by": "max_drawdown",
+                "limit": 20,
+            },
+        )
+        drawdown_desc = await client.get(
+            "/api/leaderboard",
+            params={
+                "symbol": "BTCUSDT",
+                "timeframe": "1m",
+                "start": start.isoformat(),
+                "end": end.isoformat(),
+                "sort_by": "max_drawdown",
+                "descending": True,
+                "limit": 20,
+            },
+        )
+    assert default_view.status_code == 200
+    default_rows = default_view.json()
+    assert len(default_rows) == 10
+    assert [UUID(row["experiment_id"]) for row in default_rows] == list(reversed(expected_ranked))[
+        :10
+    ]
+    assert drawdown_asc.status_code == 200
+    asc_ids = [UUID(row["experiment_id"]) for row in drawdown_asc.json()]
+    assert asc_ids == list(reversed(expected_ranked))
+    assert null_sharpe_id not in asc_ids
+    assert zero_trade_id not in asc_ids
+    assert drawdown_desc.status_code == 200
+    desc_ids = [UUID(row["experiment_id"]) for row in drawdown_desc.json()]
+    assert desc_ids == expected_ranked
+    assert null_sharpe_id not in desc_ids
+    assert zero_trade_id not in desc_ids

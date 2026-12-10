@@ -109,3 +109,56 @@ def test_leaderboard_excludes_invalid_trade_counts() -> None:
     fractional = entry(started=2)
     fractional = replace(fractional, metrics=replace(fractional.metrics, trade_count=1.5))
     assert rank_entries([negative, fractional]) == []
+
+
+def test_leaderboard_sorts_metrics_isolates_dataset_ranges_and_excludes_nulls() -> None:
+    from lab.leaderboard.ranking import rank_entries
+
+    low_drawdown = entry(started=1, total_return=0.1, win_rate=0.4, drawdown=0.02, sharpe=1.2)
+    high_win = entry(started=2, total_return=0.2, win_rate=0.8, drawdown=0.25, sharpe=0.9)
+    high_sharpe = entry(started=3, total_return=0.15, win_rate=0.6, drawdown=0.10, sharpe=2.5)
+    null_sharpe = entry(started=4, total_return=0.9, win_rate=0.9, drawdown=0.01, sharpe=None)
+    zero_trade = replace(
+        entry(started=5),
+        metrics=Metrics(0.0, 0.0, 0.0, 0.0, 0, None, None),
+    )
+    different_range = replace(
+        entry(started=6, total_return=0.5),
+        dataset_end=datetime(2026, 1, 3, tzinfo=UTC),
+    )
+    pool = [low_drawdown, high_win, high_sharpe, null_sharpe, zero_trade, different_range]
+    top_per_range = rank_entries(pool, sort_by="max_drawdown", limit=1)
+    assert [item.experiment_id for item in top_per_range] == [
+        low_drawdown.experiment_id,
+        different_range.experiment_id,
+    ]
+    same_range = [
+        item
+        for item in rank_entries(pool, sort_by="max_drawdown")
+        if item.dataset_end == datetime(2026, 1, 2, tzinfo=UTC)
+    ]
+    assert [item.experiment_id for item in same_range] == [
+        low_drawdown.experiment_id,
+        high_sharpe.experiment_id,
+        high_win.experiment_id,
+    ]
+    assert [
+        item.experiment_id
+        for item in rank_entries(
+            [low_drawdown, high_win, high_sharpe, null_sharpe, zero_trade],
+            sort_by="max_drawdown",
+            descending=True,
+        )
+    ] == [high_win.experiment_id, high_sharpe.experiment_id, low_drawdown.experiment_id]
+    assert [
+        item.experiment_id
+        for item in rank_entries(
+            [low_drawdown, high_win, high_sharpe, null_sharpe], sort_by="win_rate"
+        )
+    ] == [high_win.experiment_id, high_sharpe.experiment_id, low_drawdown.experiment_id]
+    assert [
+        item.experiment_id
+        for item in rank_entries(
+            [low_drawdown, high_win, high_sharpe, zero_trade], sort_by="sharpe_ratio"
+        )
+    ] == [high_sharpe.experiment_id, low_drawdown.experiment_id, high_win.experiment_id]

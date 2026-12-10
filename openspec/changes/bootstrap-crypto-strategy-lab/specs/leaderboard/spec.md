@@ -63,6 +63,12 @@ a page reload.
 - **WHEN** a completed experiment outranks the current first entry
 - **THEN** the leaderboard reflects the new order without a page reload
 
+#### Scenario: Concurrent updates to one context
+
+- **GIVEN** a context has eligible completed experiments
+- **WHEN** two ranking updates for that context overlap
+- **THEN** both updates succeed and the leaderboard contains each eligible experiment once in rank order
+
 ### Requirement: Entry traceability
 
 Every leaderboard entry SHALL reference the experiment, strategy version, parameters, and
@@ -129,4 +135,4 @@ stored metrics without re-running backtests.
 #### Scenario: Score change
 
 - **WHEN** the score formula is updated
-- **THEN** affected leaderboards recompute ranks from existing metrics and keep the same experiments
+- **THEN** affected leaderboards recompute ranks from existing metrics, return the updated scores and ranks to clients, and keep the same experiments

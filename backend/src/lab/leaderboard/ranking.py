@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from decimal import Decimal
 from math import isfinite
@@ -56,35 +56,18 @@ def rank_entries(
     sort_by: SortMetric = "score",
     descending: bool | None = None,
     limit: int | None = None,
-    formula: LeaderboardScore = DEFAULT_SCORE,
+    formula: LeaderboardScore | None = DEFAULT_SCORE,
 ) -> list[LeaderboardEntry]:
     if sort_by not in {"score", "total_return", "win_rate", "max_drawdown", "sharpe_ratio"}:
         raise ValueError(f"unsupported leaderboard sort metric: {sort_by}")
     if limit is not None and (type(limit) is not int or limit < 1):
         raise ValueError("leaderboard limit must be a positive integer")
-    eligible: list[LeaderboardEntry] = []
+    groups: dict[tuple[str, str, datetime, datetime], list[LeaderboardEntry]] = {}
     for entry in entries:
         if not _valid_metrics(entry.metrics):
             continue
-        score = score_metrics(entry.metrics, formula=formula)
-        eligible.append(
-            LeaderboardEntry(
-                entry.experiment_id,
-                entry.symbol,
-                entry.timeframe,
-                entry.dataset_start,
-                entry.dataset_end,
-                entry.dataset_hash,
-                entry.strategy_definition_id,
-                entry.strategy_version,
-                entry.parameters,
-                entry.completed_at,
-                entry.metrics,
-                score,
-            )
-        )
-    groups: dict[tuple[str, str, datetime, datetime], list[LeaderboardEntry]] = {}
-    for entry in eligible:
+        if formula is not None:
+            entry = replace(entry, score=score_metrics(entry.metrics, formula=formula))
         context_key = (entry.symbol, entry.timeframe, entry.dataset_start, entry.dataset_end)
         groups.setdefault(context_key, []).append(entry)
     result: list[LeaderboardEntry] = []
