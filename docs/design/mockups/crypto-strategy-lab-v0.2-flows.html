@@ -16,8 +16,10 @@
         <div class="flow-links">
           <a href="crypto-strategy-lab-v0.2.html">Open product mockup</a>
           <a href="crypto-strategy-lab-v0.2-spec.html">Component sheet</a>
-          <a href="implementation-handoff-v0.2.md">Implementation handoff</a>
-          <a href="ui-requirements-trace-v0.2.md">Requirements trace</a>
+          <a href="crypto-strategy-lab-v0.2-motion.html">Motion studies</a>
+          <a href="crypto-strategy-lab-v0.2-ux.html">UX revision</a>
+          <a href="../review/implementation-handoff-v0.2.md">Implementation handoff</a>
+          <a href="../review/ui-requirements-trace-v0.2.md">Requirements trace</a>
           <a href="../approvals.md">Approval record</a>
         </div>
         <h1>User interaction flows</h1>
@@ -40,6 +42,7 @@
         <a href="#backtest-flow">Backtest</a>
         <a href="#news-flow">News</a>
         <a href="#cross-flow">Cross-workspace</a>
+        <a href="#ux-flow">UX revision</a>
         <a href="#coverage">Coverage</a>
       </nav>
 
@@ -59,7 +62,7 @@
               <span class="flow-tag representative">Representative</span>
             </div>
             <figure class="flow-shot">
-              <img src="screens-v0.2/02-discovery-1440.png" alt="Discovery Build and run with the composite strategy draft" />
+              <img src="../screenshots/v0.2/02-discovery-1440.png" alt="Discovery Build and run with the composite strategy draft" />
               <figcaption>Build &amp; run, draft composition</figcaption>
             </figure>
             <h3>Compose the composite</h3>
@@ -78,7 +81,7 @@
               <span class="flow-tag">Wired</span>
             </div>
             <figure class="flow-shot">
-              <img src="screens-v0.2/flows/01-discovery-paused-1440.png" alt="Discovery with a pause requested toast and disabled pause button" />
+              <img src="../screenshots/v0.2/flows/01-discovery-paused-1440.png" alt="Discovery with a pause requested toast and disabled pause button" />
               <figcaption>Pause at boundary, acknowledgement</figcaption>
             </figure>
             <h3>Pause at a safe boundary</h3>
@@ -97,7 +100,7 @@
               <span class="flow-tag">Wired</span>
             </div>
             <figure class="flow-shot">
-              <img src="screens-v0.2/flows/09-leaderboard-wins-1440.png" alt="Discovery Leaderboard sorted by win rate with official ranks unchanged" />
+              <img src="../screenshots/v0.2/flows/09-leaderboard-wins-1440.png" alt="Discovery Leaderboard sorted by win rate with official ranks unchanged" />
               <figcaption>Leaderboard sorted by win rate</figcaption>
             </figure>
             <h3>Compare and sort evidence</h3>
@@ -116,7 +119,7 @@
               <span class="flow-tag">Wired</span>
             </div>
             <figure class="flow-shot">
-              <img src="screens-v0.2/flows/08-discovery-empty-1440.png" alt="Discovery strategy library with no matching strategies" />
+              <img src="../screenshots/v0.2/flows/08-discovery-empty-1440.png" alt="Discovery strategy library with no matching strategies" />
               <figcaption>No strategies match the filter</figcaption>
             </figure>
             <h3>Recover from an empty filter</h3>
@@ -146,7 +149,7 @@
               <span class="flow-tag representative">Representative</span>
             </div>
             <figure class="flow-shot">
-              <img src="screens-v0.2/01-realtime-1440.png" alt="Realtime four-chart grid with context drawer and stale third chart" />
+              <img src="../screenshots/v0.2/01-realtime-1440.png" alt="Realtime four-chart grid with context drawer and stale third chart" />
               <figcaption>Four chart contexts and the context drawer</figcaption>
             </figure>
             <h3>Compare four contexts</h3>
@@ -165,7 +168,7 @@
               <span class="flow-tag">Wired</span>
             </div>
             <figure class="flow-shot">
-              <img src="screens-v0.2/flows/03-realtime-details-1440.png" alt="Experiment details popover over the Realtime charts" />
+              <img src="../screenshots/v0.2/flows/03-realtime-details-1440.png" alt="Experiment details popover over the Realtime charts" />
               <figcaption>Context bar Details popover</figcaption>
             </figure>
             <h3>Inspect provenance without leaving the charts</h3>
@@ -195,7 +198,7 @@
               <span class="flow-tag representative">Representative</span>
             </div>
             <figure class="flow-shot">
-              <img src="screens-v0.2/03-backtest-1440.png" alt="Backtest filter bar, six metric tiles, chart, and trade table" />
+              <img src="../screenshots/v0.2/03-backtest-1440.png" alt="Backtest filter bar, six metric tiles, chart, and trade table" />
               <figcaption>Inputs, metric band, chart and trades</figcaption>
             </figure>
             <h3>Set the context and read the result</h3>
@@ -214,14 +217,14 @@
               <span class="flow-tag">Wired</span>
             </div>
             <figure class="flow-shot">
-              <img src="screens-v0.2/flows/04-backtest-trade-1440.png" alt="Backtest trade row selected, chart marker moved, footer updated" />
-              <figcaption>Third trade selected; marker and footer agree</figcaption>
+              <img src="../screenshots/v0.2/flows/04-backtest-trade-1440.png" alt="Backtest trade row selected, footer updated, unmapped markers withheld" />
+              <figcaption>Third trade selected; textual evidence updates</figcaption>
             </figure>
-            <h3>Tie a trade to the chart</h3>
-            <p>Click a row, or focus it and press Enter/Space. The selected row gets a petrol rule and the chart highlights the matching marker.</p>
+            <h3>Inspect a trade without false chart evidence</h3>
+            <p>Click a row, or focus it and press Enter/Space. The selected row gets a petrol rule and its prices update below the chart.</p>
             <dl class="flow-facts">
-              <dt>Result</dt><dd>Entry, exit, and return update; the marker ring moves; `aria-selected` follows.</dd>
-              <dt>Edge</dt><dd>Markers are illustrative sample data, not the exact simulated series.</dd>
+              <dt>Result</dt><dd>Entry, exit, and return update; `aria-selected` follows.</dd>
+              <dt>Edge</dt><dd>Matching candle times are not supplied. Markers are withheld and labelled instead of selecting unrelated positions.</dd>
             </dl>
             <a class="flow-link" href="crypto-strategy-lab-v0.2.html#backtest/trade">Open selected trade</a>
           </article>
@@ -233,7 +236,7 @@
               <span class="flow-tag">Wired</span>
             </div>
             <figure class="flow-shot">
-              <img src="screens-v0.2/flows/05-backtest-details-1440.png" alt="Backtest with the experiment details popover open" />
+              <img src="../screenshots/v0.2/flows/05-backtest-details-1440.png" alt="Backtest with the experiment details popover open" />
               <figcaption>Experiment details over the Backtest result</figcaption>
             </figure>
             <h3>Check the experiment before trusting the metric</h3>
@@ -263,7 +266,7 @@
               <span class="flow-tag">Wired</span>
             </div>
             <figure class="flow-shot">
-              <img src="screens-v0.2/flows/06-news-negative-1440.png" alt="News filtered to negative sentiment with the matching article in the reader" />
+              <img src="../screenshots/v0.2/flows/06-news-negative-1440.png" alt="News filtered to negative sentiment with the matching article in the reader" />
               <figcaption>Negative filter and matching reader</figcaption>
             </figure>
             <h3>Filter and read the same item</h3>
@@ -282,7 +285,7 @@
               <span class="flow-tag">Wired</span>
             </div>
             <figure class="flow-shot">
-              <img src="screens-v0.2/flows/07-news-pipeline-1440.png" alt="News pipeline status drawer with collected, stored, analyzed, snapshot and retry" />
+              <img src="../screenshots/v0.2/flows/07-news-pipeline-1440.png" alt="News pipeline status drawer with collected, stored, analyzed, snapshot and retry" />
               <figcaption>Pipeline status and provider retry</figcaption>
             </figure>
             <h3>See why an item is unclassified</h3>
@@ -312,7 +315,7 @@
               <span class="flow-tag">Wired</span>
             </div>
             <figure class="flow-shot">
-              <img src="screens-v0.2/flows/02-command-1440.png" alt="Workspace command dialog over the Realtime workspace" />
+              <img src="../screenshots/v0.2/flows/02-command-1440.png" alt="Workspace command dialog over the Realtime workspace" />
               <figcaption>Go to workspace dialog</figcaption>
             </figure>
             <h3>Navigate without hunting for a tab</h3>
@@ -331,7 +334,7 @@
               <span class="flow-tag">Wired</span>
             </div>
             <figure class="flow-shot">
-              <img src="screens-v0.2/flows/01-discovery-paused-1440.png" alt="Pause requested toast at the top right of Discovery" />
+              <img src="../screenshots/v0.2/flows/01-discovery-paused-1440.png" alt="Pause requested toast at the top right of Discovery" />
               <figcaption>Pause acknowledgement toast</figcaption>
             </figure>
             <h3>Acknowledge a transient action</h3>
@@ -343,6 +346,22 @@
             <a class="flow-link" href="crypto-strategy-lab-v0.2.html#discovery/paused">Open pause notice</a>
           </article>
         </div>
+      </section>
+
+      <section class="flow-section" id="ux-flow">
+        <header class="flow-section-head">
+          <span class="flow-number">UX revision</span>
+          <div><h2>Context, recovery, and comparison</h2><p>Local review specimens reuse existing fixtures. Run events are explicit preview controls; no backend work is simulated.</p></div>
+        </header>
+        <nav class="flow-links" aria-label="UX revision states">
+          <a href="crypto-strategy-lab-v0.2-ux.html#context">Matching chart and textual trade evidence</a>
+          <a href="crypto-strategy-lab-v0.2-ux.html#context/mismatch">Context mismatch and recovery</a>
+          <a href="crypto-strategy-lab-v0.2-ux.html#run/pausing">Pause requested</a>
+          <a href="crypto-strategy-lab-v0.2-ux.html#run/paused">Paused and resume</a>
+          <a href="crypto-strategy-lab-v0.2-ux.html#run/time">Early completion</a>
+          <a href="crypto-strategy-lab-v0.2-ux.html#run/failed">Failure with retained results</a>
+          <a href="crypto-strategy-lab-v0.2-ux.html#results/win">Top-K and win-rate display order</a>
+        </nav>
       </section>
 
       <section class="flow-section" id="coverage">
@@ -383,8 +402,8 @@
       <footer class="flow-footer">
         <a href="crypto-strategy-lab-v0.2.html">Product mockup</a>
         <a href="crypto-strategy-lab-v0.2-spec.html">Component sheet</a>
-        <a href="implementation-handoff-v0.2.md">Implementation handoff</a>
-        <a href="ui-requirements-trace-v0.2.md">Requirements trace</a>
+        <a href="../review/implementation-handoff-v0.2.md">Implementation handoff</a>
+        <a href="../review/ui-requirements-trace-v0.2.md">Requirements trace</a>
         <a href="../approvals.md">Approval record</a>
         <span>UI v0.2 · changes-requested · sample data</span>
       </footer>

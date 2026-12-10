@@ -22,7 +22,7 @@ approved a mockup version and the approval is recorded.
 3. `docs/design/mockups/design-tokens-v0.2.json` for the approved token direction.
 4. `docs/design/approvals.md` and the change's `.openspec.yaml` for the current gate.
 5. `docs/design/figma-workflow.md` for the full process.
-6. `docs/design/mockups/implementation-handoff-v0.2.md` for measurements, contracts, and
+6. `docs/design/review/implementation-handoff-v0.2.md` for measurements, contracts, and
    acceptance checks once a mockup exists.
 
 Do not use the old demo screens as the visual source of truth. They are a feature

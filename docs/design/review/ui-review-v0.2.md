@@ -3,7 +3,7 @@
 Scope: the Figma-importable HTML mockup and its component sheet, not `web/src/`.
 Status: revision in review; the owner has not approved these changes.
 Implementation details: [implementation-handoff-v0.2.md](implementation-handoff-v0.2.md).
-Interaction mockup: [crypto-strategy-lab-v0.2-flows.html](crypto-strategy-lab-v0.2-flows.html).
+Interaction mockup: [crypto-strategy-lab-v0.2-flows.html](../mockups/crypto-strategy-lab-v0.2-flows.html).
 
 ## Direction
 
@@ -52,7 +52,7 @@ News: sentiment filters / article choices / matching article preview
 
 ## Reuse and scope
 
-- Reuse `crypto-strategy-lab-v0.2.html`, shared CSS, the existing sample rows and
+- Reuse `../mockups/crypto-strategy-lab-v0.2.html`, shared CSS, the existing sample rows and
   candles, `renderChart`, page routing, component sheet, tokens, and screenshots.
 - New file: this review record. Native HTML supplies the workspace command dialog.
 - No dependencies, APIs, strategy/backtest/ranking engines, or new market/news sample

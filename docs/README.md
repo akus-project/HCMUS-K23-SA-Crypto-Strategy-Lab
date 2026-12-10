@@ -26,7 +26,7 @@ The API normalizes Binance data before it reaches the browser. Workers claim job
 
 | Concern | Read |
 |---|---|
-| Product and UI | [Use cases](design/use-case-diagram.md), [user flows](design/user-flows.md), [UI audit](design/ui-audit.md), [mockup](design/mockups/crypto-strategy-lab-v0.2.html), [interaction flows](design/mockups/crypto-strategy-lab-v0.2-flows.html), [UI review](design/mockups/ui-review-v0.2.md), [requirements trace](design/mockups/ui-requirements-trace-v0.2.md), [implementation handoff](design/mockups/implementation-handoff-v0.2.md), [approval](design/approvals.md) |
+| Product and UI | [Design guide](design/README.md), [use cases](design/use-case-diagram.md), [user flows](design/user-flows.md), [approval](design/approvals.md) |
 | System structure | [Architecture overview](architecture/README.md), [context](architecture/context-view.md), [containers](architecture/logical-view.md), [components](architecture/component-view.md), [development](architecture/development-view.md) |
 | Behavior and data | [Process](architecture/process-view.md), [states](architecture/state-machines.md), [data flow](architecture/data-flow.md), [domain](architecture/domain-model.md), [storage](architecture/storage-view.md) |
 | Operations and quality | [Deployment](architecture/deployment-view.md), [security](architecture/security-view.md), [scalability](architecture/scalability-view.md), [observability](architecture/observability-view.md), [quality attributes](architecture/quality-attributes.md), [evolution roadmap](architecture/evolution-roadmap.md) |

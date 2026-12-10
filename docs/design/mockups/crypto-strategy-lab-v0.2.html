@@ -521,9 +521,9 @@
                 <div class="composer-block composer-policy">
                   <span class="block-label">Combination policy</span>
                   <div class="policy-row">
-                    <div class="segmented" role="group" aria-label="Combination policy">
-                      <button class="seg-btn" type="button">Majority</button>
-                      <button class="seg-btn active" type="button">Weighted</button>
+                    <div class="segmented" role="radiogroup" aria-label="Combination policy">
+                      <button class="seg-btn" type="button" role="radio" aria-checked="false" tabindex="-1">Majority</button>
+                      <button class="seg-btn active" type="button" role="radio" aria-checked="true">Weighted</button>
                     </div>
                     <span class="state-note">Ties return HOLD.</span>
                   </div>
@@ -802,7 +802,7 @@
                 <h2 class="panel-title">BTCUSDT 5m</h2>
                 <span class="panel-label">MA + RSI + S/R</span>
                 <span class="spacer"></span>
-                <span class="panel-label">Illustrative trade markers</span>
+                <span class="panel-label">Markers not mapped</span>
               </div>
               <div class="chart-body" id="backtest-chart"></div>
               <footer class="chart-foot" aria-live="polite" aria-atomic="true">
@@ -825,17 +825,17 @@
               </div>
               <div class="table-wrap" role="region" aria-label="Sample trades" tabindex="0">
                 <table class="data-table trade-table">
-                  <caption class="sr-only">Sample trades. Select a row with Enter or Space to preview its entry, exit, and return. The chart uses illustrative sample candles.</caption>
+                  <caption class="sr-only">Sample trades. Select a row with Enter or Space to preview its entry, exit, and return. Trade markers are withheld because matching candle times are not supplied.</caption>
                   <thead>
                     <tr><th>Side</th><th class="num">Entry</th><th class="num">Exit</th><th class="num">P/L</th><th class="num">Duration</th></tr>
                   </thead>
                   <tbody>
-                    <tr class="selected-row" data-marker="1"><td class="side long">Long</td><td class="num">68,102.40</td><td class="num">68,448.10</td><td class="num positive">+0.51%</td><td class="num">1h 25m</td></tr>
-                    <tr data-marker="2"><td class="side short">Short</td><td class="num">68,512.00</td><td class="num">68,388.40</td><td class="num positive">+0.18%</td><td class="num">4h 10m</td></tr>
-                    <tr data-marker="3"><td class="side long">Long</td><td class="num">68,304.10</td><td class="num">68,201.60</td><td class="num negative">−0.15%</td><td class="num">2h 05m</td></tr>
-                    <tr data-marker="4"><td class="side long">Long</td><td class="num">68,018.70</td><td class="num">68,377.20</td><td class="num positive">+0.52%</td><td class="num">6h 40m</td></tr>
-                    <tr data-marker="0"><td class="side short">Short</td><td class="num">68,455.30</td><td class="num">68,220.90</td><td class="num positive">+0.34%</td><td class="num">3h 15m</td></tr>
-                    <tr data-marker="1"><td class="side long">Long</td><td class="num">68,120.00</td><td class="num">67,980.50</td><td class="num negative">−0.20%</td><td class="num">1h 55m</td></tr>
+                    <tr class="selected-row"><td class="side long">Long</td><td class="num">68,102.40</td><td class="num">68,448.10</td><td class="num positive">+0.51%</td><td class="num">1h 25m</td></tr>
+                    <tr><td class="side short">Short</td><td class="num">68,512.00</td><td class="num">68,388.40</td><td class="num positive">+0.18%</td><td class="num">4h 10m</td></tr>
+                    <tr><td class="side long">Long</td><td class="num">68,304.10</td><td class="num">68,201.60</td><td class="num negative">−0.15%</td><td class="num">2h 05m</td></tr>
+                    <tr><td class="side long">Long</td><td class="num">68,018.70</td><td class="num">68,377.20</td><td class="num positive">+0.52%</td><td class="num">6h 40m</td></tr>
+                    <tr><td class="side short">Short</td><td class="num">68,455.30</td><td class="num">68,220.90</td><td class="num positive">+0.34%</td><td class="num">3h 15m</td></tr>
+                    <tr><td class="side long">Long</td><td class="num">68,120.00</td><td class="num">67,980.50</td><td class="num negative">−0.20%</td><td class="num">1h 55m</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -1131,31 +1131,10 @@
           markers = `<path d="${path}" fill="${color}" opacity=".95"/>`;
         }
 
-        let tradeMarkers = "";
-        if (opts.trades) {
-          opts.trades.forEach((trade) => {
-            const idx = trade.index;
-            const c = candles[idx];
-            const mx = x(idx);
-            const color = trade.side === "BUY" ? "#1e7a52" : "#b23a48";
-            const my = trade.side === "BUY" ? y(c.low) + 18 : y(c.high) - 18;
-            const path =
-              trade.side === "BUY"
-                ? `M ${mx - 5} ${my + 6} L ${mx + 5} ${my + 6} L ${mx} ${my - 3} Z`
-                : `M ${mx - 5} ${my - 6} L ${mx + 5} ${my - 6} L ${mx} ${my + 3} Z`;
-            tradeMarkers += `<path d="${path}" fill="${color}" opacity=".95"/>`;
-            if (trade.selected) {
-              tradeMarkers += `<circle cx="${mx}" cy="${my}" r="11" fill="none" stroke="#1f6b66" stroke-width="1.4" opacity=".9"/>`;
-            }
-          });
-        }
-
         const priceLabels = Array.from({ length: 4 }, (_, index) =>
           `<span style="top:${index / 3 * 100}%">${formatPrice(max - range * index / 3)}</span>`,
         ).join("");
-        el.innerHTML = `<div class="chart-plot"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${opts.label || "Sample price chart"}${opts.marker ? `, ${opts.marker} marker` : ""}">${grid}${vols}${bands}${zone}${bodies}${ma}${lastLine}${markers}${tradeMarkers}</svg><div class="price-axis" aria-label="Price scale">${priceLabels}</div></div><div class="bar-axis" aria-label="Sample candle indices"><span>Bar 1</span><span>${Math.round(candles.length / 2)}</span><span>${candles.length}</span></div>`;
-        const selectedTrade = opts.trades?.find((trade) => trade.selected);
-        if (selectedTrade) el.dataset.selectedMarker = String(opts.trades.indexOf(selectedTrade));
+        el.innerHTML = `<div class="chart-plot"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${opts.label || "Sample price chart"}${opts.marker ? `, ${opts.marker} marker` : ""}">${grid}${vols}${bands}${zone}${bodies}${ma}${lastLine}${markers}</svg><div class="price-axis" aria-label="Price scale">${priceLabels}</div></div><div class="bar-axis" aria-label="Sample candle indices"><span>Bar 1</span><span>${Math.round(candles.length / 2)}</span><span>${candles.length}</span></div>`;
 
         const card = el.closest(".chart-card");
         if (card) {
@@ -1300,18 +1279,9 @@
       });
 
       const backtestCandles = makeCandles(71, 96, 68200, 0.0034);
-      const backtestTrades = [
-        { index: 22, side: "BUY" },
-        { index: 31, side: "SELL" },
-        { index: 48, side: "BUY" },
-        { index: 58, side: "SELL" },
-        { index: 74, side: "BUY" },
-      ];
-
-      function renderBacktest(selectedMarker = 1) {
+      function renderBacktest() {
         renderChart("backtest-chart", backtestCandles, {
-          label: "BTCUSDT illustrative backtest candle chart and trade markers",
-          trades: backtestTrades.map((trade, index) => ({ ...trade, selected: index === selectedMarker })),
+          label: "BTCUSDT illustrative backtest candle chart. Trade markers are not mapped in this sample.",
         });
       }
 
@@ -1499,10 +1469,23 @@
         toast.innerHTML = `<span class="toast-marker"></span><div><strong></strong><span class="toast-message"></span></div><button class="icon-btn" type="button" aria-label="Dismiss notification"><svg class="icon" aria-hidden="true"><use href="#i-close" /></svg></button>`;
         toast.querySelector("strong").textContent = title;
         toast.querySelector(".toast-message").textContent = message;
-        const close = () => toast.remove();
+        let dismissTimer;
+        const close = () => {
+          clearTimeout(dismissTimer);
+          if (toast.contains(document.activeElement)) document.querySelector('.mode.active').focus();
+          toast.remove();
+        };
+        const scheduleDismiss = () => {
+          clearTimeout(dismissTimer);
+          if (toast.isConnected && !persistent && !toast.matches(':hover, :focus-within')) dismissTimer = setTimeout(close, 6000);
+        };
         toast.querySelector("button").addEventListener("click", close);
+        toast.addEventListener('mouseenter', () => clearTimeout(dismissTimer));
+        toast.addEventListener('mouseleave', scheduleDismiss);
+        toast.addEventListener('focusin', () => clearTimeout(dismissTimer));
+        toast.addEventListener('focusout', () => queueMicrotask(scheduleDismiss));
         toastRegion.append(toast);
-        if (!persistent) setTimeout(close, 6000);
+        scheduleDismiss();
       }
 
       const pauseButton = document.querySelector(".run-inspector .btn-secondary");
@@ -1525,8 +1508,8 @@
         const returnFocus = !open && document.getElementById("contextDrawer").contains(document.activeElement);
         layout.classList.toggle("drawer-closed", !open);
         drawerToggle.setAttribute("aria-expanded", String(open));
-        if (open) drawerClose.focus({ preventScroll: true });
-        else if (returnFocus) drawerToggle.focus({ preventScroll: true });
+        if (open) drawerClose.focus();
+        else if (returnFocus) drawerToggle.focus();
       }
 
       if (window.innerWidth <= 1280) setDrawer(false);
@@ -1544,10 +1527,22 @@
         });
       });
 
-      document.querySelectorAll(".policy-row .seg-btn").forEach((button) => {
+      const policyButtons = Array.from(document.querySelectorAll(".policy-row .seg-btn"));
+      policyButtons.forEach((button, index) => {
         button.addEventListener("click", () => {
-          button.parentElement.querySelectorAll(".seg-btn").forEach((item) => item.classList.remove("active"));
-          button.classList.add("active");
+          policyButtons.forEach(item => {
+            item.classList.toggle('active', item === button);
+            item.setAttribute('aria-checked', String(item === button));
+            item.tabIndex = item === button ? 0 : -1;
+          });
+          document.querySelector('.composer-weights').hidden = index === 0;
+        });
+        button.addEventListener('keydown', event => {
+          if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - index;
+          policyButtons[next].click();
+          policyButtons[next].focus();
         });
       });
 
@@ -1606,7 +1601,6 @@
         tradeReturn.textContent = row.cells[3].textContent;
         tradeReturn.classList.toggle("positive", row.cells[3].classList.contains("positive"));
         tradeReturn.classList.toggle("negative", row.cells[3].classList.contains("negative"));
-        renderBacktest(Number(row.dataset.marker));
       }
       tradeRows.forEach((row) => {
         row.tabIndex = 0;
@@ -1627,8 +1621,9 @@
       function sortLeaderboard() {
         const key = leaderboardSort.value;
         const rows = Array.from(leaderboardBody.querySelectorAll("tr:not(.detail-row)"));
-        const direction = key === "drawdown" ? 1 : -1;
-        rows.sort((a, b) => direction * (Number(a.dataset[key]) - Number(b.dataset[key])));
+        rows.sort((a, b) => key === "drawdown"
+          ? Math.abs(Number(a.dataset[key])) - Math.abs(Number(b.dataset[key]))
+          : Number(b.dataset[key]) - Number(a.dataset[key]));
         leaderboardDetail.remove();
         rows.forEach((row) => leaderboardBody.append(row));
         const selected = rows.find((row) => row.classList.contains("selected-row"));

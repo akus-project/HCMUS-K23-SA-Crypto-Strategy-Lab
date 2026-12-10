@@ -65,7 +65,7 @@ def test_api_service_reports_liveness_and_database_readiness() -> None:
     assert readiness.json() == {"status": "ready"}
 
 
-def test_web_service_serves_the_development_shell() -> None:
+def test_web_service_serves_the_offline_dashboard() -> None:
     base_url = os.environ["WEB_BASE_URL"]
     response = httpx.get(base_url, timeout=3)
 
@@ -75,7 +75,9 @@ def test_web_service_serves_the_development_shell() -> None:
     assert script_path is not None
     script = httpx.get(f"{base_url}{script_path.group(1)}", timeout=3)
     assert script.status_code == 200
-    assert "Development shell" in script.text
+    assert script.headers["content-type"].split(";", 1)[0] == "text/javascript"
+    assert "Feed offline" in script.text
+    assert "No market data" in script.text
 
 
 def test_worker_database_health_probe_succeeds() -> None:

@@ -12,7 +12,7 @@ approval.
 2. [approvals.md](../approvals.md) and
    [ui-requirements-trace-v0.2.md](ui-requirements-trace-v0.2.md) own approved scope and
    open decisions.
-3. The mockup and [crypto-strategy-lab-v0.2-spec.html](crypto-strategy-lab-v0.2-spec.html)
+3. The mockup and [crypto-strategy-lab-v0.2-spec.html](../mockups/crypto-strategy-lab-v0.2-spec.html)
    own visual composition.
 4. This document owns measurements, component contracts, fixtures, and implementation
    order. Stop and ask when it conflicts with 1–3.
@@ -21,12 +21,12 @@ approval.
 
 | Artifact | Use |
 |---|---|
-| `crypto-strategy-lab-v0.2.html` | Interactive product composition and sample fixtures |
-| `crypto-strategy-lab-v0.2-spec.html` | Component/state sheet, layout, formatting, keyboard |
-| `crypto-strategy-lab-v0.2.css` | Tokens and the current visual implementation |
-| `crypto-strategy-lab-v0.2-flows.html` | Interaction storyboard with deep-linked prototype states |
-| `crypto-strategy-lab-v0.2-flows.css` | Flow page layout and status markers |
-| `design-tokens-v0.2.json` | Color, type, spacing, radius, motion, shell sizes |
+| `../mockups/crypto-strategy-lab-v0.2.html` | Interactive product composition and sample fixtures |
+| `../mockups/crypto-strategy-lab-v0.2-spec.html` | Component/state sheet, layout, formatting, keyboard |
+| `../mockups/crypto-strategy-lab-v0.2.css` | Tokens and the current visual implementation |
+| `../mockups/crypto-strategy-lab-v0.2-flows.html` | Interaction storyboard with deep-linked prototype states |
+| `../mockups/crypto-strategy-lab-v0.2-flows.css` | Flow page layout and status markers |
+| `../mockups/design-tokens-v0.2.json` | Color, type, spacing, radius, motion, shell sizes |
 | `ui-review-v0.2.md` | Visual audit and the changes that removed template artifacts |
 | `ui-requirements-trace-v0.2.md` | Requirement-by-requirement status and open decisions |
 | `../approvals.md` | Gate status, approval record, review checklist |
@@ -35,7 +35,7 @@ Open the mockup directly in a browser; there is no build step. Routes are
 `#realtime`, `#discovery`, `#discovery/leaderboard`, `#backtest`, and `#news`. Deep-link
 states append a step segment, such as `#discovery/paused`,
 `#discovery/leaderboard/wins`, `#realtime/details`, `#backtest/trade`, `#news/pipeline`, or
-`#realtime/command`. The [interaction flows](crypto-strategy-lab-v0.2-flows.html) page links
+`#realtime/command`. The [interaction flows](../mockups/crypto-strategy-lab-v0.2-flows.html) page links
 to each state.
 
 ## 1. Shell
@@ -50,7 +50,9 @@ Measured at 1440 × 900. Desktop shell rows are fixed; only the workspace flexes
 | Run ledger | 44px | Recent runs and `Open Discovery` | Never |
 | Workspace gutter | 12px | Top, right, bottom, left | — |
 
-- The page and active view never scroll. Each page owns local scrollers.
+- At standard desktop sizes, the shell stays fixed and each page owns local scrollers.
+  At widths ≤380px or heights ≤480px, the page may scroll vertically so headers and
+  content remain reachable. This is the owner's requested exception to the fixed-shell rule.
 - Command and context bars use 12px horizontal padding.
 - Mode tabs are 44px tall; the active tab is ink text with a 2px ink bottom rule. No filled
   tab tile.
@@ -151,8 +153,9 @@ workspace
   scroller with 190px tiles.
 - Chart panel header 45px; body flexes; footer 46px. Trade rows 44px; table font 14px.
 - Profit factor is in the trade panel header, not the six-tile band.
-- Selecting a trade updates entry, exit, return, and the selected chart marker. The chart is
-  illustrative; do not claim it is the exact simulated series until the backend supplies it.
+- Selecting a trade updates entry, exit, and return. The chart is illustrative and supplies
+  no matching candle times for these trades, so trade markers are withheld and labelled
+  `Markers not mapped`. Matching entry/exit highlighting remains a runtime requirement.
 - Provenance stays in Details and the leaderboard detail row. Do not add a second strip.
 
 ### News
@@ -223,7 +226,9 @@ workspace
   Do not hide `Run search`, `Run backtest`, or navigation in it.
 - **Toast:** transient acknowledgements only, such as a pause request or a completed copy.
   Max three, top-right below the context bar so it does not cover the primary action.
-  Success/info dismiss after 6s; errors persist. Persistent failures stay inline or in the
+  Success/info dismiss after 6s without hover or focus; interaction restarts that interval.
+  Dismissing a focused notice returns focus to the active workspace tab. Errors persist.
+  Persistent failures stay inline or in the
   pipeline drawer.
 - **Tooltip:** definitions for null metrics, truncated hashes, and icon-only controls.
   Never put essential-only information in a tooltip. The trigger must be focusable.
@@ -234,11 +239,94 @@ workspace
   different from running.
 - **Date range:** compact popover with native start/end inputs, presets, and Apply/Cancel.
   Validate a closed range with the end after the start; no calendar grid is required.
+- **Spinner and loading button:** 14px ring, 700ms linear. The button stays disabled and its
+  label says what is happening. Reduced motion stops the rotation.
+- **Search clear:** 32px control inside a 44px field; it appears only with a query, and
+  Escape clears the field.
+- **Removable tag:** 22px remove control inside a 26px tag. Removing a strategy also removes
+  its weight row.
+- **Table skeleton:** reserve the header and five rows so the panel does not collapse.
+  Announce loading in text for assistive technology.
+- **Toast action:** one optional action plus the 44px close control; never two actions.
+- **Inline error:** place it next to the failed control with one recovery action, not a toast.
+- **No-history metric:** show `—` and “No history”; never draw a flat line.
+- **Empty state with action:** say what is missing and the next action. The leaderboard empty
+  state offers `Run backtest`.
 
 **Not added:** notification center/bell, pagination, confirmation dialog, or a global
 search results page. The run ledger, pipeline drawer, toasts, scrolling lists, and workspace
 command already cover those needs. Add a confirmation dialog only when a destructive action
 enters scope.
+
+### Motion studies — awaiting approval
+
+Review [the motion studies](../mockups/crypto-strategy-lab-v0.2-motion.html). Each section has a deep
+link: `#motion-tabs`, `#motion-details`, `#motion-notice`, `#motion-progress`,
+`#motion-loading`, and `#motion-trade`. The HTML is the motion reference; import its static
+endpoints into Figma. A screenshot cannot convey timing.
+
+| Transition | Timing | State and focus contract |
+|---|---|---|
+| Workspace tabs | 150ms | Underline moves; panel enters 4px; arrows/Home/End select and focus tabs |
+| Evidence panel | 200ms | Panel slides in; Close/Escape returns focus; hidden panel is inert |
+| Acknowledgement | 150ms | Notice fades/slides 8px; status is announced; close restores trigger focus |
+| Progress update | 200ms | Fill follows supplied count; text and ARIA update immediately |
+| Loading to rows | 150ms | Two sample rows fade in; table height stays fixed; busy state clears |
+| Trade selection | 150ms | Entry/exit highlights move together; series and prices stay fixed |
+
+- Reuse inventory: `../mockups/crypto-strategy-lab-v0.2.css` provides surfaces, buttons, toast,
+  progress, typography, and focus rules; `../mockups/design-tokens-v0.2.json` provides 150/200ms
+  durations and `cubic-bezier(.2,.8,.2,1)`. No palette, type, or spacing scale changes.
+- New file: `../mockups/crypto-strategy-lab-v0.2-motion.html`, isolating replay controls from product
+  actions. Rejected: adding automatic run simulations to the product mockup; that could
+  imply backend execution. No dependencies, APIs, or production code changes; nothing deleted.
+- All transitions are user-triggered and reversible. Reset restores initial samples.
+  No timers or autonomous progress. The toast persists for inspection; the product's
+  six-second dismissal contract remains in the component section above.
+- System reduced motion or the review checkbox removes all animation while preserving
+  state, keyboard behavior, and announcements. The checkbox cannot override the system.
+- This supplement refines existing components and task 3.3; it does not complete that
+  implementation task or authorize frontend changes. Approval remains changes-requested.
+
+### UX revision — awaiting approval
+
+The [interactive UX supplement](../mockups/crypto-strategy-lab-v0.2-ux.html) presents three review
+views: Chart context, Search run, and Leaderboard. The existing product mockup remains the
+full four-workspace reference. These review tabs are not a new product navigation proposal.
+
+- Reuse: `../mockups/crypto-strategy-lab-v0.2.css`, v0.2 tokens, experiment #142 evidence, the first
+  three complete leaderboard fixtures, the existing long-trade fixture, and the motion
+  sheet's illustrative price path. No new dependencies, APIs, palette, or type scale.
+- New file: the UX supplement; three endpoint captures under `../screenshots/v0.2/` support
+  review. Rejected: adding fake asynchronous jobs or market feeds to the product mockup.
+  Explicit preview events distinguish design review from runtime execution. Nothing deleted.
+- Context mismatch withholds the overlay and unrelated sample chart. Recovery restores
+  the experiment context and focus to its selector. Costs and experiment context remain
+  visible; native disclosures expose technical evidence and textual trade data.
+- Pause request and paused are distinct. Resume retains the tested count; no next candidate
+  is invented. Cap completion shows 120/120; time/no-improvement completion keeps its actual
+  sample count and stop reason. Preview events supply these endpoints, not an engine.
+- Top-K first selects existing official ranks, then the display sort reorders that subset.
+  Sort direction is explicit; official ranks never change. Editing invalid K retains the
+  last applied subset; display sorting still applies to that subset. Errors appear on blur
+  or Enter, not while replacing the value. The experiment identity column stays visible
+  during horizontal scrolling.
+  If K excludes the inspected entry, selection moves to the first visible row and is
+  announced. Missing fixture metadata is identified rather than inferred.
+- The run summary persists across views independently of polite action announcements.
+  Feedback never auto-dismisses or steals focus. Native tabs, controls, and disclosures
+  remain keyboard accessible; the existing reduced-motion rule suppresses fill animation.
+- This review sheet reflows and may scroll at zoom; the data table has its own labelled,
+  keyboard-scrollable region. It does not establish zoom conformance of the production
+  fixed shell. The broader 44px project touch target remains unchanged.
+- Research basis: [NN/g heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/),
+  [long waits](https://www.nngroup.com/articles/designing-for-waits-and-interruptions/),
+  [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/),
+  [Carbon tables](https://www.carbondesignsystem.com/building-blocks/core/components/data-table/guidelines),
+  and W3C guidance on [reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html),
+  [status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html),
+  [complex images](https://www.w3.org/WAI/tutorials/images/complex/), and
+  [motion](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html).
 
 ## 4. Fixture shapes
 
@@ -324,7 +412,7 @@ machine-readable fixtures.
 | Filter strategies | Typing / category | Rows filter; empty message appears | Input |
 | Filter news | Sentiment button | Rows filter; if selection hides, first visible article loads | Stays on button |
 | Select article | Click / Enter / Space | Reader updates title, source, time, symbols, sentiment, confidence | Article button |
-| Select trade | Click / Enter / Space | Footer and chart marker update; `aria-selected` | Trade row |
+| Select trade | Click / Enter / Space | Footer updates; unmapped markers withheld; `aria-selected` | Trade row |
 | Sort leaderboard | Select change | Rows reorder; detail row follows #142; ranks unchanged | Select |
 | Details | Button | Popover opens; hidden on Discovery/News | Close button |
 | Pipeline | Button | Drawer opens; does not block charts | Close button |
@@ -352,7 +440,7 @@ machine-readable fixtures.
 
 | Region | Owns scroll | Fixed |
 |---|---|---|
-| Page / body | Never | Shell |
+| Page / body | At ≤380px width or ≤480px height | Fixed shell otherwise |
 | Realtime chart grid | At short heights | Chart headers |
 | Context drawer | Always | Drawer header |
 | Discovery pane bodies | Always | Pane heads, composer footer |
@@ -387,8 +475,9 @@ machine-readable fixtures.
 4. Leaderboard table, sorting, detail row, null note.
 5. Backtest filter, metric band, chart/trade split, PF, trade selection.
 6. News filter, list, reader, classification disclosure, pipeline drawer.
-7. Additional components as each surface needs them: select menu, overflow, toast,
-   tooltip, weight control, switch, progress, date range.
+7. Additional components and small states as each surface needs them: select menu, overflow,
+   toast, tooltip, weight control, switch, progress, date range, spinner, search clear,
+   removable tag, table skeleton, inline error, and no-history metric.
 8. State matrix, empty/loading/error specimens, keyboard/focus pass.
 9. Capture the key interaction states and update the interaction flows page.
 10. Browser acceptance at 1440, 1280, 912, 800, 768, and 390 widths.
@@ -397,16 +486,38 @@ machine-readable fixtures.
 
 - `CI / spec`, `CI / lint`, `CI / typecheck`, `CI / unit`, `CI / integration`, `CI / build`,
   `CI / web`, `CI / docs` as applicable.
-- No page or active-view scroll; every local scroller reachable by keyboard.
+- Fixed shell outside the narrow/short-window fallback; every scroller reachable by keyboard.
 - 1440×900, 1280×900, 1280×800, 912×686, 800×686, 768×1024, and 390×844 reviewed.
 - Every state in the component sheet rendered and reviewed.
 - Additional components are present where used, or explicitly deferred: select menu,
-  overflow menu, toast, tooltip, weight control, switch, progress, date range.
+  overflow menu, toast, tooltip, weight control, switch, progress, date range, spinner,
+  search clear, removable tag, table skeleton, inline error, and no-history metric.
 - No raw hex in components; tokens only.
 - No pills, gradients, glass, emoji, letter icons, or tinted tag borders.
 - Ranking scores and news labels stay neutral; signed P/L keeps green/red.
 - No fake live data; sample fixtures labeled.
 - Open decisions resolved or explicitly deferred before coding the affected surface.
+
+### UX consistency fixes and regression recipe
+
+The owner's request to fix the nine audit findings authorizes the narrow/short-window
+scrolling exception above, not production UI implementation. Reuse inventory: the existing
+product/UX HTML, shared CSS, fixture rows, routing, and toast lifecycle. No new dependencies,
+APIs, tokens, or sample market data. The new [browser recipe](../tests/verify-ux-v0.2.js) runs against
+a freshly loaded mockup through `playwright-cli run-code --filename` and the full path to
+that file; run it once for the product mockup and once for the UX supplement. It uses the
+existing CLI's `page`, with no test-framework installation or production build changes.
+
+- Review scenarios initialize only on document load; Back/Forward changes views without
+  replaying an old pause, recovered context, or sort preset.
+- Drawdown magnitude sorts low to high in both mockups. Official ranks remain unchanged.
+- Policy choices expose radio semantics and arrow/Home/End navigation. Majority hides
+  unused weights; switching back preserves the configured values.
+- Rejected: add arbitrary marker coordinates for unmatched trades. Delete the invalid
+  marker-index mapping and rendering branch instead; keep truthful textual evidence.
+- The recipe captures the previously failing cases, including focused toast expiry,
+  invalid-K/sort interactions, sticky identity, and all four views at 320×225. Static
+  screenshot review complements it; these checks do not prove production conformance.
 
 ## 12. Open decisions
 

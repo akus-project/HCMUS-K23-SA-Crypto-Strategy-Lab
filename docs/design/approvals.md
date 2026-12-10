@@ -5,6 +5,11 @@ The UI gate is closed until this file records an explicit user approval.
 Current status: **changes-requested** — full UI review refinements awaiting approval
 Current implementation target: **UI v0.2**
 
+On 2026-12-10, the owner explicitly requested design-folder cleanup and merging PR #22
+into `main`. This authorizes merging the design artifacts while the separate production
+UI approval gate remains `changes-requested`; it is an exception to the PR-readiness
+approval rule, not approval to implement the revised UI.
+
 | Version | Status | Approved by | Date | Mockup | Notes |
 |---|---|---|---|---|---|
 | v0.1 | approved (historical) | Repository owner (in-chat approval) | 2026-11-25 | Removed after v0.2 approval; see Git history | Initial dark direction; implemented realtime slice |
@@ -58,8 +63,8 @@ Current implementation target: **UI v0.2**
   tokens now record the 48/36px header, replacing the Discovery-only exceptions. The React
   app is unchanged.
   New artifacts are only the leaderboard and tablet review screenshots:
-  `mockups/screens-v0.2/10-discovery-leaderboard-1440.png` and
-  `mockups/screens-v0.2/11-discovery-composer-768.png`.
+  `screenshots/v0.2/10-discovery-leaderboard-1440.png` and
+  `screenshots/v0.2/11-discovery-composer-768.png`.
 - Approval: pending explicit owner review; do not implement this revision yet.
 - Verification: the prior layout failed visibility checks for the final run-preview and
   leaderboard rows at 1440×900. Both now pass at 1440×900 and 1280×900, with every library
@@ -83,9 +88,9 @@ Current implementation target: **UI v0.2**
 ### Full UI review — awaiting approval
 
 - Requested by the owner: review all aspects of the UI and remove AI-template artifacts.
-- Review and reuse inventory: [ui-review-v0.2.md](mockups/ui-review-v0.2.md).
-- Requirement trace: [ui-requirements-trace-v0.2.md](mockups/ui-requirements-trace-v0.2.md).
-- Implementation handoff: [implementation-handoff-v0.2.md](mockups/implementation-handoff-v0.2.md)
+- Review and reuse inventory: [ui-review-v0.2.md](review/ui-review-v0.2.md).
+- Requirement trace: [ui-requirements-trace-v0.2.md](review/ui-requirements-trace-v0.2.md).
+- Implementation handoff: [implementation-handoff-v0.2.md](review/implementation-handoff-v0.2.md)
   with measured shell/layout values, component contracts, fixture shapes, formatting,
   keyboard behavior, state copy, scroller ownership, and acceptance checks.
 - Interaction mockup: [crypto-strategy-lab-v0.2-flows.html](mockups/crypto-strategy-lab-v0.2-flows.html)
@@ -96,7 +101,9 @@ Current implementation target: **UI v0.2**
   model/mapping separation, snapshot aggregate, random-search method and seed, no-trade and
   volume-gap states, documented ranking, and Bollinger/support-resistance overlays.
 - Additional components designed: select/dropdown menu, overflow menu, toast, tooltip,
-  weight control, square switch, progress, and date range picker. Notification center,
+  weight control, square switch, progress, and date range picker. Small states now cover
+  spinner/loading buttons, search clear, removable tags, table skeletons, toast actions,
+  inline retry, no-history metrics, and empty states with an action. Notification center,
   pagination, confirmation dialog, and a global search results page are deliberately not
   added because existing surfaces already cover them.
 - Status and metadata are unboxed; selectable strategy tags retain neutral outlines.
@@ -120,6 +127,78 @@ Current implementation target: **UI v0.2**
 - New file: the review record. No new dependencies or production frontend changes.
 - Approval: pending explicit owner approval of this revision.
 
+### Motion studies — awaiting approval
+
+- Requested: additional animation mockups for PR #22.
+- Version: UI v0.2 motion revision, 2026-12-10; status: changes-requested, awaiting review.
+- Artifact: [motion studies](mockups/crypto-strategy-lab-v0.2-motion.html).
+- Coverage: workspace tabs, evidence panel, acknowledgement toast, measured progress,
+  loading-to-results, and linked trade selection. Controls replay both endpoints; Reset
+  restores all samples. System and manual reduced motion preserve state changes.
+- Reuses the v0.2 tokens and components. Timings, focus behavior, reuse inventory, and
+  rejected alternative are in the [handoff](review/implementation-handoff-v0.2.md).
+- No new capability or production frontend changes in this revision. The earlier frontend
+  commit already present in PR #22 is separate from these artifacts; it is not UI approval.
+- Approval: pending explicit owner review; the UI implementation gate stays closed.
+- Verification: 36 browser assertions pass at 1440×900, 1280×800, 912×686, 800×686,
+  768×1024, and 390×844, including keyboard/focus, fixed table geometry, and both reduced
+  motion preferences. No browser console errors. Ubuntu/Docker `make docs` and `make spec`
+  pass. Static endpoints: [desktop capture](screenshots/v0.2/14-motion-1440.png).
+
+### UX research revision — awaiting approval
+
+- Requested: mock up the researched UX recommendations, 2026-12-10.
+- Version: UI v0.2 UX revision; status: changes-requested, awaiting explicit owner review.
+- Artifact: [interactive UX revision](mockups/crypto-strategy-lab-v0.2-ux.html).
+- Views: chart context and mismatch recovery; run lifecycle and early stopping; leaderboard
+  Top-K, explicit display sort, and result evidence. Text alternatives, technical disclosures,
+  persistent feedback, and reduced motion are included. The tabs are review navigation.
+- Captures: [context](screenshots/v0.2/15-ux-context-1440.png),
+  [paused run](screenshots/v0.2/16-ux-paused-1440.png), and
+  [results](screenshots/v0.2/17-ux-results-1440.png).
+- Reuse, rejected alternative, interaction contracts, research sources, and limitations
+  are recorded in the [handoff](review/implementation-handoff-v0.2.md).
+- Verification: 68 local browser assertions pass, including three observed regressions
+  verified failing before their fixes. All three views fit 1440×900, 1280×800, 768×1024,
+  390×844, and the zoom-equivalent 320×225 layout without page-width overflow. New controls
+  retain 44px targets. Keyboard, reduced motion, deep links, and persistent feedback pass.
+- The 320px check tests reflow, not actual browser zoom or production fixed-shell
+  conformance. The price series is illustrative; metadata absent from fixtures is explicit.
+  Figma import captures static endpoints. No production changes or business-task completion.
+- Approval: pending; `.openspec.yaml` remains `x-ui-approval: changes-requested`.
+- Local gates: Ubuntu/Docker `make docs` (75 Markdown files) and `make spec` pass.
+
+### UX consistency fixes — awaiting approval
+
+- Requested by the owner: fix the nine audited mockup issues; UI v0.2 remains
+  changes-requested, 2026-12-10. This request authorizes the narrow/short-window scrolling
+  exception to the original fixed-shell rule; it does not approve production UI.
+- Artifacts: [product mockup](mockups/crypto-strategy-lab-v0.2.html) and
+  [UX supplement](mockups/crypto-strategy-lab-v0.2-ux.html). All four workspaces and the
+  context, run, and results review views retain the existing design tokens.
+- Back/Forward preserves resumed runs and recovered context. Drawdown sorts by magnitude
+  in both artifacts. Invalid K retains the last applied subset while sorting; validation
+  waits for blur/Enter. The experiment identity column stays visible during table scrolling.
+- Combination policy exposes radio state and keyboard selection; Majority hides unused
+  weights. Toast expiry pauses during focus/hover, restarts afterward, and focused dismissal
+  returns to the active workspace tab. At ≤380px width or ≤480px height, the page can scroll
+  vertically instead of collapsing content behind the fixed shell.
+- Invalid trade-to-candle mappings are removed. The selected trade still updates its prices
+  and return; matching chart markers remain an incomplete runtime requirement, explicitly
+  labelled in the mockup and requirement trace. No candle timestamps are invented.
+- Verification: the [browser regression recipe](tests/verify-ux-v0.2.js) reproduced the
+  audited failures before fixes; all 23 assertions now pass. Another 56 layout cases pass
+  across 1440×900, 1280×800, 768×1024, 390×844, 320×225, 320×844, and 1440×400; two
+  focused-drawer visibility checks pass at 320×225. The standard shell remains fixed outside
+  the fallback. Ubuntu/Docker `make docs` (75 Markdown files), `make spec`, and
+  `git diff --check` pass. These local checks do not complete task 3.3.
+- Refreshed Backtest/selected-trade/Details and result captures; new review captures:
+  [320px reflow](screenshots/v0.2/18-reflow-320.png) and
+  [390px sticky identity](screenshots/v0.2/19-sticky-results-390.png).
+- Reuse inventory, rejected alternative, and contracts are in the
+  [handoff](review/implementation-handoff-v0.2.md). No new dependencies, tokens, APIs,
+  production code, or implementation checkboxes. Approval remains pending explicit review.
+
 ## UI v0.1 (historical)
 
 - Status: approved, superseded by v0.2 as the implementation target
@@ -137,12 +216,14 @@ Current implementation target: **UI v0.2**
 - Interactive product mockup: `docs/design/mockups/crypto-strategy-lab-v0.2.html`
 - Component and state sheet: `docs/design/mockups/crypto-strategy-lab-v0.2-spec.html`
 - Interaction flows: `docs/design/mockups/crypto-strategy-lab-v0.2-flows.html`
+- Motion studies: `docs/design/mockups/crypto-strategy-lab-v0.2-motion.html`
+- UX revision: `docs/design/mockups/crypto-strategy-lab-v0.2-ux.html`
 - Flow styles: `docs/design/mockups/crypto-strategy-lab-v0.2-flows.css`
 - Shared styles: `docs/design/mockups/crypto-strategy-lab-v0.2.css`
-- Screenshots: `docs/design/mockups/screens-v0.2/`
-- Full UI review: `docs/design/mockups/ui-review-v0.2.md`
-- Requirements trace: `docs/design/mockups/ui-requirements-trace-v0.2.md`
-- Implementation handoff: `docs/design/mockups/implementation-handoff-v0.2.md`
+- Screenshots: `docs/design/screenshots/v0.2/`
+- Full UI review: `docs/design/review/ui-review-v0.2.md`
+- Requirements trace: `docs/design/review/ui-requirements-trace-v0.2.md`
+- Implementation handoff: `docs/design/review/implementation-handoff-v0.2.md`
 - Tokens: `docs/design/mockups/design-tokens-v0.2.json`
 - Process: `docs/design/figma-workflow.md`
 
@@ -168,10 +249,11 @@ Current implementation target: **UI v0.2**
 - [x] The context bar is human-readable; technical provenance lives in the Details popover.
 - [x] Ranking scores and news classifications stay neutral; signed P&L keeps its semantic color.
 - [x] News uses a sentiment filter with counts and percentages, not a separate distribution card.
-- [x] The page and active view never scroll; panes, tables, lists, and compacted control strips do.
+- [x] The standard shell uses local scrollers; at ≤380px width or ≤480px height, vertical page scrolling keeps content reachable.
 - [x] At short heights, Backtest keeps a usable chart/trade area and a visible run action.
 - [x] Interactions do not show one thing selected while presenting another item's content.
 - [x] Additional components are designed only where a spec needs them; redundant patterns are listed as not added.
+- [x] Small states cover loading, empty, error, no-history, and recovery actions without fake values.
 - [x] Interaction flows link to prototype states and label wired, representative, and backend-required steps.
 
 ## Approval template
