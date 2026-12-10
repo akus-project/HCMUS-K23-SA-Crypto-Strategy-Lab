@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Crypto Strategy Lab — UI v0.2 — Motion studies</title>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="crypto-strategy-lab-v0.2.css" />
+    <style>
+      html, body { height: auto; }
+      .motion-page { max-width: 1600px; margin: auto; padding: 24px; }
+      .motion-page h1 { margin: 8px 0; font-size: 28px; letter-spacing: -.03em; }
+      .motion-page h2 { margin: 0; font-size: 16px; }
+      .motion-page p { color: var(--muted); }
+      .motion-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin: 16px 0 24px; }
+      .motion-toolbar label { display: flex; align-items: center; min-height: 44px; gap: 8px; }
+      .motion-toolbar input { accent-color: var(--accent); }
+      .motion-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+      .motion-study { min-width: 0; border-top: 1px solid var(--line-strong); padding-top: 16px; scroll-margin-top: 16px; }
+      .motion-meta { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 8px; font: 12px var(--mono); color: var(--faint); }
+      .motion-study > p { min-height: 40px; margin: 8px 0 16px; font-size: 12px; }
+      .motion-stage { position: relative; height: 200px; overflow: hidden; background: var(--panel); border: 1px solid var(--line); padding: 16px; }
+      .motion-actions { display: flex; gap: 8px; margin-top: 12px; }
+      .motion-page button { min-height: 44px; }
+      .motion-note { margin: 12px 0 0; font-size: 12px; }
+      .motion-tabs { display: flex; position: relative; width: 100%; border-bottom: 1px solid var(--line); }
+      .motion-tabs button { width: 50%; border: 0; background: none; }
+      .motion-tab-ink { position: absolute; bottom: 0; left: 0; height: 2px; width: 50%; background: var(--paper); transition: transform 150ms cubic-bezier(.2,.8,.2,1); }
+      .motion-study[data-active="true"] .motion-tab-ink { transform: translateX(100%); }
+      .motion-panel { padding-top: 20px; }
+      .motion-panel strong, .motion-panel span { display: block; }
+      .motion-panel span { margin-top: 8px; color: var(--muted); font-size: 12px; }
+      .motion-enter { animation: motion-enter 150ms cubic-bezier(.2,.8,.2,1); }
+      @keyframes motion-enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+      .motion-drawer { position: absolute; inset: 0 0 0 auto; width: min(280px, 100%); padding: 16px; border-left: 1px solid var(--line-strong); background: var(--panel-raised); transform: translateX(100%); visibility: hidden; transition: transform 200ms cubic-bezier(.2,.8,.2,1), visibility 0s linear 200ms; }
+      .motion-study[data-active="true"] .motion-drawer { transform: none; visibility: visible; transition-delay: 0s; }
+      .motion-drawer header { display: flex; align-items: center; justify-content: space-between; }
+      .motion-drawer dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 12px; }
+      .motion-drawer dd { margin: 0; font-family: var(--mono); }
+      .motion-toast { margin-top: 24px; opacity: 0; transform: translateY(-8px); visibility: hidden; transition: opacity 150ms cubic-bezier(.2,.8,.2,1), transform 150ms cubic-bezier(.2,.8,.2,1), visibility 150ms; }
+      .motion-study[data-active="true"] .motion-toast { opacity: 1; transform: none; visibility: visible; }
+      .motion-progress { margin-top: 24px; }
+      .motion-progress .progress-track, .motion-progress .progress-fill { border-radius: 0; }
+      .motion-progress .progress-fill { width: 31%; transition: width 200ms cubic-bezier(.2,.8,.2,1); }
+      .motion-study[data-active="true"] .motion-progress .progress-fill { width: 60%; }
+      .motion-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 14px; }
+      .motion-table th, .motion-table td { height: 44px; padding: 4px 8px; text-align: left; border-bottom: 1px solid var(--line); }
+      .motion-table th { font-size: 12px; font-weight: 500; color: var(--faint); }
+      .motion-table td:last-child { font-family: var(--mono); }
+      .motion-skeleton { display: block; width: 80%; height: 12px; background: var(--panel-strong); }
+      .motion-trades { display: flex; gap: 8px; }
+      .motion-trades button { flex: 1; border: 0; border-bottom: 2px solid transparent; background: none; }
+      .motion-trades button[aria-pressed="true"] { border-color: var(--accent); }
+      .motion-chart { width: 100%; height: 110px; }
+      .motion-chart path { fill: none; stroke: var(--line-strong); stroke-width: 2; }
+      .motion-marker { fill: var(--panel); stroke: var(--accent); stroke-width: 2; transition: transform 150ms cubic-bezier(.2,.8,.2,1); }
+      .motion-study[data-active="true"] .motion-marker { transform: translate(100px, -28px); }
+      .motion-page footer { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 12px; font-size: 12px; color: var(--muted); }
+      .motion-page[data-reduced="true"] *, .motion-page[data-reduced="true"] *::before, .motion-page[data-reduced="true"] *::after { animation: none !important; transition: none !important; }
+      @media (max-width: 1199px) { .motion-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+      @media (max-width: 639px) { .motion-page { padding: 16px; } .motion-grid { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <main class="motion-page" data-reduced="false">
+      <header>
+        <span class="badge">UI v0.2 · motion revision awaiting approval</span>
+        <h1>Small movements, clear state changes.</h1>
+        <p>Six interaction studies for the instrument ledger. Select a control to play a transition; select it again to return.</p>
+        <nav class="spec-links" aria-label="UI v0.2 artifacts">
+          <a href="crypto-strategy-lab-v0.2.html">Product mockup</a>
+          <a href="crypto-strategy-lab-v0.2-spec.html">Component sheet</a>
+          <a href="crypto-strategy-lab-v0.2-flows.html">Interaction flows</a>
+        </nav>
+      </header>
+      <div class="motion-toolbar">
+        <button class="btn btn-secondary" id="motion-reset" type="button">Reset all studies</button>
+        <label><input type="checkbox" id="motion-reduce" /> Reduce motion</label>
+        <span class="motion-note" id="motion-preference" role="status"></span>
+      </div>
+      <div class="motion-grid">
+        <article class="motion-study" id="motion-tabs" data-active="false">
+          <div class="motion-meta"><span>01 / Navigation</span><span>150ms</span></div>
+          <h2>Workspace selection</h2>
+          <p>The underline moves to the selected view. Content enters once; the surrounding shell stays still.</p>
+          <div class="motion-stage">
+            <div class="motion-tabs" role="tablist" aria-label="Discovery motion study">
+              <button type="button" role="tab" id="build-tab" aria-controls="motion-tab-panel" aria-selected="true">Build &amp; run</button>
+              <button type="button" role="tab" id="leaderboard-tab" aria-controls="motion-tab-panel" aria-selected="false" tabindex="-1">Leaderboard</button>
+              <span class="motion-tab-ink" aria-hidden="true"></span>
+            </div>
+            <div class="motion-panel" id="motion-tab-panel" role="tabpanel" aria-labelledby="build-tab" tabindex="0"><strong>Compose a strategy</strong><span>Library, composer, run inspector</span></div>
+          </div>
+          <p class="motion-note">Click a tab or use Arrow keys, Home, and End.</p>
+        </article>
+        <article class="motion-study" id="motion-details" data-active="false">
+          <div class="motion-meta"><span>02 / Context</span><span>200ms</span></div>
+          <h2>Evidence panel</h2>
+          <p>A short slide reveals provenance. Closing returns focus to Details; the chart keeps its place.</p>
+          <div class="motion-stage">
+            <strong>BTCUSDT / 5m</strong><p>Sample context</p>
+            <button class="btn btn-secondary" id="details-open" type="button" aria-controls="motion-drawer" aria-expanded="false">Details</button>
+            <section class="motion-drawer" id="motion-drawer" aria-label="Sample evidence" aria-hidden="true" inert>
+              <header><strong>Evidence</strong><button class="btn btn-ghost" id="details-close" type="button">Close</button></header>
+              <dl><dt>Strategy</dt><dd>MA + RSI v3</dd><dt>Dataset</dt><dd>9f2c…a71e</dd><dt>Seed</dt><dd>42</dd></dl>
+            </section>
+          </div>
+          <p class="motion-note">Non-modal. Close or Escape returns to the trigger.</p>
+        </article>
+        <article class="motion-study" id="motion-notice" data-active="false">
+          <div class="motion-meta"><span>03 / Feedback</span><span>150ms</span></div>
+          <h2>Transient acknowledgement</h2>
+          <p>The notice enters from above without shifting the workspace. Persistent errors belong inline.</p>
+          <div class="motion-stage">
+            <span class="muted">Workspace remains available</span>
+            <div class="toast motion-toast" aria-hidden="true" inert><span class="toast-marker"></span><div><strong>Pause requested</strong><span>At the next candidate boundary.</span></div><button class="btn btn-ghost" id="notice-close" type="button">Close</button></div>
+            <span class="sr-only" id="notice-status" role="status"></span>
+          </div>
+          <div class="motion-actions"><button class="btn btn-secondary" id="notice-toggle" type="button">Show notice</button></div>
+        </article>
+        <article class="motion-study" id="motion-progress" data-active="false">
+          <div class="motion-meta"><span>04 / Run inspector</span><span>200ms</span></div>
+          <h2>Measured progress</h2>
+          <p>The fill catches up to a received count. Numbers change immediately, without counting through invented results.</p>
+          <div class="motion-stage">
+            <strong>Random search · sample run</strong>
+            <div class="progress motion-progress"><div class="progress-meta"><span>Tested</span><span id="progress-count">37 / 120</span></div><div class="progress-track" role="progressbar" aria-label="Sample candidates tested" aria-valuemin="0" aria-valuemax="120" aria-valuenow="37"><div class="progress-fill"></div></div></div>
+            <p class="motion-note">Only the supplied value is interpolated visually.</p>
+          </div>
+          <div class="motion-actions"><button class="btn btn-secondary" id="progress-toggle" type="button">Apply sample update</button></div>
+        </article>
+        <article class="motion-study" id="motion-loading" data-active="false">
+          <div class="motion-meta"><span>05 / Async content</span><span>150ms</span></div>
+          <h2>Loading to results</h2>
+          <p>Rows fade in within the reserved table height. The header and surrounding layout stay anchored.</p>
+          <div class="motion-stage">
+            <table class="motion-table" aria-label="Sample leaderboard" aria-busy="true"><thead><tr><th>Strategy</th><th>Score</th></tr></thead><tbody id="motion-rows"><tr><td><span class="motion-skeleton"></span></td><td><span class="motion-skeleton"></span></td></tr><tr><td><span class="motion-skeleton"></span></td><td><span class="motion-skeleton"></span></td></tr></tbody></table>
+            <span class="sr-only" id="loading-status" role="status">Loading sample results.</span>
+          </div>
+          <div class="motion-actions"><button class="btn btn-secondary" id="loading-toggle" type="button">Show sample results</button></div>
+        </article>
+        <article class="motion-study" id="motion-trade" data-active="false">
+          <div class="motion-meta"><span>06 / Chart linkage</span><span>150ms</span></div>
+          <h2>Trade selection</h2>
+          <p>Entry and exit highlights move together. Candles and prices stay fixed while selection changes.</p>
+          <div class="motion-stage">
+            <div class="motion-trades" aria-label="Sample trades"><button type="button" aria-pressed="true">Trade #18</button><button type="button" aria-pressed="false">Trade #19</button></div>
+            <svg class="motion-chart" viewBox="0 0 300 110" role="img" aria-label="Illustrative chart with trade 18 entry and exit highlighted"><path d="M0 84L24 68L48 74L72 54L100 62L124 40L152 48L176 26L200 34L224 18L248 30L272 16L300 22" /><g class="motion-marker"><circle cx="48" cy="74" r="5" /><circle cx="100" cy="62" r="5" /></g></svg>
+          </div>
+          <p class="motion-note" id="trade-status" role="status">Trade #18 entry and exit selected.</p>
+        </article>
+      </div>
+      <footer>Deterministic sample states only. No requests, run execution, live prices, or automatic playback. Reduced motion preserves every state change. Import the static endpoints into Figma; this HTML is the motion reference.</footer>
+    </main>
+    <script>
+      const root = document.querySelector('.motion-page');
+      const preference = matchMedia('(prefers-reduced-motion: reduce)');
+      const reduce = document.querySelector('#motion-reduce');
+      function syncMotion() {
+        root.dataset.reduced = String(reduce.checked || preference.matches);
+        document.querySelector('#motion-preference').textContent = preference.matches
+          ? 'System reduced motion is active.' : reduce.checked ? 'Motion off; state changes remain.' : '150 / 200ms · ease-out';
+      }
+      reduce.addEventListener('change', syncMotion);
+      preference.addEventListener('change', syncMotion);
+      syncMotion();
+      function setStudy(id, active) {
+        document.getElementById(id).dataset.active = String(active);
+      }
+      function enter(element) {
+        element.classList.remove('motion-enter');
+        void element.offsetWidth;
+        element.classList.add('motion-enter');
+      }
+      const tabs = [...document.querySelectorAll('.motion-tabs button')];
+      function selectTab(index) {
+        setStudy('motion-tabs', index === 1);
+        tabs.forEach((tab, i) => { tab.setAttribute('aria-selected', String(i === index)); tab.tabIndex = i === index ? 0 : -1; });
+        const panel = document.querySelector('#motion-tab-panel');
+        panel.setAttribute('aria-labelledby', tabs[index].id);
+        panel.innerHTML = index ? '<strong>Compare completed experiments</strong><span>Official ranks and raw metrics</span>' : '<strong>Compose a strategy</strong><span>Library, composer, run inspector</span>';
+        enter(panel);
+      }
+      tabs.forEach((tab, index) => {
+        tab.onclick = () => selectTab(index);
+        tab.onkeydown = event => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+          event.preventDefault();
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - index;
+          selectTab(next); tabs[next].focus();
+        };
+      });
+      const drawer = document.querySelector('#motion-drawer');
+      const details = document.querySelector('#details-open');
+      function showDetails(open, restoreFocus = true) {
+        setStudy('motion-details', open); drawer.inert = !open; drawer.setAttribute('aria-hidden', String(!open)); details.setAttribute('aria-expanded', String(open));
+        if (open) document.querySelector('#details-close').focus();
+        else if (restoreFocus) details.focus();
+      }
+      details.onclick = () => showDetails(true);
+      document.querySelector('#details-close').onclick = () => showDetails(false);
+      document.querySelector('#motion-details').onkeydown = event => { if (event.key === 'Escape' && !drawer.inert) { event.preventDefault(); showDetails(false); } };
+      function showNotice(open, restoreFocus = false) {
+        setStudy('motion-notice', open);
+        const notice = document.querySelector('.motion-toast');
+        notice.inert = !open; notice.setAttribute('aria-hidden', String(!open));
+        document.querySelector('#notice-status').textContent = open ? 'Pause requested. At the next candidate boundary.' : '';
+        document.querySelector('#notice-toggle').textContent = open ? 'Hide notice' : 'Show notice';
+        if (restoreFocus) document.querySelector('#notice-toggle').focus();
+      }
+      document.querySelector('#notice-toggle').onclick = () => showNotice(document.querySelector('#motion-notice').dataset.active !== 'true');
+      document.querySelector('#notice-close').onclick = () => showNotice(false, true);
+      function updateProgress(active) {
+        setStudy('motion-progress', active);
+        document.querySelector('#progress-count').textContent = active ? '72 / 120' : '37 / 120';
+        document.querySelector('[role="progressbar"]').setAttribute('aria-valuenow', active ? '72' : '37');
+        document.querySelector('#progress-toggle').textContent = active ? 'Restore sample count' : 'Apply sample update';
+      }
+      document.querySelector('#progress-toggle').onclick = () => updateProgress(document.querySelector('#motion-progress').dataset.active !== 'true');
+      function showResults(loaded) {
+        setStudy('motion-loading', loaded);
+        const rows = document.querySelector('#motion-rows');
+        rows.innerHTML = loaded ? '<tr><td>MA + RSI</td><td>92.4</td></tr><tr><td>Bollinger Bands</td><td>88.1</td></tr>' : '<tr><td><span class="motion-skeleton"></span></td><td><span class="motion-skeleton"></span></td></tr>'.repeat(2);
+        rows.closest('table').setAttribute('aria-busy', String(!loaded));
+        document.querySelector('#loading-status').textContent = loaded ? 'Two sample results loaded.' : 'Loading sample results.';
+        document.querySelector('#loading-toggle').textContent = loaded ? 'Restore loading state' : 'Show sample results';
+        if (loaded) enter(rows);
+      }
+      document.querySelector('#loading-toggle').onclick = () => showResults(document.querySelector('#motion-loading').dataset.active !== 'true');
+      const trades = [...document.querySelectorAll('.motion-trades button')];
+      function selectTrade(index) {
+        setStudy('motion-trade', index === 1);
+        trades.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+        document.querySelector('#trade-status').textContent = `Trade #${18 + index} entry and exit selected.`;
+        document.querySelector('.motion-chart').setAttribute('aria-label', `Illustrative chart with trade ${18 + index} entry and exit highlighted`);
+      }
+      trades.forEach((button, index) => { button.onclick = () => selectTrade(index); });
+      document.querySelector('#motion-reset').onclick = () => { selectTab(0); showDetails(false, false); showNotice(false); updateProgress(false); showResults(false); selectTrade(0); };
+    </script>
+  </body>
+</html>

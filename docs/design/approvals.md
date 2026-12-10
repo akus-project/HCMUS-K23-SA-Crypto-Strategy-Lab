@@ -122,6 +122,24 @@ Current implementation target: **UI v0.2**
 - New file: the review record. No new dependencies or production frontend changes.
 - Approval: pending explicit owner approval of this revision.
 
+### Motion studies — awaiting approval
+
+- Requested: additional animation mockups for PR #22.
+- Version: UI v0.2 motion revision, 2026-12-10; status: changes-requested, awaiting review.
+- Artifact: [motion studies](mockups/crypto-strategy-lab-v0.2-motion.html).
+- Coverage: workspace tabs, evidence panel, acknowledgement toast, measured progress,
+  loading-to-results, and linked trade selection. Controls replay both endpoints; Reset
+  restores all samples. System and manual reduced motion preserve state changes.
+- Reuses the v0.2 tokens and components. Timings, focus behavior, reuse inventory, and
+  rejected alternative are in the [handoff](mockups/implementation-handoff-v0.2.md).
+- No new capability or production frontend changes in this revision. The earlier frontend
+  commit already present in PR #22 is separate from these artifacts; it is not UI approval.
+- Approval: pending explicit owner review; the UI implementation gate stays closed.
+- Verification: 36 browser assertions pass at 1440×900, 1280×800, 912×686, 800×686,
+  768×1024, and 390×844, including keyboard/focus, fixed table geometry, and both reduced
+  motion preferences. No browser console errors. Ubuntu/Docker `make docs` and `make spec`
+  pass. Static endpoints: [desktop capture](mockups/screens-v0.2/14-motion-1440.png).
+
 ## UI v0.1 (historical)
 
 - Status: approved, superseded by v0.2 as the implementation target
@@ -139,6 +157,7 @@ Current implementation target: **UI v0.2**
 - Interactive product mockup: `docs/design/mockups/crypto-strategy-lab-v0.2.html`
 - Component and state sheet: `docs/design/mockups/crypto-strategy-lab-v0.2-spec.html`
 - Interaction flows: `docs/design/mockups/crypto-strategy-lab-v0.2-flows.html`
+- Motion studies: `docs/design/mockups/crypto-strategy-lab-v0.2-motion.html`
 - Flow styles: `docs/design/mockups/crypto-strategy-lab-v0.2-flows.css`
 - Shared styles: `docs/design/mockups/crypto-strategy-lab-v0.2.css`
 - Screenshots: `docs/design/mockups/screens-v0.2/`

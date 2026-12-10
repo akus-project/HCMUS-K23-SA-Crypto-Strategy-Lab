@@ -355,7 +355,9 @@ full-height workspace, compact headers, and refinements in
 `docs/design/mockups/ui-review-v0.2.md` are awaiting approval as recorded in
 `docs/design/approvals.md`; the measured implementation contract is
 `docs/design/mockups/implementation-handoff-v0.2.md`; frontend
-implementation remains gated until re-approval. Any material layout, component, or feature
+implementation remains gated until re-approval. The additional animation reference is
+`docs/design/mockups/crypto-strategy-lab-v0.2-motion.html`; its reuse inventory, timing,
+focus, and reduced-motion contracts are in the handoff. Any material layout, component, or feature
 change requires a new approval. UI
 v0.1 is historical; the five demo screens are a feature inventory, not the visual source of
 truth.

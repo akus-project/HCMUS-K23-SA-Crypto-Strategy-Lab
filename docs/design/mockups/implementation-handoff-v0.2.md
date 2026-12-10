@@ -253,6 +253,36 @@ search results page. The run ledger, pipeline drawer, toasts, scrolling lists, a
 command already cover those needs. Add a confirmation dialog only when a destructive action
 enters scope.
 
+### Motion studies — awaiting approval
+
+Review [the motion studies](crypto-strategy-lab-v0.2-motion.html). Each section has a deep
+link: `#motion-tabs`, `#motion-details`, `#motion-notice`, `#motion-progress`,
+`#motion-loading`, and `#motion-trade`. The HTML is the motion reference; import its static
+endpoints into Figma. A screenshot cannot convey timing.
+
+| Transition | Timing | State and focus contract |
+|---|---|---|
+| Workspace tabs | 150ms | Underline moves; panel enters 4px; arrows/Home/End select and focus tabs |
+| Evidence panel | 200ms | Panel slides in; Close/Escape returns focus; hidden panel is inert |
+| Acknowledgement | 150ms | Notice fades/slides 8px; status is announced; close restores trigger focus |
+| Progress update | 200ms | Fill follows supplied count; text and ARIA update immediately |
+| Loading to rows | 150ms | Two sample rows fade in; table height stays fixed; busy state clears |
+| Trade selection | 150ms | Entry/exit highlights move together; series and prices stay fixed |
+
+- Reuse inventory: `crypto-strategy-lab-v0.2.css` provides surfaces, buttons, toast,
+  progress, typography, and focus rules; `design-tokens-v0.2.json` provides 150/200ms
+  durations and `cubic-bezier(.2,.8,.2,1)`. No palette, type, or spacing scale changes.
+- New file: `crypto-strategy-lab-v0.2-motion.html`, isolating replay controls from product
+  actions. Rejected: adding automatic run simulations to the product mockup; that could
+  imply backend execution. No dependencies, APIs, or production code changes; nothing deleted.
+- All transitions are user-triggered and reversible. Reset restores initial samples.
+  No timers or autonomous progress. The toast persists for inspection; the product's
+  six-second dismissal contract remains in the component section above.
+- System reduced motion or the review checkbox removes all animation while preserving
+  state, keyboard behavior, and announcements. The checkbox cannot override the system.
+- This supplement refines existing components and task 3.3; it does not complete that
+  implementation task or authorize frontend changes. Approval remains changes-requested.
+
 ## 4. Fixture shapes
 
 These are illustrative shapes for deterministic fixtures and tests, not API schemas.

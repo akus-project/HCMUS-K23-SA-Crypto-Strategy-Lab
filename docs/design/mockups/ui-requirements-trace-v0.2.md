@@ -167,6 +167,7 @@ Source: [market-data spec](../../../openspec/changes/bootstrap-crypto-strategy-l
 | Toast action / inline retry | Designed | Pause notice; chart and request errors |
 | No-history metric | Designed | Metric tile with a missing series; never a flat line |
 | Empty state with action | Designed | Leaderboard empty state offers Run backtest |
+| Motion and reduced motion | Interactive specimens | [Six motion studies](crypto-strategy-lab-v0.2-motion.html): tabs, evidence, notice, progress, loading, and trade selection; no backend behavior claimed |
 | Notification center / bell | Not added | Run ledger, pipeline drawer, and toasts already report status |
 | Pagination | Not added | Tables and lists scroll; virtualize the news list when needed |
 | Confirmation dialog | Not added | No destructive action is in scope; add one when it is |
@@ -193,6 +194,12 @@ Source: [market-data spec](../../../openspec/changes/bootstrap-crypto-strategy-l
 
 ## Verification evidence
 
+- Motion supplement: 36 browser assertions across 1440×900, 1280×800, 912×686, 800×686,
+  768×1024, and 390×844. Keyboard tabs, panel/notice focus return, status and busy state,
+  count consistency, fixed table headers, linked markers, reset, and system/manual reduced
+  motion pass. No overflow, clipped study content, or console errors.
+  [Desktop endpoint capture](screens-v0.2/14-motion-1440.png). Ubuntu/Docker `make docs`
+  and `make spec` pass. These local checks do not complete task 3.3.
 - Layout: 35 page/viewport cases, 295 assertions. No page or active-view scrolling; usable
   main-component height; current-page state; unboxed status; reachable table rows/columns;
   visible sort control; visible run action; Discovery full-height content; Realtime overlay
@@ -210,4 +217,5 @@ Source: [market-data spec](../../../openspec/changes/bootstrap-crypto-strategy-l
   context ranges and filters apply, and no console errors appear.
 - No console errors. `openspec validate` and the Markdown link check pass.
 
-Approval remains in [approvals.md](../approvals.md). The production React app is unchanged.
+Approval remains in [approvals.md](../approvals.md). This motion supplement does not change
+the production React app; PR #22 also contains an earlier frontend commit outside this pass.
