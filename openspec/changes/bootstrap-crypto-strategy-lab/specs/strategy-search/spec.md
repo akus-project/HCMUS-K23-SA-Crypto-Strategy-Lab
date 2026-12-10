@@ -60,6 +60,12 @@ SHALL NOT run a search without a stop condition.
 - **WHEN** a run reaches its configured maximum duration
 - **THEN** the run stops and reports a completed state
 
+#### Scenario: Time limit while skipping a duplicate
+
+- **GIVEN** a run has already tested a candidate and has a maximum duration
+- **WHEN** that candidate reappears at or after the deadline
+- **THEN** the run stops for the duration limit without retesting the candidate
+
 #### Scenario: No improvement limit
 
 - **WHEN** the configured number of consecutive tested candidates fails to improve the best result
