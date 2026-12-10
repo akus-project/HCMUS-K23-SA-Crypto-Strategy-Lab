@@ -56,6 +56,7 @@ operations:
     guidance:
       - "Read the relevant implementation, tests, and conventions before writing. Reuse existing code before adding new code."
       - "For UI work, verify an approved mockup is recorded in docs/design/approvals.md. If approval is pending or changes-requested, stop and ask; do not start frontend implementation."
+      - "For React implementation and review, read web/AGENTS.md and apply its Vite, chart lifecycle, and verification guidance."
       - "Run appropriate local checks in Ubuntu/Docker; record results. Run required GitHub Actions checks before marking implementation tasks complete."
       - "Make the smallest diff that satisfies the current task. Do not refactor, rename, reformat, or upgrade dependencies unless the task requires it."
       - "Never weaken, skip, or delete a test to make a change pass. Never mock a service that does not exist to make an integration appear to work."
