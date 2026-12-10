@@ -79,7 +79,9 @@ web:
 	@curl -fsS "$${WEB_SMOKE_URL:-http://$${HOST_BIND_IP:-127.0.0.1}:4173/}" > /dev/null
 
 docs:
-	@$(TOOLS) $(PYTHON) /workspace/scripts/check_docs.py --root /workspace
+	@$(COMPOSE) --profile tools run --rm --no-deps \
+	  --volume "$(CURDIR)/web:/workspace/web:ro" \
+	  validator $(PYTHON) /workspace/scripts/check_docs.py --root /workspace
 
 validate:
 	@$(MAKE) spec
