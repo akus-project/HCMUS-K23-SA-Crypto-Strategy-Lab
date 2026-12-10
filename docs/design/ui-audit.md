@@ -8,13 +8,13 @@ this document owns the visual direction.
 system supersedes the dark v0.1 direction described below. The UI pack lives under
 [`mockups/`](mockups/): the
 [component and state sheet](mockups/crypto-strategy-lab-v0.2-spec.html),
-[tokens](mockups/design-tokens-v0.2.json), [review](mockups/ui-review-v0.2.md),
-[requirements trace](mockups/ui-requirements-trace-v0.2.md),
-[implementation handoff](mockups/implementation-handoff-v0.2.md), and
+[tokens](mockups/design-tokens-v0.2.json), [review](review/ui-review-v0.2.md),
+[requirements trace](review/ui-requirements-trace-v0.2.md),
+[implementation handoff](review/implementation-handoff-v0.2.md), and
 [interaction flows](mockups/crypto-strategy-lab-v0.2-flows.html). The v0.1 material below
 is historical.
 
-The latest full UI review is [ui-review-v0.2.md](mockups/ui-review-v0.2.md). Its legibility,
+The latest full UI review is [ui-review-v0.2.md](review/ui-review-v0.2.md). Its legibility,
 metadata, interaction, and responsive refinements are awaiting owner approval; they do
 not authorize changes to the production React app.
 

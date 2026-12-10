@@ -1,12 +1,12 @@
 # UI v0.2 requirements trace
 
 Scope: the Figma-importable mockup at
-[crypto-strategy-lab-v0.2.html](crypto-strategy-lab-v0.2.html), the
+[crypto-strategy-lab-v0.2.html](../mockups/crypto-strategy-lab-v0.2.html), the
 component/state sheet, and the design rules. This is a design review, not evidence that the
 production React app implements these behaviors. Implementation measurements and contracts
 are in [implementation-handoff-v0.2.md](implementation-handoff-v0.2.md); deep-linked
 interaction states are in
-[crypto-strategy-lab-v0.2-flows.html](crypto-strategy-lab-v0.2-flows.html).
+[crypto-strategy-lab-v0.2-flows.html](../mockups/crypto-strategy-lab-v0.2-flows.html).
 
 Status values:
 
@@ -167,7 +167,7 @@ Source: [market-data spec](../../../openspec/changes/bootstrap-crypto-strategy-l
 | Toast action / inline retry | Designed | Pause notice; chart and request errors |
 | No-history metric | Designed | Metric tile with a missing series; never a flat line |
 | Empty state with action | Designed | Leaderboard empty state offers Run backtest |
-| Motion and reduced motion | Interactive specimens | [Six motion studies](crypto-strategy-lab-v0.2-motion.html): tabs, evidence, notice, progress, loading, and trade selection; no backend behavior claimed |
+| Motion and reduced motion | Interactive specimens | [Six motion studies](../mockups/crypto-strategy-lab-v0.2-motion.html): tabs, evidence, notice, progress, loading, and trade selection; no backend behavior claimed |
 | Notification center / bell | Not added | Run ledger, pipeline drawer, and toasts already report status |
 | Pagination | Not added | Tables and lists scroll; virtualize the news list when needed |
 | Confirmation dialog | Not added | No destructive action is in scope; add one when it is |
@@ -194,14 +194,14 @@ Source: [market-data spec](../../../openspec/changes/bootstrap-crypto-strategy-l
 
 ## Verification evidence
 
-- Consistency pass: [reusable browser recipe](verify-ux-v0.2.js) covers the nine audit
+- Consistency pass: [reusable browser recipe](../tests/verify-ux-v0.2.js) covers the nine audit
   findings. Earlier marker-ring and universal fixed-shell evidence below is historical,
   superseded by truthful marker withholding and the narrow/short-window fallback.
 - This pass: all 23 regression assertions, 56 layout cases across seven viewport sizes,
   and two short-window drawer-focus visibility checks pass locally. Reviewed captures:
-  [320px reflow](screens-v0.2/18-reflow-320.png) and
-  [sticky experiment identity](screens-v0.2/19-sticky-results-390.png).
-- UX supplement: [review artifact](crypto-strategy-lab-v0.2-ux.html), with 68 local browser
+  [320px reflow](../screenshots/v0.2/18-reflow-320.png) and
+  [sticky experiment identity](../screenshots/v0.2/19-sticky-results-390.png).
+- UX supplement: [review artifact](../mockups/crypto-strategy-lab-v0.2-ux.html), with 68 local browser
   assertions across context recovery, pause/resume, stop reasons, failure, Top-K-before-sort,
   official ranks, missing evidence, validation, selection consistency, deep links, keyboard,
   reduced motion, and 15 view/viewport cases. The 320×225 case is zoom-equivalent reflow,
@@ -212,7 +212,7 @@ Source: [market-data spec](../../../openspec/changes/bootstrap-crypto-strategy-l
   768×1024, and 390×844. Keyboard tabs, panel/notice focus return, status and busy state,
   count consistency, fixed table headers, linked markers, reset, and system/manual reduced
   motion pass. No overflow, clipped study content, or console errors.
-  [Desktop endpoint capture](screens-v0.2/14-motion-1440.png). Ubuntu/Docker `make docs`
+  [Desktop endpoint capture](../screenshots/v0.2/14-motion-1440.png). Ubuntu/Docker `make docs`
   and `make spec` pass. These local checks do not complete task 3.3.
 - Layout: 35 page/viewport cases, 295 assertions. No page or active-view scrolling; usable
   main-component height; current-page state; unboxed status; reachable table rows/columns;

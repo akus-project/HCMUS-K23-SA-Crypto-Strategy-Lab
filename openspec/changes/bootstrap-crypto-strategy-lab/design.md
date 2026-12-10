@@ -352,9 +352,9 @@ subscription/account chrome. The audit and screen blueprints live in
 `docs/design/approvals.md`, and the change's `.openspec.yaml` carries
 `x-ui-approval: changes-requested` and `x-ui-version: v0.2`. The subsequent Discovery
 full-height workspace, compact headers, and refinements in
-`docs/design/mockups/ui-review-v0.2.md` are awaiting approval as recorded in
+`docs/design/review/ui-review-v0.2.md` are awaiting approval as recorded in
 `docs/design/approvals.md`; the measured implementation contract is
-`docs/design/mockups/implementation-handoff-v0.2.md`; frontend
+`docs/design/review/implementation-handoff-v0.2.md`; frontend
 implementation remains gated until re-approval. The additional animation reference is
 `docs/design/mockups/crypto-strategy-lab-v0.2-motion.html`; its reuse inventory, timing,
 focus, and reduced-motion contracts are in the handoff. The UX research supplement is

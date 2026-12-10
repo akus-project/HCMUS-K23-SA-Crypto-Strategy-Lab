@@ -12,6 +12,7 @@ interaction. Purely backend changes do not need it.
 
 | Artifact | Purpose |
 |---|---|
+| `docs/design/README.md` | Entry point for mockups, reviews, screenshots, and browser checks |
 | `docs/design/ui-audit.md` | Current-screen audit, direction, tokens, screen blueprints |
 | `docs/design/mockups/crypto-strategy-lab-v0.2.html` | High-fidelity, Figma-importable mockup |
 | `docs/design/mockups/crypto-strategy-lab-v0.2-flows.html` | Interaction storyboard with deep-linked prototype states |

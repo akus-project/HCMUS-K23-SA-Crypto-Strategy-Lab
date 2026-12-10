@@ -12,7 +12,7 @@ approval.
 2. [approvals.md](../approvals.md) and
    [ui-requirements-trace-v0.2.md](ui-requirements-trace-v0.2.md) own approved scope and
    open decisions.
-3. The mockup and [crypto-strategy-lab-v0.2-spec.html](crypto-strategy-lab-v0.2-spec.html)
+3. The mockup and [crypto-strategy-lab-v0.2-spec.html](../mockups/crypto-strategy-lab-v0.2-spec.html)
    own visual composition.
 4. This document owns measurements, component contracts, fixtures, and implementation
    order. Stop and ask when it conflicts with 1–3.
@@ -21,12 +21,12 @@ approval.
 
 | Artifact | Use |
 |---|---|
-| `crypto-strategy-lab-v0.2.html` | Interactive product composition and sample fixtures |
-| `crypto-strategy-lab-v0.2-spec.html` | Component/state sheet, layout, formatting, keyboard |
-| `crypto-strategy-lab-v0.2.css` | Tokens and the current visual implementation |
-| `crypto-strategy-lab-v0.2-flows.html` | Interaction storyboard with deep-linked prototype states |
-| `crypto-strategy-lab-v0.2-flows.css` | Flow page layout and status markers |
-| `design-tokens-v0.2.json` | Color, type, spacing, radius, motion, shell sizes |
+| `../mockups/crypto-strategy-lab-v0.2.html` | Interactive product composition and sample fixtures |
+| `../mockups/crypto-strategy-lab-v0.2-spec.html` | Component/state sheet, layout, formatting, keyboard |
+| `../mockups/crypto-strategy-lab-v0.2.css` | Tokens and the current visual implementation |
+| `../mockups/crypto-strategy-lab-v0.2-flows.html` | Interaction storyboard with deep-linked prototype states |
+| `../mockups/crypto-strategy-lab-v0.2-flows.css` | Flow page layout and status markers |
+| `../mockups/design-tokens-v0.2.json` | Color, type, spacing, radius, motion, shell sizes |
 | `ui-review-v0.2.md` | Visual audit and the changes that removed template artifacts |
 | `ui-requirements-trace-v0.2.md` | Requirement-by-requirement status and open decisions |
 | `../approvals.md` | Gate status, approval record, review checklist |
@@ -35,7 +35,7 @@ Open the mockup directly in a browser; there is no build step. Routes are
 `#realtime`, `#discovery`, `#discovery/leaderboard`, `#backtest`, and `#news`. Deep-link
 states append a step segment, such as `#discovery/paused`,
 `#discovery/leaderboard/wins`, `#realtime/details`, `#backtest/trade`, `#news/pipeline`, or
-`#realtime/command`. The [interaction flows](crypto-strategy-lab-v0.2-flows.html) page links
+`#realtime/command`. The [interaction flows](../mockups/crypto-strategy-lab-v0.2-flows.html) page links
 to each state.
 
 ## 1. Shell
@@ -260,7 +260,7 @@ enters scope.
 
 ### Motion studies — awaiting approval
 
-Review [the motion studies](crypto-strategy-lab-v0.2-motion.html). Each section has a deep
+Review [the motion studies](../mockups/crypto-strategy-lab-v0.2-motion.html). Each section has a deep
 link: `#motion-tabs`, `#motion-details`, `#motion-notice`, `#motion-progress`,
 `#motion-loading`, and `#motion-trade`. The HTML is the motion reference; import its static
 endpoints into Figma. A screenshot cannot convey timing.
@@ -274,10 +274,10 @@ endpoints into Figma. A screenshot cannot convey timing.
 | Loading to rows | 150ms | Two sample rows fade in; table height stays fixed; busy state clears |
 | Trade selection | 150ms | Entry/exit highlights move together; series and prices stay fixed |
 
-- Reuse inventory: `crypto-strategy-lab-v0.2.css` provides surfaces, buttons, toast,
-  progress, typography, and focus rules; `design-tokens-v0.2.json` provides 150/200ms
+- Reuse inventory: `../mockups/crypto-strategy-lab-v0.2.css` provides surfaces, buttons, toast,
+  progress, typography, and focus rules; `../mockups/design-tokens-v0.2.json` provides 150/200ms
   durations and `cubic-bezier(.2,.8,.2,1)`. No palette, type, or spacing scale changes.
-- New file: `crypto-strategy-lab-v0.2-motion.html`, isolating replay controls from product
+- New file: `../mockups/crypto-strategy-lab-v0.2-motion.html`, isolating replay controls from product
   actions. Rejected: adding automatic run simulations to the product mockup; that could
   imply backend execution. No dependencies, APIs, or production code changes; nothing deleted.
 - All transitions are user-triggered and reversible. Reset restores initial samples.
@@ -290,14 +290,14 @@ endpoints into Figma. A screenshot cannot convey timing.
 
 ### UX revision — awaiting approval
 
-The [interactive UX supplement](crypto-strategy-lab-v0.2-ux.html) presents three review
+The [interactive UX supplement](../mockups/crypto-strategy-lab-v0.2-ux.html) presents three review
 views: Chart context, Search run, and Leaderboard. The existing product mockup remains the
 full four-workspace reference. These review tabs are not a new product navigation proposal.
 
-- Reuse: `crypto-strategy-lab-v0.2.css`, v0.2 tokens, experiment #142 evidence, the first
+- Reuse: `../mockups/crypto-strategy-lab-v0.2.css`, v0.2 tokens, experiment #142 evidence, the first
   three complete leaderboard fixtures, the existing long-trade fixture, and the motion
   sheet's illustrative price path. No new dependencies, APIs, palette, or type scale.
-- New file: the UX supplement; three endpoint captures under `screens-v0.2/` support
+- New file: the UX supplement; three endpoint captures under `../screenshots/v0.2/` support
   review. Rejected: adding fake asynchronous jobs or market feeds to the product mockup.
   Explicit preview events distinguish design review from runtime execution. Nothing deleted.
 - Context mismatch withholds the overlay and unrelated sample chart. Recovery restores
@@ -503,7 +503,7 @@ machine-readable fixtures.
 The owner's request to fix the nine audit findings authorizes the narrow/short-window
 scrolling exception above, not production UI implementation. Reuse inventory: the existing
 product/UX HTML, shared CSS, fixture rows, routing, and toast lifecycle. No new dependencies,
-APIs, tokens, or sample market data. The new [browser recipe](verify-ux-v0.2.js) runs against
+APIs, tokens, or sample market data. The new [browser recipe](../tests/verify-ux-v0.2.js) runs against
 a freshly loaded mockup through `playwright-cli run-code --filename` and the full path to
 that file; run it once for the product mockup and once for the UX supplement. It uses the
 existing CLI's `page`, with no test-framework installation or production build changes.
