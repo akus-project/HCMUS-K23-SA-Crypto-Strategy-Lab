@@ -140,6 +140,29 @@ Current implementation target: **UI v0.2**
   motion preferences. No browser console errors. Ubuntu/Docker `make docs` and `make spec`
   pass. Static endpoints: [desktop capture](mockups/screens-v0.2/14-motion-1440.png).
 
+### UX research revision — awaiting approval
+
+- Requested: mock up the researched UX recommendations, 2026-12-10.
+- Version: UI v0.2 UX revision; status: changes-requested, awaiting explicit owner review.
+- Artifact: [interactive UX revision](mockups/crypto-strategy-lab-v0.2-ux.html).
+- Views: chart context and mismatch recovery; run lifecycle and early stopping; leaderboard
+  Top-K, explicit display sort, and result evidence. Text alternatives, technical disclosures,
+  persistent feedback, and reduced motion are included. The tabs are review navigation.
+- Captures: [context](mockups/screens-v0.2/15-ux-context-1440.png),
+  [paused run](mockups/screens-v0.2/16-ux-paused-1440.png), and
+  [results](mockups/screens-v0.2/17-ux-results-1440.png).
+- Reuse, rejected alternative, interaction contracts, research sources, and limitations
+  are recorded in the [handoff](mockups/implementation-handoff-v0.2.md).
+- Verification: 68 local browser assertions pass, including three observed regressions
+  verified failing before their fixes. All three views fit 1440×900, 1280×800, 768×1024,
+  390×844, and the zoom-equivalent 320×225 layout without page-width overflow. New controls
+  retain 44px targets. Keyboard, reduced motion, deep links, and persistent feedback pass.
+- The 320px check tests reflow, not actual browser zoom or production fixed-shell
+  conformance. The price series is illustrative; metadata absent from fixtures is explicit.
+  Figma import captures static endpoints. No production changes or business-task completion.
+- Approval: pending; `.openspec.yaml` remains `x-ui-approval: changes-requested`.
+- Local gates: Ubuntu/Docker `make docs` (75 Markdown files) and `make spec` pass.
+
 ## UI v0.1 (historical)
 
 - Status: approved, superseded by v0.2 as the implementation target
@@ -158,6 +181,7 @@ Current implementation target: **UI v0.2**
 - Component and state sheet: `docs/design/mockups/crypto-strategy-lab-v0.2-spec.html`
 - Interaction flows: `docs/design/mockups/crypto-strategy-lab-v0.2-flows.html`
 - Motion studies: `docs/design/mockups/crypto-strategy-lab-v0.2-motion.html`
+- UX revision: `docs/design/mockups/crypto-strategy-lab-v0.2-ux.html`
 - Flow styles: `docs/design/mockups/crypto-strategy-lab-v0.2-flows.css`
 - Shared styles: `docs/design/mockups/crypto-strategy-lab-v0.2.css`
 - Screenshots: `docs/design/mockups/screens-v0.2/`

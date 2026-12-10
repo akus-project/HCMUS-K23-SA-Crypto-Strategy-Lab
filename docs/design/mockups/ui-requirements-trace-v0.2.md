@@ -43,7 +43,7 @@ Source: [realtime-dashboard spec](../../../openspec/changes/bootstrap-crypto-str
 | Volume aligned with candles | Volume histogram shares the candle x-axis | Match |
 | Missing volume marks the gap instead of inventing a value | State sheet has a Volume gap card | Fixed in review |
 | Trade selection highlights entry and exit on the matching chart | Selecting a trade moves the selected marker ring and updates entry, exit, and return | Fixed in review |
-| Trade from another symbol/timeframe is not highlighted | Not demonstrable; the mockup has one chart context | Not demonstrable |
+| Trade from another symbol/timeframe is not highlighted | UX supplement withholds the overlay and unrelated series for ETHUSDT 1h; recovery restores BTCUSDT 5m | Local specimen; runtime unverified |
 | Stale data stays visible with an indicator and is not presented as live | Chart 3 has an amber top rule, Stale 00:42, last update, and "Showing last closed candle" | Match |
 | Chart error state for an invalid symbol/timeframe | Error card in the state sheet | Partial: not shown in a product page |
 | Reconnect clears the stale indicator | Not simulated | Not demonstrable |
@@ -71,7 +71,7 @@ Source: [leaderboard spec](../../../openspec/changes/bootstrap-crypto-strategy-l
 |---|---|---|
 | Context-scoped ranking by symbol, timeframe, and dataset | Leaderboard header scopes BTCUSDT 5m, 2026-01-01 to 2026-03-31 | Match for one context; cross-context isolation is not demonstrable |
 | Documented score with tie-break rules | "How ranking works" explains score order and tie-breaks | Fixed in review |
-| Top-K view, default 10, configurable | Top 10 label; five sample rows | Partial: no K control |
+| Top-K view, default 10, configurable | Main mockup has a Top 10 label; UX supplement has a validated K control with default 10 | Local specimen; runtime unverified |
 | Live updates without reload | Not simulated | Not demonstrable |
 | Entry traceability: experiment, version, parameters, dataset | Detail row includes #142, MA+RSI+S/R v3, parameters, dataset, seed, engine, completion | Fixed in review |
 | Entry metrics: score, return, net P/L, win rate, max drawdown, trades, PF, Sharpe | All columns are present | Fixed in review |
@@ -108,7 +108,7 @@ Source: [strategy-search spec](../../../openspec/changes/bootstrap-crypto-strate
 | Random search with a recorded seed | Run inspector shows "Random search, seed 42" | Fixed in review |
 | At least one stop condition; no unbounded run | Max candidates 120, max duration 10m, no improvement 50 | Match |
 | Progress: state, tested, current candidate, failures | Testing candidates, 37 of 120, current candidate, 2 failures | Match |
-| Pause and resume without retesting | Pause at boundary control; run ledger shows a paused run; state sheet has a Paused state | Partial: no active paused inspector with resume |
+| Pause and resume without retesting | UX supplement distinguishes pause requested/paused, resumes at the same tested count, and retains the run summary across views | Local specimen; runtime unverified |
 | Candidate failure is recorded and does not stop the run | Failures 2 with the run still active | Match |
 | Replaceable search method | Not UI-observable | Not demonstrable |
 
@@ -178,8 +178,8 @@ Source: [market-data spec](../../../openspec/changes/bootstrap-crypto-strategy-l
 1. **Null-metric leaderboard row.** The current spec excludes entries lacking a required
    metric. The mockup shows one row with null PF/Sharpe and labels it a decision gate. This
    needs an owner decision before implementation.
-2. **Top-K control.** The mockup labels Top 10 but does not expose a K control. The spec says
-   K is configurable.
+2. **Top-K control.** The UX supplement designs configurable K with default 10; integration
+   into the main workspace and runtime request limits remain unverified and unapproved.
 3. **Live and independent chart behavior.** Four chart controls exist, but changing one does
    not reload data in the static mockup. Live updates, reconnect, and context mismatch are
    runtime behaviors.
@@ -194,6 +194,13 @@ Source: [market-data spec](../../../openspec/changes/bootstrap-crypto-strategy-l
 
 ## Verification evidence
 
+- UX supplement: [review artifact](crypto-strategy-lab-v0.2-ux.html), with 68 local browser
+  assertions across context recovery, pause/resume, stop reasons, failure, Top-K-before-sort,
+  official ranks, missing evidence, validation, selection consistency, deep links, keyboard,
+  reduced motion, and 15 view/viewport cases. The 320×225 case is zoom-equivalent reflow,
+  not an actual browser-zoom or production-shell test. All new controls retain 44px targets.
+  Three initial failures (SVG hiding, run-summary replacement, and excluded-row selection)
+  pass after correction. No console errors. Business tasks remain unchecked.
 - Motion supplement: 36 browser assertions across 1440×900, 1280×800, 912×686, 800×686,
   768×1024, and 390×844. Keyboard tabs, panel/notice focus return, status and busy state,
   count consistency, fixed table headers, linked markers, reset, and system/manual reduced

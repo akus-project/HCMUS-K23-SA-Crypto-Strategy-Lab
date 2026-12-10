@@ -283,6 +283,43 @@ endpoints into Figma. A screenshot cannot convey timing.
 - This supplement refines existing components and task 3.3; it does not complete that
   implementation task or authorize frontend changes. Approval remains changes-requested.
 
+### UX revision — awaiting approval
+
+The [interactive UX supplement](crypto-strategy-lab-v0.2-ux.html) presents three review
+views: Chart context, Search run, and Leaderboard. The existing product mockup remains the
+full four-workspace reference. These review tabs are not a new product navigation proposal.
+
+- Reuse: `crypto-strategy-lab-v0.2.css`, v0.2 tokens, experiment #142 evidence, the first
+  three complete leaderboard fixtures, the existing long-trade fixture, and the motion
+  sheet's illustrative price path. No new dependencies, APIs, palette, or type scale.
+- New file: the UX supplement; three endpoint captures under `screens-v0.2/` support
+  review. Rejected: adding fake asynchronous jobs or market feeds to the product mockup.
+  Explicit preview events distinguish design review from runtime execution. Nothing deleted.
+- Context mismatch withholds the overlay and unrelated sample chart. Recovery restores
+  the experiment context and focus to its selector. Costs and experiment context remain
+  visible; native disclosures expose technical evidence and textual trade data.
+- Pause request and paused are distinct. Resume retains the tested count; no next candidate
+  is invented. Cap completion shows 120/120; time/no-improvement completion keeps its actual
+  sample count and stop reason. Preview events supply these endpoints, not an engine.
+- Top-K first selects existing official ranks, then the display sort reorders that subset.
+  Sort direction is explicit; official ranks never change. Invalid K retains prior rows.
+  If K excludes the inspected entry, selection moves to the first visible row and is
+  announced. Missing fixture metadata is identified rather than inferred.
+- The run summary persists across views independently of polite action announcements.
+  Feedback never auto-dismisses or steals focus. Native tabs, controls, and disclosures
+  remain keyboard accessible; the existing reduced-motion rule suppresses fill animation.
+- This review sheet reflows and may scroll at zoom; the data table has its own labelled,
+  keyboard-scrollable region. It does not establish zoom conformance of the production
+  fixed shell. The broader 44px project touch target remains unchanged.
+- Research basis: [NN/g heuristics](https://www.nngroup.com/articles/ten-usability-heuristics/),
+  [long waits](https://www.nngroup.com/articles/designing-for-waits-and-interruptions/),
+  [progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/),
+  [Carbon tables](https://www.carbondesignsystem.com/building-blocks/core/components/data-table/guidelines),
+  and W3C guidance on [reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html),
+  [status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html),
+  [complex images](https://www.w3.org/WAI/tutorials/images/complex/), and
+  [motion](https://www.w3.org/WAI/WCAG22/Understanding/animation-from-interactions.html).
+
 ## 4. Fixture shapes
 
 These are illustrative shapes for deterministic fixtures and tests, not API schemas.

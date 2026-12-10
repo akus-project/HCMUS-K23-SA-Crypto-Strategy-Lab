@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Crypto Strategy Lab — UI v0.2 — UX revision</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="crypto-strategy-lab-v0.2.css" />
+  <style>
+    html, body { height: auto; }
+    .ux-page { max-width: 1600px; margin: auto; padding: 24px; }
+    .ux-page [hidden] { display: none !important; }
+    .ux-page h1 { font-size: 28px; margin: 8px 0; letter-spacing: -.03em; }
+    .ux-page h2 { font-size: 20px; margin: 0; }
+    .ux-page h3 { font-size: 16px; margin: 0 0 16px; }
+    .ux-page p { color: var(--muted); }
+    .ux-page button, .ux-page select, .ux-page input, .ux-page summary { min-height: 44px; }
+    .ux-tabs { display: flex; gap: 16px; margin: 24px 0; border-bottom: 1px solid var(--line-strong); }
+    .ux-tabs button { border: 0; border-bottom: 2px solid transparent; background: none; padding: 8px 0; }
+    .ux-tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
+    .ux-context, .ux-toolbar, .ux-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+    .ux-context { margin: 16px 0 24px; padding: 12px 0; border-block: 1px solid var(--line); }
+    .ux-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 24px; }
+    .ux-well { min-width: 0; padding: 24px; border: 1px solid var(--line); background: var(--panel); }
+    .ux-toolbar { justify-content: space-between; margin-bottom: 16px; }
+    .ux-page label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; }
+    .ux-page select, .ux-page input { padding: 8px; max-width: 100%; border: 1px solid var(--line-strong); border-radius: 2px; background: var(--panel); }
+    .ux-page input { width: 88px; }
+    .ux-chart { width: 100%; height: 240px; display: block; margin: 24px 0; }
+    .ux-chart .ux-rule { stroke: var(--line); stroke-width: 1; }
+    .ux-series { fill: none; stroke: var(--paper); stroke-width: 2; }
+    .ux-markers { fill: var(--panel); stroke: var(--accent); stroke-width: 2; }
+    .ux-empty { min-height: 288px; display: grid; align-content: center; gap: 12px; border-block: 1px solid var(--line); margin: 24px 0; }
+    .ux-empty p { margin: 0; }
+    .ux-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 16px; margin: 16px 0; font-size: 14px; }
+    .ux-facts dt { color: var(--muted); }
+    .ux-facts dd { margin: 0; overflow-wrap: anywhere; }
+    .ux-page summary { display: flex; align-items: center; cursor: pointer; color: var(--accent); text-decoration: underline; }
+    .ux-page details { border-top: 1px solid var(--line); margin-top: 16px; }
+    .ux-note { font-size: 12px; }
+    .ux-count { font: 36px var(--mono); margin: 24px 0 8px; }
+    .ux-progress { height: 6px; margin: 16px 0 24px; background: var(--panel-strong); }
+    .ux-progress span { display: block; width: 30.8333%; height: 6px; background: var(--accent); transition: width 200ms cubic-bezier(.2,.8,.2,1); }
+    .ux-event { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line-strong); }
+    .ux-scroll { max-height: 440px; overflow: auto; border: 1px solid var(--line); margin: 16px 0; }
+    .ux-table { width: 100%; min-width: 1060px; border-collapse: collapse; background: var(--panel); }
+    .ux-table th, .ux-table td { padding: 12px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
+    .ux-table th { position: sticky; top: 0; background: var(--panel-raised); font-size: 12px; font-weight: 500; }
+    .ux-table td { font: 14px var(--mono); }
+    .ux-table th:nth-child(2), .ux-table td:nth-child(2) { text-align: left; font-family: var(--ui); }
+    .ux-link { border: 0; background: none; color: var(--accent); text-decoration: underline; text-align: left; padding: 0; }
+    .ux-link[aria-pressed="true"] { color: var(--paper); font-weight: 600; }
+    .ux-scroll :focus-visible { outline-offset: -2px; }
+    .ux-ledger { margin-top: 24px; padding: 16px 0; border-block: 1px solid var(--line-strong); }
+    .ux-ledger strong { display: block; margin-bottom: 8px; }
+    .ux-error { padding-left: 12px; border-left: 2px solid var(--warning); }
+    .ux-page footer { margin-top: 16px; font-size: 12px; color: var(--muted); }
+    @media (max-width: 980px) { .ux-grid { grid-template-columns: minmax(0, 1fr); } }
+    @media (max-width: 640px) { .ux-page { padding: 16px; } .ux-well { padding: 16px; } .ux-tabs { gap: 12px; } .ux-facts { grid-template-columns: minmax(0, 1fr); gap: 4px; } .ux-facts dd { margin-bottom: 12px; } }
+  </style>
+</head>
+<body>
+<main class="ux-page">
+  <header>
+    <span class="badge">UI v0.2 · UX revision awaiting approval</span>
+    <h1>Keep the experiment in context.</h1>
+    <p>Interactive review of context safety, run feedback, and result inspection. Existing experiment fixtures; run endpoints are staged review states.</p>
+    <nav class="spec-links" aria-label="Design artifacts"><a href="crypto-strategy-lab-v0.2.html">Product mockup</a><a href="crypto-strategy-lab-v0.2-motion.html">Motion studies</a><a href="implementation-handoff-v0.2.md">Handoff</a></nav>
+  </header>
+  <nav class="ux-tabs" role="tablist" aria-label="UX review scenarios">
+    <button type="button" role="tab" id="context-tab" aria-controls="context-view" aria-selected="true" data-view="context">Chart context</button>
+    <button type="button" role="tab" id="run-tab" aria-controls="run-view" aria-selected="false" tabindex="-1" data-view="run">Search run</button>
+    <button type="button" role="tab" id="results-tab" aria-controls="results-view" aria-selected="false" tabindex="-1" data-view="results">Leaderboard</button>
+  </nav>
+
+  <section id="context-view" role="tabpanel" aria-labelledby="context-tab">
+    <div class="ux-toolbar"><h2>Inspect a result safely</h2><label>Chart context<select id="chart-context"><option value="match">BTCUSDT / 5m</option><option value="mismatch">ETHUSDT / 1h</option></select></label></div>
+    <div class="ux-context"><strong>Experiment #142</strong><span>BTCUSDT / 5m</span><span>01 Jan–31 Mar 2026</span><span>MA + RSI + S/R v3</span></div>
+    <div class="ux-grid">
+      <section class="ux-well" aria-label="Chart and trade evidence">
+        <div class="ux-toolbar"><h3 id="chart-title">BTCUSDT / 5m</h3><button class="btn btn-secondary" id="overlay-toggle" type="button" aria-pressed="true">Hide trade overlay</button></div>
+        <p id="context-message">Context matches. Trade entry and exit are highlighted.</p>
+        <figure id="matching-chart" style="margin:0">
+          <svg class="ux-chart" viewBox="0 0 600 240" role="img" aria-labelledby="chart-description"><title id="chart-description">Illustrative BTCUSDT 5m series. Sample long trade: entry 68,102.40, exit 68,448.10, return +0.51%.</title><path class="ux-rule" d="M0 40H600M0 100H600M0 160H600M0 220H600"/><path class="ux-series" d="M0 190L48 158L96 170L144 130L200 146L248 102L304 118L352 74L400 90L448 58L496 82L544 54L600 66"/><g class="ux-markers" id="trade-markers"><circle cx="144" cy="130" r="6"/><circle cx="400" cy="90" r="6"/></g></svg>
+          <figcaption class="ux-note">Illustrative series, not an exact candle replay. The recorded sample trade values are provided below.</figcaption>
+        </figure>
+        <div class="ux-empty" id="mismatched-chart" hidden><strong>No sample candles for ETHUSDT / 1h</strong><p>The selected experiment is BTCUSDT / 5m. Its trade overlay is withheld from this chart context.</p><button class="btn btn-secondary" id="restore-context" type="button">Use experiment context</button></div>
+        <details><summary>Trade data in text</summary><dl class="ux-facts"><dt>Side</dt><dd>Long</dd><dt>Entry</dt><dd class="mono">68,102.40</dd><dt>Exit</dt><dd class="mono">68,448.10</dd><dt>Return</dt><dd class="mono positive">+0.51%</dd><dt>Duration</dt><dd>1h 25m</dd></dl></details>
+      </section>
+      <aside class="ux-well" aria-label="Experiment evidence">
+        <h3>Result assumptions</h3><dl class="ux-facts"><dt>Fees</dt><dd>10 bps per side</dd><dt>Slippage</dt><dd>5 bps per side</dd><dt>Data</dt><dd>Sample fixture</dd></dl>
+        <details><summary>Reproducibility details</summary><dl class="ux-facts"><dt>Dataset</dt><dd class="mono">9f2c…a71e</dd><dt>Parameters</dt><dd>MA 20/50; RSI 14; S/R 20</dd><dt>Seed</dt><dd>42</dd><dt>Engine</dt><dd>0.1</dd><dt>Revision</dt><dd class="mono">6d47c18</dd></dl></details>
+        <p class="ux-note">Market context and costs stay visible. Technical identifiers are available on demand.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section id="run-view" role="tabpanel" aria-labelledby="run-tab" hidden>
+    <div class="ux-toolbar"><h2>Run #143</h2><span>Random search · seed 42</span></div>
+    <div class="ux-context"><strong>BTCUSDT / 5m</strong><span>01 Jan–31 Mar 2026</span><span>Max 120 candidates</span><span>10m time limit</span><span>50 without improvement</span></div>
+    <div class="ux-grid">
+      <section class="ux-well" aria-label="Search progress">
+        <h3 id="run-heading">Testing candidates</h3><p id="run-explanation">The run continues until a configured stop condition is reached.</p>
+        <div class="ux-count" id="run-count">37 / 120</div><span>Candidates tested / maximum</span>
+        <div class="ux-progress" role="progressbar" aria-label="Candidates tested against limit" aria-valuemin="0" aria-valuemax="120" aria-valuenow="37"><span id="run-fill"></span></div>
+        <p class="ux-note">This measures candidates against a cap, not time remaining. Early completion does not fill the bar.</p>
+        <dl class="ux-facts"><dt>Elapsed</dt><dd id="run-elapsed">02:14</dd><dt>Candidate failures</dt><dd>2</dd><dt>Current candidate</dt><dd id="run-candidate">MA 20/50 + RSI 14 + S/R 20</dd><dt>Stop reason</dt><dd id="run-stop">Not stopped</dd></dl>
+        <div class="ux-actions"><button class="btn btn-primary" id="run-action" type="button">Pause at boundary</button><button class="btn btn-secondary" type="button" id="open-results">Open sample results</button></div>
+      </section>
+      <aside class="ux-well" aria-label="Review controls">
+        <h3>Preview a run event</h3><p class="ux-note">Review controls only. Events change this specimen; no job is submitted or executed.</p>
+        <label>Sample event<select id="run-event"><option value="boundary">Current candidate reaches boundary</option><option value="time">Time limit reached</option><option value="limit">Candidate limit reached</option><option value="improvement">No-improvement limit reached</option><option value="failed">Failure prevents further progress</option><option value="reset">Reset sample run</option></select></label>
+        <button class="btn btn-secondary" type="button" id="apply-event" style="margin-top:16px">Apply sample event</button>
+        <p id="event-help" class="ux-note">Request a pause, then apply the boundary event to inspect the paused state.</p>
+      </aside>
+    </div>
+  </section>
+
+  <section id="results-view" role="tabpanel" aria-labelledby="results-tab" hidden>
+    <div class="ux-toolbar"><h2>Compare completed experiments</h2><span>Official ranks remain score-based</span></div>
+    <div class="ux-context"><strong>BTCUSDT / 5m</strong><span>01 Jan–31 Mar 2026</span><span>Dataset 9f2c…a71e</span></div>
+    <div class="ux-toolbar">
+      <label>Top K by official rank<input id="top-k" type="number" min="1" step="1" value="10" aria-describedby="k-help k-error" /></label>
+      <label>Display order<select id="results-sort"><option value="score">Score: high to low</option><option value="return">Total return: high to low</option><option value="win">Win rate: high to low</option><option value="drawdown">Max drawdown magnitude: low to high</option><option value="sharpe">Sharpe: high to low</option></select></label>
+    </div>
+    <p class="ux-note" id="k-help">3 sample results available. Top 10 requested; showing 3.</p><p id="k-error" class="ux-error" role="alert" hidden>Enter a whole number of at least 1. The previous results are retained.</p>
+    <div class="ux-scroll" role="region" aria-label="Scrollable experiment results" tabindex="0">
+      <table class="ux-table"><caption class="sr-only">Sample experiment metrics. Top K selects official ranks before the chosen display sort. Inspect a strategy for its available evidence.</caption><thead><tr><th>Official rank</th><th>Strategy / experiment</th><th>Score</th><th>Total return</th><th>Net P/L</th><th>Win rate</th><th>Max DD</th><th>Trades</th><th>PF</th><th>Sharpe</th></tr></thead><tbody id="results-rows"></tbody></table>
+    </div>
+    <aside class="ux-well" aria-label="Selected result evidence"><h3 id="result-heading">Experiment #142 · MA + RSI + S/R v3</h3><p id="result-evidence">Parameters: MA 20/50; RSI 14; S/R 20. Dataset 9f2c…a71e. Seed 42. Engine 0.1.</p><p class="ux-note">Official rank is independent of display position. Null-metric ranking eligibility remains a separate decision gate; these three samples have complete metrics.</p></aside>
+  </section>
+
+  <aside class="ux-ledger" aria-label="Persistent run summary"><strong>Run #143 · <span id="ledger-state">Running</span></strong><span id="ledger-summary">37 candidates tested. 2 candidate failures. No stop condition reached.</span><p id="ux-status" role="status" aria-live="polite" aria-atomic="true">Chart context matches the selected experiment.</p></aside>
+  <footer>Sample UI only. No backend requests, strategy evaluation, backtests, or ranking calculation. Only existing fixture rows are reordered. Status is retained across views; nothing auto-dismisses. The review sheet reflows and scrolls; chart/table wells own their data overflow.</footer>
+</main>
+<script>
+  const tabs = [...document.querySelectorAll('[data-view]')];
+  function showView(name, updateHash = true) {
+    if (!tabs.some(tab => tab.dataset.view === name)) name = 'context';
+    tabs.forEach(tab => { const active = tab.dataset.view === name; tab.setAttribute('aria-selected', String(active)); tab.tabIndex = active ? 0 : -1; document.getElementById(tab.getAttribute('aria-controls')).hidden = !active; });
+    if (updateHash) location.hash = name;
+  }
+  tabs.forEach((tab,index) => {
+    tab.onclick = () => showView(tab.dataset.view);
+    tab.onkeydown = event => { if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return; event.preventDefault(); const next = event.key === 'Home' ? 0 : event.key === 'End' ? 2 : (index + (event.key === 'ArrowRight' ? 1 : 2)) % 3; showView(tabs[next].dataset.view); tabs[next].focus(); };
+  });
+  const context = document.querySelector('#chart-context');
+  const overlay = document.querySelector('#overlay-toggle');
+  function setContext(value, announce = true) {
+    context.value = value; const match = value === 'match';
+    document.querySelector('#chart-title').textContent = match ? 'BTCUSDT / 5m' : 'ETHUSDT / 1h';
+    document.querySelector('#matching-chart').hidden = !match; document.querySelector('#mismatched-chart').hidden = match;
+    overlay.disabled = !match; overlay.setAttribute('aria-pressed', String(match)); overlay.textContent = match ? 'Hide trade overlay' : 'Overlay unavailable'; document.querySelector('#trade-markers').toggleAttribute('hidden', !match);
+    document.querySelector('#context-message').textContent = match ? 'Context matches. Trade entry and exit are highlighted.' : 'Context mismatch. Experiment #142 remains BTCUSDT / 5m; no trade markers are shown on ETHUSDT / 1h.';
+    if (announce) document.querySelector('#ux-status').textContent = document.querySelector('#context-message').textContent;
+  }
+  context.onchange = () => setContext(context.value);
+  document.querySelector('#restore-context').onclick = () => { setContext('match'); context.focus(); };
+  overlay.onclick = () => { const visible = overlay.getAttribute('aria-pressed') !== 'true'; overlay.setAttribute('aria-pressed', String(visible)); document.querySelector('#trade-markers').toggleAttribute('hidden', !visible); overlay.textContent = visible ? 'Hide trade overlay' : 'Show trade overlay'; document.querySelector('#context-message').textContent = visible ? 'Context matches. Trade entry and exit are highlighted.' : 'Context matches. Trade overlay is hidden.'; };
+  let runState = 'running';
+  const runStates = {
+    running: ['Testing candidates','The run continues until a configured stop condition is reached.','Running','Not stopped','Pause at boundary'],
+    pausing: ['Pause requested','The current candidate may finish. The run is not paused yet.','Pause requested','Not stopped','Waiting for boundary'],
+    paused: ['Paused at a candidate boundary','37 candidates remain tested. Resume continues from the next untested candidate.','Paused','Not stopped','Resume search'],
+    time: ['Completed at time limit','The configured time limit was reached. Completed sample results remain available.','Completed','10m time limit reached','Completed'],
+    limit: ['Completed at candidate limit','The configured candidate limit was reached.','Completed','120 candidates tested','Completed'],
+    improvement: ['Completed without improvement','The no-improvement stop condition was reached.','Completed','50 consecutive candidates without improvement','Completed'],
+    failed: ['Search cannot continue','A failure prevents further progress. Previously completed sample results remain available.','Failed','Failure prevents further progress','Unavailable']
+  };
+  function setRun(state) {
+    const resumed = runState === 'paused' && state === 'running';
+    runState = state; const [heading,explanation,label,stop,action] = runStates[state];
+    const count = state === 'limit' ? 120 : state === 'improvement' ? 50 : 37;
+    document.querySelector('#run-heading').textContent = heading; document.querySelector('#run-explanation').textContent = explanation;
+    document.querySelector('#run-count').textContent = `${count} / 120`; document.querySelector('.ux-progress').setAttribute('aria-valuenow', String(count)); document.querySelector('#run-fill').style.width = `${count / 120 * 100}%`;
+    document.querySelector('#run-elapsed').textContent = state === 'time' ? '10:00' : state === 'improvement' || state === 'limit' ? 'Not supplied for this sample event' : '02:14';
+    document.querySelector('#run-candidate').textContent = resumed ? 'Next untested candidate (not supplied in this sample)' : ['running','pausing'].includes(state) ? 'MA 20/50 + RSI 14 + S/R 20' : 'None active';
+    document.querySelector('#run-stop').textContent = stop; document.querySelector('#ledger-state').textContent = label;
+    const button = document.querySelector('#run-action'); button.textContent = action; button.disabled = !['running','paused'].includes(state);
+    document.querySelector('#run-explanation').classList.toggle('ux-error', state === 'failed');
+    document.querySelector('#ledger-summary').textContent = `${count} candidates tested. 2 candidate failures. ${stop}.`;
+    document.querySelector('#ux-status').textContent = `Run #143: ${label}. ${count} candidates tested. ${stop}.`;
+  }
+  document.querySelector('#run-action').onclick = () => setRun(runState === 'paused' ? 'running' : 'pausing');
+  document.querySelector('#apply-event').onclick = () => { const event = document.querySelector('#run-event').value; if (event === 'boundary') { if (runState === 'pausing') setRun('paused'); else document.querySelector('#event-help').textContent = 'Request a pause before applying this boundary event.'; } else { setRun(event === 'reset' ? 'running' : event); document.querySelector('#event-help').textContent = 'Sample event applied. The run summary remains available in every view.'; } };
+  document.querySelector('#open-results').onclick = () => { showView('results'); document.querySelector('#results-tab').focus(); };
+  const fixtures = [
+    {id:142,rank:1,name:'MA + RSI + S/R',score:92.4,return:24.2,pnl:'2,420.00',win:58.3,drawdown:8.4,trades:36,pf:'1.87',sharpe:1.42},
+    {id:141,rank:2,name:'MA + BB',score:88.1,return:21.7,pnl:'2,170.00',win:55.6,drawdown:9.1,trades:32,pf:'1.64',sharpe:1.21},
+    {id:140,rank:3,name:'RSI + S/R',score:84.7,return:18.4,pnl:'1,840.00',win:57.1,drawdown:10.2,trades:29,pf:'1.51',sharpe:1.08}
+  ];
+  let selected = 142;
+  function selectResult(id) {
+    selected = id; const row = fixtures.find(row => row.id === id);
+    document.querySelector('#result-heading').textContent = `Experiment #${id} · ${row.name}${id === 142 ? ' v3' : ''}`;
+    document.querySelector('#result-evidence').textContent = id === 142 ? 'Parameters: MA 20/50; RSI 14; S/R 20. Dataset 9f2c…a71e. Seed 42. Engine 0.1.' : 'This existing sample supplies metrics only. Version, parameters, and dataset evidence are not included for this row; the prototype does not infer them.';
+    document.querySelectorAll('[data-result]').forEach(button => button.setAttribute('aria-pressed', String(Number(button.dataset.result) === id)));
+    document.querySelector('#ux-status').textContent = `Experiment #${id} selected. Official rank ${row.rank}. ${id === 142 ? 'Reproducibility evidence available.' : 'Reproducibility evidence absent from this sample.'}`;
+  }
+  function renderResults() {
+    const input = document.querySelector('#top-k'); const k = Number(input.value); const valid = input.value !== '' && Number.isInteger(k) && k >= 1;
+    input.setAttribute('aria-invalid', String(!valid)); document.querySelector('#k-error').hidden = valid; if (!valid) return;
+    const key = document.querySelector('#results-sort').value;
+    const rows = fixtures.slice(0,k).sort((a,b) => (key === 'drawdown' ? a[key] - b[key] : b[key] - a[key]) || a.rank - b.rank);
+    const selectionLost = !rows.some(row => row.id === selected);
+    if (selectionLost) selected = rows[0].id;
+    document.querySelector('#results-rows').innerHTML = rows.map(row => `<tr><td>${row.rank}</td><td><button class="ux-link" type="button" data-result="${row.id}" aria-pressed="${selected === row.id}">${row.name} #${row.id}</button></td><td>${row.score.toFixed(1)}</td><td class="positive">+${row.return.toFixed(1)}%</td><td class="positive">+$${row.pnl}</td><td>${row.win.toFixed(1)}%</td><td class="negative">−${row.drawdown.toFixed(1)}%</td><td>${row.trades}</td><td>${row.pf}</td><td>${row.sharpe.toFixed(2)}</td></tr>`).join('');
+    document.querySelectorAll('[data-result]').forEach(button => { button.onclick = () => selectResult(Number(button.dataset.result)); });
+    document.querySelector('#k-help').textContent = `3 sample results available. Top ${k} requested; showing ${rows.length}.`;
+    if (selectionLost) selectResult(selected);
+  }
+  document.querySelector('#top-k').oninput = renderResults; document.querySelector('#results-sort').onchange = renderResults;
+  function route() { const [view,state] = location.hash.slice(1).split('/'); showView(view || 'context', false); if (view === 'context' && state === 'mismatch') setContext('mismatch',false); if (view === 'run' && runStates[state]) setRun(state); if (view === 'results' && state === 'win') { document.querySelector('#results-sort').value = 'win'; renderResults(); } }
+  addEventListener('hashchange',route); renderResults(); route();
+</script>
+</body>
+</html>
