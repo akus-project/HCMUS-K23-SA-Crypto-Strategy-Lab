@@ -217,14 +217,14 @@
               <span class="flow-tag">Wired</span>
             </div>
             <figure class="flow-shot">
-              <img src="screens-v0.2/flows/04-backtest-trade-1440.png" alt="Backtest trade row selected, chart marker moved, footer updated" />
-              <figcaption>Third trade selected; marker and footer agree</figcaption>
+              <img src="screens-v0.2/flows/04-backtest-trade-1440.png" alt="Backtest trade row selected, footer updated, unmapped markers withheld" />
+              <figcaption>Third trade selected; textual evidence updates</figcaption>
             </figure>
-            <h3>Tie a trade to the chart</h3>
-            <p>Click a row, or focus it and press Enter/Space. The selected row gets a petrol rule and the chart highlights the matching marker.</p>
+            <h3>Inspect a trade without false chart evidence</h3>
+            <p>Click a row, or focus it and press Enter/Space. The selected row gets a petrol rule and its prices update below the chart.</p>
             <dl class="flow-facts">
-              <dt>Result</dt><dd>Entry, exit, and return update; the marker ring moves; `aria-selected` follows.</dd>
-              <dt>Edge</dt><dd>Markers are illustrative sample data, not the exact simulated series.</dd>
+              <dt>Result</dt><dd>Entry, exit, and return update; `aria-selected` follows.</dd>
+              <dt>Edge</dt><dd>Matching candle times are not supplied. Markers are withheld and labelled instead of selecting unrelated positions.</dd>
             </dl>
             <a class="flow-link" href="crypto-strategy-lab-v0.2.html#backtest/trade">Open selected trade</a>
           </article>

@@ -140,6 +140,7 @@ a:hover {
 
 .app {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 48px 36px minmax(0, 1fr) 44px;
   height: 100vh;
 }
@@ -1506,6 +1507,10 @@ body[data-view="news"] .context-details {
 
 .composer-body {
   gap: 24px;
+}
+
+.composer-weights[hidden] {
+  display: none;
 }
 
 .composer-block {
@@ -4100,6 +4105,51 @@ body[data-view="news"] .context-details {
 
   .filter-bar > .btn {
     flex: 0 0 auto;
+  }
+}
+
+@media (max-width: 380px), (max-height: 480px) {
+  html,
+  body.app-shell {
+    height: auto;
+  }
+
+  body.app-shell {
+    overflow: auto;
+  }
+
+  .app {
+    height: auto;
+    min-height: 100vh;
+    grid-template-rows: auto auto auto auto;
+  }
+
+  .command-bar,
+  .command-meta,
+  .context-bar {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .workspace,
+  .context-bar,
+  .chart-grid,
+  .backtest-grid,
+  .news-grid {
+    overflow: visible;
+  }
+
+  .view {
+    flex: none;
+  }
+
+  .realtime-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .context-drawer {
+    position: static;
+    width: auto;
   }
 }
 

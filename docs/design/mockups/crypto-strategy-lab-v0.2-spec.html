@@ -342,7 +342,7 @@
                 <button class="icon-btn" type="button" aria-label="Dismiss search error"><svg class="icon" aria-hidden="true"><use href="#i-close" /></svg></button>
               </div>
             </div>
-            <p class="state-note">Top-right below the context bar. Max three. Success and info dismiss after 6s; errors persist until dismissed. No notification center for a single-user lab.</p>
+            <p class="state-note">Top-right below the context bar. Max three. Success and info dismiss after 6s without hover or focus; interaction restarts that interval. Focused dismissal returns to the active workspace tab. Errors persist until dismissed.</p>
           </div>
 
           <div class="specimen">
@@ -762,7 +762,7 @@
 
       <section class="spec-section" id="layout">
         <h2>Layout and scrollers</h2>
-        <p>Desktop shell rows are fixed. The page and active view never scroll; only the named regions do. Full measurements and implementation order are in <code>docs/design/mockups/implementation-handoff-v0.2.md</code>.</p>
+        <p>Desktop shell rows are fixed. At widths ≤380px or heights ≤480px, the page may scroll vertically to keep content reachable. Other sizes use the named local scrollers. Full measurements are in <code>docs/design/mockups/implementation-handoff-v0.2.md</code>.</p>
         <div class="matrix-wrap">
           <table class="matrix">
             <thead><tr><th>Region</th><th>Desktop size</th><th>Owns scroll</th><th>Fixed content</th></tr></thead>
@@ -829,7 +829,7 @@
               <tr><td>Strategy filter</td><td>Typing or category</td><td>Rows filter; empty message</td><td>Input</td></tr>
               <tr><td>News filter</td><td>Sentiment button</td><td>Rows filter; first visible loads if needed</td><td>Stays on button</td></tr>
               <tr><td>Article</td><td>Click/Enter/Space</td><td>Reader updates; missing text explicit</td><td>Article button</td></tr>
-              <tr><td>Trade</td><td>Click/Enter/Space</td><td>Footer + chart marker update</td><td>Trade row</td></tr>
+              <tr><td>Trade</td><td>Click/Enter/Space</td><td>Footer updates; unmapped markers withheld</td><td>Trade row</td></tr>
               <tr><td>Sort leaderboard</td><td>Select change</td><td>Rows reorder; ranks unchanged</td><td>Select</td></tr>
               <tr><td>Details / Pipeline</td><td>Button; Escape</td><td>Open/close; focus returns</td><td>Close, then trigger</td></tr>
               <tr><td>Run search / backtest</td><td>Primary button</td><td>Specimen only; no backend call</td><td>Button</td></tr>
@@ -849,7 +849,7 @@
           <li>Never use letters as app or market icons. Use a vector mark or a neutral square marker.</li>
           <li>Icons never sit in a bordered or tinted container. Use the glyph alone; no icon chips, circles, or tinted tiles.</li>
           <li>Metric tiles use the sparkline type that fits the metric and a period label; do not reuse one line shape for all six.</li>
-          <li>Keep the shell fixed. Scroll panes, tables, lists, and compacted control strips; never the page or active view.</li>
+          <li>Keep the shell fixed at standard sizes. Allow vertical page scrolling at ≤380px width or ≤480px height; other sizes use local scrollers.</li>
           <li>Status and metadata are unboxed. Only selectable tags need a neutral outline; never use pills or tinted tag borders.</li>
           <li>Green and red only for market direction and P&amp;L; always pair with a sign or arrow.</li>
           <li>Petrol marks selection and focus. Primary actions are ink-filled; signal blue is for secondary data and links.</li>

@@ -48,6 +48,8 @@
     .ux-table th { position: sticky; top: 0; background: var(--panel-raised); font-size: 12px; font-weight: 500; }
     .ux-table td { font: 14px var(--mono); }
     .ux-table th:nth-child(2), .ux-table td:nth-child(2) { text-align: left; font-family: var(--ui); }
+    .ux-table th:nth-child(2), .ux-table td:nth-child(2) { position: sticky; left: 0; z-index: 1; max-width: 180px; white-space: normal; background: var(--panel); }
+    .ux-table th:nth-child(2) { z-index: 2; background: var(--panel-raised); }
     .ux-link { border: 0; background: none; color: var(--accent); text-decoration: underline; text-align: left; padding: 0; }
     .ux-link[aria-pressed="true"] { color: var(--paper); font-weight: 600; }
     .ux-scroll :focus-visible { outline-offset: -2px; }
@@ -190,6 +192,7 @@
     {id:140,rank:3,name:'RSI + S/R',score:84.7,return:18.4,pnl:'1,840.00',win:57.1,drawdown:10.2,trades:29,pf:'1.51',sharpe:1.08}
   ];
   let selected = 142;
+  let appliedK = 10;
   function selectResult(id) {
     selected = id; const row = fixtures.find(row => row.id === id);
     document.querySelector('#result-heading').textContent = `Experiment #${id} · ${row.name}${id === 142 ? ' v3' : ''}`;
@@ -198,20 +201,29 @@
     document.querySelector('#ux-status').textContent = `Experiment #${id} selected. Official rank ${row.rank}. ${id === 142 ? 'Reproducibility evidence available.' : 'Reproducibility evidence absent from this sample.'}`;
   }
   function renderResults() {
-    const input = document.querySelector('#top-k'); const k = Number(input.value); const valid = input.value !== '' && Number.isInteger(k) && k >= 1;
-    input.setAttribute('aria-invalid', String(!valid)); document.querySelector('#k-error').hidden = valid; if (!valid) return;
     const key = document.querySelector('#results-sort').value;
-    const rows = fixtures.slice(0,k).sort((a,b) => (key === 'drawdown' ? a[key] - b[key] : b[key] - a[key]) || a.rank - b.rank);
+    const rows = fixtures.slice(0,appliedK).sort((a,b) => (key === 'drawdown' ? a[key] - b[key] : b[key] - a[key]) || a.rank - b.rank);
     const selectionLost = !rows.some(row => row.id === selected);
     if (selectionLost) selected = rows[0].id;
     document.querySelector('#results-rows').innerHTML = rows.map(row => `<tr><td>${row.rank}</td><td><button class="ux-link" type="button" data-result="${row.id}" aria-pressed="${selected === row.id}">${row.name} #${row.id}</button></td><td>${row.score.toFixed(1)}</td><td class="positive">+${row.return.toFixed(1)}%</td><td class="positive">+$${row.pnl}</td><td>${row.win.toFixed(1)}%</td><td class="negative">−${row.drawdown.toFixed(1)}%</td><td>${row.trades}</td><td>${row.pf}</td><td>${row.sharpe.toFixed(2)}</td></tr>`).join('');
     document.querySelectorAll('[data-result]').forEach(button => { button.onclick = () => selectResult(Number(button.dataset.result)); });
-    document.querySelector('#k-help').textContent = `3 sample results available. Top ${k} requested; showing ${rows.length}.`;
+    document.querySelector('#k-help').textContent = `3 sample results available. Top ${appliedK} applied; showing ${rows.length}.`;
     if (selectionLost) selectResult(selected);
   }
-  document.querySelector('#top-k').oninput = renderResults; document.querySelector('#results-sort').onchange = renderResults;
-  function route() { const [view,state] = location.hash.slice(1).split('/'); showView(view || 'context', false); if (view === 'context' && state === 'mismatch') setContext('mismatch',false); if (view === 'run' && runStates[state]) setRun(state); if (view === 'results' && state === 'win') { document.querySelector('#results-sort').value = 'win'; renderResults(); } }
-  addEventListener('hashchange',route); renderResults(); route();
+  function updateK(reportError) {
+    const input = document.querySelector('#top-k'); const k = Number(input.value);
+    const valid = input.value !== '' && Number.isInteger(k) && k >= 1;
+    if (reportError) input.setAttribute('aria-invalid', String(!valid));
+    else input.removeAttribute('aria-invalid');
+    document.querySelector('#k-error').hidden = !reportError || valid;
+    if (valid) { appliedK = k; renderResults(); }
+  }
+  document.querySelector('#top-k').oninput = () => updateK(false);
+  document.querySelector('#top-k').onblur = () => updateK(true);
+  document.querySelector('#top-k').onkeydown = event => { if (event.key === 'Enter') updateK(true); };
+  document.querySelector('#results-sort').onchange = renderResults;
+  function route(initial = false) { const [view,state] = location.hash.slice(1).split('/'); showView(view || 'context', false); if (!initial) return; if (view === 'context' && state === 'mismatch') setContext('mismatch',false); if (view === 'run' && runStates[state]) setRun(state); if (view === 'results' && state === 'win') { document.querySelector('#results-sort').value = 'win'; renderResults(); } }
+  addEventListener('hashchange',() => route()); renderResults(); route(true);
 </script>
 </body>
 </html>

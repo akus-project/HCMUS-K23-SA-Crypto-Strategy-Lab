@@ -163,6 +163,37 @@ Current implementation target: **UI v0.2**
 - Approval: pending; `.openspec.yaml` remains `x-ui-approval: changes-requested`.
 - Local gates: Ubuntu/Docker `make docs` (75 Markdown files) and `make spec` pass.
 
+### UX consistency fixes — awaiting approval
+
+- Requested by the owner: fix the nine audited mockup issues; UI v0.2 remains
+  changes-requested, 2026-12-10. This request authorizes the narrow/short-window scrolling
+  exception to the original fixed-shell rule; it does not approve production UI.
+- Artifacts: [product mockup](mockups/crypto-strategy-lab-v0.2.html) and
+  [UX supplement](mockups/crypto-strategy-lab-v0.2-ux.html). All four workspaces and the
+  context, run, and results review views retain the existing design tokens.
+- Back/Forward preserves resumed runs and recovered context. Drawdown sorts by magnitude
+  in both artifacts. Invalid K retains the last applied subset while sorting; validation
+  waits for blur/Enter. The experiment identity column stays visible during table scrolling.
+- Combination policy exposes radio state and keyboard selection; Majority hides unused
+  weights. Toast expiry pauses during focus/hover, restarts afterward, and focused dismissal
+  returns to the active workspace tab. At ≤380px width or ≤480px height, the page can scroll
+  vertically instead of collapsing content behind the fixed shell.
+- Invalid trade-to-candle mappings are removed. The selected trade still updates its prices
+  and return; matching chart markers remain an incomplete runtime requirement, explicitly
+  labelled in the mockup and requirement trace. No candle timestamps are invented.
+- Verification: the [browser regression recipe](mockups/verify-ux-v0.2.js) reproduced the
+  audited failures before fixes; all 23 assertions now pass. Another 56 layout cases pass
+  across 1440×900, 1280×800, 768×1024, 390×844, 320×225, 320×844, and 1440×400; two
+  focused-drawer visibility checks pass at 320×225. The standard shell remains fixed outside
+  the fallback. Ubuntu/Docker `make docs` (75 Markdown files), `make spec`, and
+  `git diff --check` pass. These local checks do not complete task 3.3.
+- Refreshed Backtest/selected-trade/Details and result captures; new review captures:
+  [320px reflow](mockups/screens-v0.2/18-reflow-320.png) and
+  [390px sticky identity](mockups/screens-v0.2/19-sticky-results-390.png).
+- Reuse inventory, rejected alternative, and contracts are in the
+  [handoff](mockups/implementation-handoff-v0.2.md). No new dependencies, tokens, APIs,
+  production code, or implementation checkboxes. Approval remains pending explicit review.
+
 ## UI v0.1 (historical)
 
 - Status: approved, superseded by v0.2 as the implementation target
@@ -213,7 +244,7 @@ Current implementation target: **UI v0.2**
 - [x] The context bar is human-readable; technical provenance lives in the Details popover.
 - [x] Ranking scores and news classifications stay neutral; signed P&L keeps its semantic color.
 - [x] News uses a sentiment filter with counts and percentages, not a separate distribution card.
-- [x] The page and active view never scroll; panes, tables, lists, and compacted control strips do.
+- [x] The standard shell uses local scrollers; at ≤380px width or ≤480px height, vertical page scrolling keeps content reachable.
 - [x] At short heights, Backtest keeps a usable chart/trade area and a visible run action.
 - [x] Interactions do not show one thing selected while presenting another item's content.
 - [x] Additional components are designed only where a spec needs them; redundant patterns are listed as not added.

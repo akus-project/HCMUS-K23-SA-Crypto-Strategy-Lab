@@ -50,7 +50,9 @@ Measured at 1440 × 900. Desktop shell rows are fixed; only the workspace flexes
 | Run ledger | 44px | Recent runs and `Open Discovery` | Never |
 | Workspace gutter | 12px | Top, right, bottom, left | — |
 
-- The page and active view never scroll. Each page owns local scrollers.
+- At standard desktop sizes, the shell stays fixed and each page owns local scrollers.
+  At widths ≤380px or heights ≤480px, the page may scroll vertically so headers and
+  content remain reachable. This is the owner's requested exception to the fixed-shell rule.
 - Command and context bars use 12px horizontal padding.
 - Mode tabs are 44px tall; the active tab is ink text with a 2px ink bottom rule. No filled
   tab tile.
@@ -151,8 +153,9 @@ workspace
   scroller with 190px tiles.
 - Chart panel header 45px; body flexes; footer 46px. Trade rows 44px; table font 14px.
 - Profit factor is in the trade panel header, not the six-tile band.
-- Selecting a trade updates entry, exit, return, and the selected chart marker. The chart is
-  illustrative; do not claim it is the exact simulated series until the backend supplies it.
+- Selecting a trade updates entry, exit, and return. The chart is illustrative and supplies
+  no matching candle times for these trades, so trade markers are withheld and labelled
+  `Markers not mapped`. Matching entry/exit highlighting remains a runtime requirement.
 - Provenance stays in Details and the leaderboard detail row. Do not add a second strip.
 
 ### News
@@ -223,7 +226,9 @@ workspace
   Do not hide `Run search`, `Run backtest`, or navigation in it.
 - **Toast:** transient acknowledgements only, such as a pause request or a completed copy.
   Max three, top-right below the context bar so it does not cover the primary action.
-  Success/info dismiss after 6s; errors persist. Persistent failures stay inline or in the
+  Success/info dismiss after 6s without hover or focus; interaction restarts that interval.
+  Dismissing a focused notice returns focus to the active workspace tab. Errors persist.
+  Persistent failures stay inline or in the
   pipeline drawer.
 - **Tooltip:** definitions for null metrics, truncated hashes, and icon-only controls.
   Never put essential-only information in a tooltip. The trigger must be focusable.
@@ -302,7 +307,10 @@ full four-workspace reference. These review tabs are not a new product navigatio
   is invented. Cap completion shows 120/120; time/no-improvement completion keeps its actual
   sample count and stop reason. Preview events supply these endpoints, not an engine.
 - Top-K first selects existing official ranks, then the display sort reorders that subset.
-  Sort direction is explicit; official ranks never change. Invalid K retains prior rows.
+  Sort direction is explicit; official ranks never change. Editing invalid K retains the
+  last applied subset; display sorting still applies to that subset. Errors appear on blur
+  or Enter, not while replacing the value. The experiment identity column stays visible
+  during horizontal scrolling.
   If K excludes the inspected entry, selection moves to the first visible row and is
   announced. Missing fixture metadata is identified rather than inferred.
 - The run summary persists across views independently of polite action announcements.
@@ -404,7 +412,7 @@ machine-readable fixtures.
 | Filter strategies | Typing / category | Rows filter; empty message appears | Input |
 | Filter news | Sentiment button | Rows filter; if selection hides, first visible article loads | Stays on button |
 | Select article | Click / Enter / Space | Reader updates title, source, time, symbols, sentiment, confidence | Article button |
-| Select trade | Click / Enter / Space | Footer and chart marker update; `aria-selected` | Trade row |
+| Select trade | Click / Enter / Space | Footer updates; unmapped markers withheld; `aria-selected` | Trade row |
 | Sort leaderboard | Select change | Rows reorder; detail row follows #142; ranks unchanged | Select |
 | Details | Button | Popover opens; hidden on Discovery/News | Close button |
 | Pipeline | Button | Drawer opens; does not block charts | Close button |
@@ -432,7 +440,7 @@ machine-readable fixtures.
 
 | Region | Owns scroll | Fixed |
 |---|---|---|
-| Page / body | Never | Shell |
+| Page / body | At ≤380px width or ≤480px height | Fixed shell otherwise |
 | Realtime chart grid | At short heights | Chart headers |
 | Context drawer | Always | Drawer header |
 | Discovery pane bodies | Always | Pane heads, composer footer |
@@ -478,7 +486,7 @@ machine-readable fixtures.
 
 - `CI / spec`, `CI / lint`, `CI / typecheck`, `CI / unit`, `CI / integration`, `CI / build`,
   `CI / web`, `CI / docs` as applicable.
-- No page or active-view scroll; every local scroller reachable by keyboard.
+- Fixed shell outside the narrow/short-window fallback; every scroller reachable by keyboard.
 - 1440×900, 1280×900, 1280×800, 912×686, 800×686, 768×1024, and 390×844 reviewed.
 - Every state in the component sheet rendered and reviewed.
 - Additional components are present where used, or explicitly deferred: select menu,
@@ -489,6 +497,27 @@ machine-readable fixtures.
 - Ranking scores and news labels stay neutral; signed P/L keeps green/red.
 - No fake live data; sample fixtures labeled.
 - Open decisions resolved or explicitly deferred before coding the affected surface.
+
+### UX consistency fixes and regression recipe
+
+The owner's request to fix the nine audit findings authorizes the narrow/short-window
+scrolling exception above, not production UI implementation. Reuse inventory: the existing
+product/UX HTML, shared CSS, fixture rows, routing, and toast lifecycle. No new dependencies,
+APIs, tokens, or sample market data. The new [browser recipe](verify-ux-v0.2.js) runs against
+a freshly loaded mockup through `playwright-cli run-code --filename` and the full path to
+that file; run it once for the product mockup and once for the UX supplement. It uses the
+existing CLI's `page`, with no test-framework installation or production build changes.
+
+- Review scenarios initialize only on document load; Back/Forward changes views without
+  replaying an old pause, recovered context, or sort preset.
+- Drawdown magnitude sorts low to high in both mockups. Official ranks remain unchanged.
+- Policy choices expose radio semantics and arrow/Home/End navigation. Majority hides
+  unused weights; switching back preserves the configured values.
+- Rejected: add arbitrary marker coordinates for unmatched trades. Delete the invalid
+  marker-index mapping and rendering branch instead; keep truthful textual evidence.
+- The recipe captures the previously failing cases, including focused toast expiry,
+  invalid-K/sort interactions, sticky identity, and all four views at 320×225. Static
+  screenshot review complements it; these checks do not prove production conformance.
 
 ## 12. Open decisions
 

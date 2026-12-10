@@ -26,7 +26,7 @@ Status values:
 | Metric tiles lead with the current value and show change in a small chart; chart type varies by metric | Six metric tiles: weekly return columns, weekly P/L columns, rolling win-rate line with 50% baseline, drawdown area, weekly trade columns, Sharpe histogram | Match |
 | Remove the news sentiment distribution card; use a sentiment filter with counts and percentages | Filter row: All 128, Positive 54/42%, Neutral 41/32%, Negative 28/22%, Unclassified 5/4%; no distribution card | Match |
 | Header feels modern and provenance is user-friendly | 48px command bar with icon modes, workspace command, sample-data notice; Details popover with plain labels | Match |
-| Do not scroll the page or active tab; add scrollers to the needed components | Fixed shell; verified no page/view scroll at seven viewports; pane bodies, tables, and control strips scroll | Match |
+| Fixed shell with reachable content | Fixed at standard sizes; owner-requested vertical-scroll fallback at ≤380px width or ≤480px height | Revised in UX consistency pass |
 | Give Discovery components enough space | Full-height Build & run and Leaderboard views; all library items, composer controls, and five run rows visible at 1440×900 and 1280×900 | Match |
 | Compact header and wider main section on all pages | 48/36px header, 20px page titles, 12px gutters, one compact heading row on desktop | Match |
 | Record UI approval before implementation | `x-ui-approval: changes-requested`; original v0.2 approval recorded; revisions await approval; React app unchanged | Match (gate) |
@@ -39,10 +39,10 @@ Source: [realtime-dashboard spec](../../../openspec/changes/bootstrap-crypto-str
 |---|---|---|
 | Four charts at once, each with independent symbol and timeframe | Four chart cards; each has a symbol select and 1m/5m/15m/1h/4h tabs; shown at 5m, 15m, 1h, 4h | Partial: controls are present, but changing them does not reload a chart in the static mockup |
 | Live updates without a page reload | Not simulated; page is labeled Sample data | Not demonstrable |
-| Chart overlays: moving averages, Bollinger Bands, support/resistance, signals, entries, exits | MA line and BUY marker on chart 1; Bollinger Bands on chart 2; support/resistance zone on chart 4; volume on all charts; illustrative entry/exit markers on the Backtest chart | Match |
+| Chart overlays: moving averages, Bollinger Bands, support/resistance, signals, entries, exits | Indicator/signal examples remain; Backtest trade markers withheld because matching candle times are absent | Partial: runtime trade mapping required |
 | Volume aligned with candles | Volume histogram shares the candle x-axis | Match |
 | Missing volume marks the gap instead of inventing a value | State sheet has a Volume gap card | Fixed in review |
-| Trade selection highlights entry and exit on the matching chart | Selecting a trade moves the selected marker ring and updates entry, exit, and return | Fixed in review |
+| Trade selection highlights entry and exit on the matching chart | Selecting a row updates textual entry/exit/return; unmapped trade markers are explicitly withheld | Partial: runtime matching markers required |
 | Trade from another symbol/timeframe is not highlighted | UX supplement withholds the overlay and unrelated series for ETHUSDT 1h; recovery restores BTCUSDT 5m | Local specimen; runtime unverified |
 | Stale data stays visible with an indicator and is not presented as live | Chart 3 has an amber top rule, Stale 00:42, last update, and "Showing last closed candle" | Match |
 | Chart error state for an invalid symbol/timeframe | Error card in the state sheet | Partial: not shown in a product page |
@@ -194,6 +194,13 @@ Source: [market-data spec](../../../openspec/changes/bootstrap-crypto-strategy-l
 
 ## Verification evidence
 
+- Consistency pass: [reusable browser recipe](verify-ux-v0.2.js) covers the nine audit
+  findings. Earlier marker-ring and universal fixed-shell evidence below is historical,
+  superseded by truthful marker withholding and the narrow/short-window fallback.
+- This pass: all 23 regression assertions, 56 layout cases across seven viewport sizes,
+  and two short-window drawer-focus visibility checks pass locally. Reviewed captures:
+  [320px reflow](screens-v0.2/18-reflow-320.png) and
+  [sticky experiment identity](screens-v0.2/19-sticky-results-390.png).
 - UX supplement: [review artifact](crypto-strategy-lab-v0.2-ux.html), with 68 local browser
   assertions across context recovery, pause/resume, stop reasons, failure, Top-K-before-sort,
   official ranks, missing evidence, validation, selection consistency, deep links, keyboard,
