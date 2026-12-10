@@ -161,6 +161,12 @@ Source: [market-data spec](../../../openspec/changes/bootstrap-crypto-strategy-l
 | Square switch | Designed | Strategy library enable control |
 | Progress | Designed | Search run tested/total and paused/failed states |
 | Date range picker | Designed | Backtest range and news window; native dates with validation |
+| Loading (spinner / table skeleton) | Designed | Chart and table loading; disabled run actions |
+| Search clear | Designed | Library filter and command fields |
+| Removable tag | Designed | Composer selected strategies; removes its weight row |
+| Toast action / inline retry | Designed | Pause notice; chart and request errors |
+| No-history metric | Designed | Metric tile with a missing series; never a flat line |
+| Empty state with action | Designed | Leaderboard empty state offers Run backtest |
 | Notification center / bell | Not added | Run ledger, pipeline drawer, and toasts already report status |
 | Pagination | Not added | Tables and lists scroll; virtualize the news list when needed |
 | Confirmation dialog | Not added | No destructive action is in scope; add one when it is |

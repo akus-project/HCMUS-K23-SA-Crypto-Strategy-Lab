@@ -234,6 +234,19 @@ workspace
   different from running.
 - **Date range:** compact popover with native start/end inputs, presets, and Apply/Cancel.
   Validate a closed range with the end after the start; no calendar grid is required.
+- **Spinner and loading button:** 14px ring, 700ms linear. The button stays disabled and its
+  label says what is happening. Reduced motion stops the rotation.
+- **Search clear:** 32px control inside a 44px field; it appears only with a query, and
+  Escape clears the field.
+- **Removable tag:** 22px remove control inside a 26px tag. Removing a strategy also removes
+  its weight row.
+- **Table skeleton:** reserve the header and five rows so the panel does not collapse.
+  Announce loading in text for assistive technology.
+- **Toast action:** one optional action plus the 44px close control; never two actions.
+- **Inline error:** place it next to the failed control with one recovery action, not a toast.
+- **No-history metric:** show `—` and “No history”; never draw a flat line.
+- **Empty state with action:** say what is missing and the next action. The leaderboard empty
+  state offers `Run backtest`.
 
 **Not added:** notification center/bell, pagination, confirmation dialog, or a global
 search results page. The run ledger, pipeline drawer, toasts, scrolling lists, and workspace
@@ -387,8 +400,9 @@ machine-readable fixtures.
 4. Leaderboard table, sorting, detail row, null note.
 5. Backtest filter, metric band, chart/trade split, PF, trade selection.
 6. News filter, list, reader, classification disclosure, pipeline drawer.
-7. Additional components as each surface needs them: select menu, overflow, toast,
-   tooltip, weight control, switch, progress, date range.
+7. Additional components and small states as each surface needs them: select menu, overflow,
+   toast, tooltip, weight control, switch, progress, date range, spinner, search clear,
+   removable tag, table skeleton, inline error, and no-history metric.
 8. State matrix, empty/loading/error specimens, keyboard/focus pass.
 9. Capture the key interaction states and update the interaction flows page.
 10. Browser acceptance at 1440, 1280, 912, 800, 768, and 390 widths.
@@ -401,7 +415,8 @@ machine-readable fixtures.
 - 1440×900, 1280×900, 1280×800, 912×686, 800×686, 768×1024, and 390×844 reviewed.
 - Every state in the component sheet rendered and reviewed.
 - Additional components are present where used, or explicitly deferred: select menu,
-  overflow menu, toast, tooltip, weight control, switch, progress, date range.
+  overflow menu, toast, tooltip, weight control, switch, progress, date range, spinner,
+  search clear, removable tag, table skeleton, inline error, and no-history metric.
 - No raw hex in components; tokens only.
 - No pills, gradients, glass, emoji, letter icons, or tinted tag borders.
 - Ranking scores and news labels stay neutral; signed P/L keeps green/red.

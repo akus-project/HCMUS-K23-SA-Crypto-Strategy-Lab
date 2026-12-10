@@ -15,6 +15,75 @@
     <link rel="stylesheet" href="crypto-strategy-lab-v0.2.css" />
   </head>
   <body>
+    <svg class="sprite" aria-hidden="true">
+          <defs>
+            <symbol id="i-search" viewBox="0 0 24 24">
+              <path d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4" />
+            </symbol>
+            <symbol id="i-help" viewBox="0 0 24 24">
+              <path d="M12 18h.01M9.1 9a3 3 0 1 1 4.8 2.4c-.9.7-1.9 1.2-1.9 2.6v.5" />
+              <circle cx="12" cy="12" r="9" />
+            </symbol>
+            <symbol id="i-close" viewBox="0 0 24 24">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </symbol>
+            <symbol id="i-play" viewBox="0 0 24 24">
+              <path d="M8 5l11 7-11 7V5z" />
+            </symbol>
+            <symbol id="i-pause" viewBox="0 0 24 24">
+              <path d="M8 5v14M16 5v14" />
+            </symbol>
+            <symbol id="i-up" viewBox="0 0 24 24">
+              <path d="M12 19V5M6 11l6-6 6 6" />
+            </symbol>
+            <symbol id="i-down" viewBox="0 0 24 24">
+              <path d="M12 5v14M6 13l6 6 6-6" />
+            </symbol>
+            <symbol id="i-check" viewBox="0 0 24 24">
+              <path d="M5 12l4 4L19 6" />
+            </symbol>
+            <symbol id="i-alert" viewBox="0 0 24 24">
+              <path d="M12 3l9 16H3L12 3zM12 9v5M12 17h.01" />
+            </symbol>
+            <symbol id="i-copy" viewBox="0 0 24 24">
+              <path d="M8 8h11v12H8zM5 16H4V4h11v1" />
+            </symbol>
+            <symbol id="i-external" viewBox="0 0 24 24">
+              <path d="M14 4h6v6M20 4l-8 8M18 14v5H5V6h5" />
+            </symbol>
+            <symbol id="i-trend" viewBox="0 0 24 24">
+              <path d="M4 17l5-6 4 3 7-8M15 6h5v5" />
+            </symbol>
+            <symbol id="i-momentum" viewBox="0 0 24 24">
+              <path d="M4 18h16M7 18V9M12 18V5M17 18v-6" />
+            </symbol>
+            <symbol id="i-volatility" viewBox="0 0 24 24">
+              <path d="M4 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0" />
+            </symbol>
+            <symbol id="i-structure" viewBox="0 0 24 24">
+              <path d="M4 7h16M4 17h16M7 7v10M17 7v10" />
+            </symbol>
+            <symbol id="i-candles" viewBox="0 0 24 24">
+              <path d="M7 3v3M7 18v3M4.5 6h5v12h-5zM17 2v4M17 16v6M14.5 6h5v10h-5z" />
+            </symbol>
+            <symbol id="i-spark" viewBox="0 0 24 24">
+              <path d="M12 3l1.6 5.4L19 10l-5.4 1.6L12 17l-1.6-5.4L5 10l5.4-1.6L12 3z" />
+            </symbol>
+            <symbol id="i-bars" viewBox="0 0 24 24">
+              <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+            </symbol>
+            <symbol id="i-news" viewBox="0 0 24 24">
+              <path d="M4 5h13v14H4zM17 8h3v9a2 2 0 0 1-2 2h-1M7 9h7M7 12h7M7 15h4" />
+            </symbol>
+            <symbol id="i-chevron" viewBox="0 0 24 24">
+              <path d="M9 6l6 6-6 6" />
+            </symbol>
+            <symbol id="i-info" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="9" />
+              <path d="M12 11v6M12 7h.01" />
+            </symbol>
+          </defs>
+        </svg>
     <main class="spec-page">
       <header class="spec-header">
         <span class="badge copper">Proposal for review</span>
@@ -332,6 +401,89 @@
         </div>
       </section>
 
+      <section class="spec-section" id="small-states">
+        <h2>Small states and controls</h2>
+        <p>Small pieces that prevent blank panels, dead ends, and ambiguous loading. Add them only where the surrounding component needs them.</p>
+        <div class="component-grid">
+          <div class="specimen">
+            <h3>Spinner and loading button</h3>
+            <div class="spinner-row">
+              <span class="spinner" aria-hidden="true"></span>
+              <span class="state-note">Loading candles…</span>
+              <button class="btn btn-primary" type="button" disabled><span class="spinner spinner-on-ink" aria-hidden="true"></span>Run search</button>
+            </div>
+            <p class="state-note">12px inline, 14px in a button. The button stays disabled and its text says what is happening. Reduced motion stops the rotation.</p>
+          </div>
+
+          <div class="specimen">
+            <h3>Search field with clear</h3>
+            <div class="search-demo">
+              <svg class="icon" aria-hidden="true"><use href="#i-search" /></svg>
+              <span>rsi</span>
+              <button class="search-clear" type="button" aria-label="Clear search"><svg class="icon" aria-hidden="true"><use href="#i-close" /></svg></button>
+            </div>
+            <p class="state-note">The clear control appears only when there is a query; Escape also clears. The field stays 44px tall.</p>
+          </div>
+
+          <div class="specimen">
+            <h3>Removable selected tag</h3>
+            <div class="selected-chips">
+              <span class="chip active removable">MA 20/50 <button class="tag-remove" type="button" aria-label="Remove MA 20/50"><svg class="icon" aria-hidden="true"><use href="#i-close" /></svg></button></span>
+              <span class="chip active removable">RSI 14 <button class="tag-remove" type="button" aria-label="Remove RSI 14"><svg class="icon" aria-hidden="true"><use href="#i-close" /></svg></button></span>
+            </div>
+            <p class="state-note">Removing a strategy also removes its weight row. The tag keeps its neutral outline; the remove control is a bare glyph.</p>
+          </div>
+
+          <div class="specimen">
+            <h3>Metric with no history</h3>
+            <div class="metric-tile">
+              <span class="metric-label">Sharpe ratio</span>
+              <strong class="metric-value">—</strong>
+              <div class="metric-empty">No history</div>
+              <span class="metric-delta muted">Not enough trades</span>
+            </div>
+            <p class="state-note">Do not draw a flat line. Say why the series is missing.</p>
+          </div>
+
+          <div class="specimen" style="grid-column:span 2">
+            <h3>Table skeleton</h3>
+            <div class="table-skeleton" aria-hidden="true">
+              <div class="skeleton-row header"><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="skeleton-row"><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="skeleton-row"><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="skeleton-row"><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="skeleton-row"><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="skeleton-row"><span></span><span></span><span></span><span></span><span></span></div>
+            </div>
+            <p class="state-note">Reserve the header and five rows so the panel does not collapse while loading. Announce loading in text for assistive technology.</p>
+          </div>
+
+          <div class="specimen" style="grid-column:span 2">
+            <h3>Toast with one action</h3>
+            <div class="toast-stack">
+              <div class="toast" role="status">
+                <span class="toast-marker"></span>
+                <div><strong>Run 143 paused</strong><span>Stopped after 37 of 120 candidates.</span></div>
+                <div class="toast-actions">
+                  <button class="link-btn" type="button">View run</button>
+                  <button class="icon-btn" type="button" aria-label="Dismiss pause notice"><svg class="icon" aria-hidden="true"><use href="#i-close" /></svg></button>
+                </div>
+              </div>
+            </div>
+            <p class="state-note">One optional action, never two. The close control stays 44px.</p>
+          </div>
+
+          <div class="specimen" style="grid-column:span 2">
+            <h3>Inline error with retry</h3>
+            <div class="inline-error" role="alert">
+              <div><strong>BTCUSDT 30m is outside the supported scope.</strong><span>Choose 1m, 5m, 15m, 1h, or 4h.</span></div>
+              <button class="btn btn-secondary" type="button">Change interval</button>
+            </div>
+            <p class="state-note">Place the error next to the failed control; one action, not a generic toast.</p>
+          </div>
+        </div>
+      </section>
+
       <section class="spec-section" id="not-adding">
         <h2>Not adding</h2>
         <p>These would duplicate existing surfaces or invent scope:</p>
@@ -486,6 +638,42 @@
                 <td><span class="badge" style="opacity:.45">2026-01-01</span></td>
                 <td><span class="badge negative">End before start</span></td>
               </tr>
+              <tr>
+                <td>Search field</td>
+                <td><span class="badge">Search</span></td>
+                <td><span class="badge is-hover">Search</span></td>
+                <td><span class="badge is-focus">Search</span></td>
+                <td><span class="badge copper">rsi</span></td>
+                <td><span class="badge" style="opacity:.45">Search</span></td>
+                <td><span class="state-note">No matches</span></td>
+              </tr>
+              <tr>
+                <td>Removable tag</td>
+                <td><span class="badge">MA 20/50</span></td>
+                <td><span class="badge is-hover">MA 20/50</span></td>
+                <td><span class="badge is-focus">MA 20/50</span></td>
+                <td><span class="badge copper">MA 20/50</span></td>
+                <td><span class="badge" style="opacity:.45">MA 20/50</span></td>
+                <td><span class="state-note">Remove focus</span></td>
+              </tr>
+              <tr>
+                <td>Table loading</td>
+                <td><span class="badge">5 rows</span></td>
+                <td><span class="state-note">—</span></td>
+                <td><span class="state-note">—</span></td>
+                <td><span class="state-note">—</span></td>
+                <td><span class="state-note">—</span></td>
+                <td><span class="badge negative">Load failed</span></td>
+              </tr>
+              <tr>
+                <td>No-history metric</td>
+                <td><span class="badge">—</span></td>
+                <td><span class="state-note">—</span></td>
+                <td><span class="state-note">—</span></td>
+                <td><span class="state-note">—</span></td>
+                <td><span class="state-note">—</span></td>
+                <td><span class="badge warn">No history</span></td>
+              </tr>
             </tbody>
           </table>
         </div>
@@ -534,7 +722,7 @@
           <div class="state-card">
             <div class="state-card-head"><span class="badge">Empty</span><span>Leaderboard</span></div>
             <div class="state-card-body">
-              <div><strong>No completed experiments in this context.</strong><span>Run a backtest to create the first entry.</span></div>
+              <div><strong>No completed experiments in this context.</strong><span>Run a backtest to create the first entry.</span><button class="btn btn-secondary" style="margin-top:10px" type="button">Run backtest</button></div>
             </div>
           </div>
           <div class="state-card">

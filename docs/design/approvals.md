@@ -96,7 +96,9 @@ Current implementation target: **UI v0.2**
   model/mapping separation, snapshot aggregate, random-search method and seed, no-trade and
   volume-gap states, documented ranking, and Bollinger/support-resistance overlays.
 - Additional components designed: select/dropdown menu, overflow menu, toast, tooltip,
-  weight control, square switch, progress, and date range picker. Notification center,
+  weight control, square switch, progress, and date range picker. Small states now cover
+  spinner/loading buttons, search clear, removable tags, table skeletons, toast actions,
+  inline retry, no-history metrics, and empty states with an action. Notification center,
   pagination, confirmation dialog, and a global search results page are deliberately not
   added because existing surfaces already cover them.
 - Status and metadata are unboxed; selectable strategy tags retain neutral outlines.
@@ -172,6 +174,7 @@ Current implementation target: **UI v0.2**
 - [x] At short heights, Backtest keeps a usable chart/trade area and a visible run action.
 - [x] Interactions do not show one thing selected while presenting another item's content.
 - [x] Additional components are designed only where a spec needs them; redundant patterns are listed as not added.
+- [x] Small states cover loading, empty, error, no-history, and recovery actions without fake values.
 - [x] Interaction flows link to prototype states and label wired, representative, and backend-required steps.
 
 ## Approval template
