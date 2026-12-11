@@ -63,3 +63,29 @@ async def test_historical_candle_api_rejects_unsupported_scope_before_database()
         )
     assert response.status_code == 400
     assert "symbol" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_search_run_api_rejects_unbounded_search_before_database() -> None:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.post(
+            "/api/search-runs",
+            json={
+                "strategy_versions": [
+                    {"strategy_id": "00000000-0000-0000-0000-000000000001", "version": 1},
+                    {"strategy_id": "00000000-0000-0000-0000-000000000002", "version": 1},
+                ],
+                "symbol": "BTCUSDT",
+                "timeframe": "1m",
+                "start": "2026-01-01T00:00:00Z",
+                "end": "2026-01-01T00:05:00Z",
+                "seed": 17,
+                "initial_equity": 1000,
+                "fees_bps": 0,
+                "slippage_bps": 0,
+            },
+        )
+
+    assert response.status_code == 400
+    assert "stop condition" in response.json()["detail"]

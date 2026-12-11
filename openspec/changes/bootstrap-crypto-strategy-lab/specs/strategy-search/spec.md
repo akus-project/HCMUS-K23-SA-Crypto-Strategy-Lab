@@ -101,6 +101,29 @@ previously completed candidates or losing its stop-condition progress.
 - **WHEN** a run is paused after testing N candidates and then resumed
 - **THEN** it continues from the next untested candidate and does not repeat the first N
 
+#### Scenario: Pause while a candidate is running
+
+- **WHEN** pause is requested while a candidate evaluation holds a valid lease
+- **THEN** the run reports `pause_requested`, commits that candidate's result and progress, and then reports `paused` without scheduling another candidate
+
+#### Scenario: Worker exits during a pause request
+
+- **GIVEN** a candidate is running when pause is requested and its worker exits before committing
+- **WHEN** the candidate lease expires and a worker reclaims the job
+- **THEN** the reclaimed candidate can complete, its result is persisted once, and the run becomes `paused`
+
+#### Scenario: Resume after worker restart
+
+- **GIVEN** a candidate result and next-candidate index are committed before the worker stops
+- **WHEN** a new worker resumes the run
+- **THEN** the run continues at the stored next index and the completed candidate remains recorded once
+
+#### Scenario: Candle data changed before resume
+
+- **GIVEN** the run records a dataset content hash and candles in its input range are later changed
+- **WHEN** a resumed candidate is evaluated
+- **THEN** the run fails with `dataset_changed` before an experiment is written under the recorded hash
+
 ### Requirement: Candidate failure isolation
 
 A failed candidate SHALL be recorded and SHALL NOT stop the run unless the failure
@@ -110,6 +133,11 @@ prevents further progress.
 
 - **WHEN** one candidate fails during evaluation
 - **THEN** the run records the failure, increments the failure count, and continues to the next candidate
+
+#### Scenario: Infrastructure retries are exhausted
+
+- **WHEN** a job fails infrastructure processing on its third attempt
+- **THEN** the job and run become failed, queued work for that run is made non-runnable, and the run exposes its terminal stop reason
 
 ### Requirement: Fair job scheduling
 

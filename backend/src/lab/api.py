@@ -41,6 +41,9 @@ from lab.market.scope import SUPPORTED_SYMBOLS, SUPPORTED_TIMEFRAMES, validate_m
 from lab.market.service import ingest_market
 from lab.observability import configure_logging, correlation_context
 from lab.platform.market_websocket import MarketHub
+from lab.search.bounds import SearchLimits
+from lab.search.queue import PostgresJobQueue
+from lab.search.random import RandomCandidateGenerator
 from lab.strategy.definitions import thaw
 from lab.strategy.persistence import StrategyDefinitionRepository
 from lab.strategy.registry import create_default_registry
@@ -87,6 +90,26 @@ class ExperimentRequest(BaseModel):
     fees_bps: float = Field(ge=0)
     slippage_bps: float = Field(ge=0, lt=10000)
     seed: int | None
+
+
+class StrategyVersionRequest(BaseModel):
+    strategy_id: UUID
+    version: int = Field(ge=1)
+
+
+class SearchRunRequest(BaseModel):
+    strategy_versions: list[StrategyVersionRequest] = Field(min_length=2)
+    symbol: str
+    timeframe: str
+    start: datetime
+    end: datetime
+    seed: int
+    initial_equity: float = Field(gt=0)
+    fees_bps: float = Field(ge=0)
+    slippage_bps: float = Field(ge=0, lt=10000)
+    max_candidates: int | None = Field(default=None, ge=1)
+    max_duration_seconds: float | None = Field(default=None, gt=0)
+    max_no_improvement: int | None = Field(default=None, ge=1)
 
 
 def _load_history(symbol: str, timeframe: str, start: datetime, end: datetime) -> list[Candle]:
@@ -238,6 +261,120 @@ def historical_candles(
         raise HTTPException(status_code=400, detail=str(error)) from error
     except (ConfigurationError, PsycopgError, OSError) as error:
         raise HTTPException(status_code=503, detail="market data unavailable") from error
+
+
+@app.post("/api/search-runs", status_code=202)
+async def create_search_run(request: SearchRunRequest) -> dict[str, object]:
+    try:
+        validate_market_request(request.symbol, request.timeframe, request.start, request.end)
+        limits = SearchLimits(
+            max_candidates=request.max_candidates,
+            max_duration_seconds=request.max_duration_seconds,
+            max_no_improvement=request.max_no_improvement,
+        )
+        history = await run_in_threadpool(
+            _load_history, request.symbol, request.timeframe, request.start, request.end
+        )
+        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            repository = StrategyDefinitionRepository(connection)
+            definitions = [
+                await repository.get(item.strategy_id, item.version)
+                for item in request.strategy_versions
+            ]
+            RandomCandidateGenerator(definitions, strategy_registry, seed=request.seed)
+            run_id = uuid4()
+            inputs: dict[str, object] = {
+                "strategy_versions": [
+                    {"strategy_id": str(item.strategy_id), "version": item.version}
+                    for item in request.strategy_versions
+                ],
+                "symbol": request.symbol,
+                "timeframe": request.timeframe,
+                "start": request.start.isoformat(),
+                "end": request.end.isoformat(),
+                "dataset_hash": dataset_hash(history),
+                "initial_equity": request.initial_equity,
+                "fees_bps": request.fees_bps,
+                "slippage_bps": request.slippage_bps,
+                "engine_version": ENGINE_VERSION,
+                "code_revision": source_revision(),
+            }
+            stored_limits: dict[str, object] = {
+                "max_candidates": limits.max_candidates,
+                "max_duration_seconds": limits.max_duration_seconds,
+                "max_no_improvement": limits.max_no_improvement,
+            }
+            queue = PostgresJobQueue(connection)
+            await queue.create_run(
+                run_id=run_id,
+                seed=request.seed,
+                inputs=inputs,
+                limits=stored_limits,
+            )
+            await queue.enqueue(run_id, "search_step", {})
+            run = await queue.get_run(run_id)
+        return _search_run_response(run)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="search service unavailable") from error
+
+
+@app.get("/api/search-runs/{run_id}")
+async def read_search_run(run_id: UUID) -> dict[str, object]:
+    try:
+        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            run = await PostgresJobQueue(connection).get_run(run_id)
+        return _search_run_response(run)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="search service unavailable") from error
+
+
+@app.post("/api/search-runs/{run_id}/pause")
+async def pause_search_run(run_id: UUID) -> dict[str, object]:
+    try:
+        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            queue = PostgresJobQueue(connection)
+            await queue.request_pause(run_id)
+            run = await queue.get_run(run_id)
+        return _search_run_response(run)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="search service unavailable") from error
+
+
+@app.post("/api/search-runs/{run_id}/resume")
+async def resume_search_run(run_id: UUID) -> dict[str, object]:
+    try:
+        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            queue = PostgresJobQueue(connection)
+            await queue.resume(run_id)
+            run = await queue.get_run(run_id)
+        return _search_run_response(run)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="search service unavailable") from error
+
+
+def _search_run_response(run: dict[str, object]) -> dict[str, object]:
+    return {
+        "id": str(run["id"]),
+        "state": run["state"],
+        "tested": run["tested"],
+        "current_candidate": run["current_candidate_index"],
+        "failure_count": run["failure_count"],
+        "best_score": run["best_score"],
+        "stop_reason": run["stop_reason"],
+        "created_at": run["created_at"],
+        "started_at": run["started_at"],
+        "completed_at": run["completed_at"],
+    }
 
 
 @app.get("/api/strategies")
