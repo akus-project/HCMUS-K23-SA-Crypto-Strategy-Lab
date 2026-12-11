@@ -126,6 +126,13 @@ async def test_in_flight_candidate_is_saved_before_pause_is_acknowledged() -> No
                 failure=None,
                 now=CONTROLLED_NOW + timedelta(seconds=1),
             )
+            assert not await queue.complete_candidate(
+                job_id,
+                worker_id="pause-worker",
+                score=0.9,
+                failure=None,
+                now=CONTROLLED_NOW + timedelta(seconds=2),
+            )
 
             run = await queue.get_run(run_id)
             cursor = await connection.execute(
@@ -152,14 +159,18 @@ async def test_in_flight_candidate_is_saved_before_pause_is_acknowledged() -> No
 
 
 @pytest.mark.asyncio
-async def test_lost_candidate_is_reclaimed_and_finished_before_pause_completes() -> None:
+async def test_expired_candidate_waits_for_resume_after_pause_request() -> None:
     run_id = uuid4()
     async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
         queue = PostgresJobQueue(connection)
         try:
             await create_run(queue, run_id=run_id)
             await connection.execute(
-                "UPDATE search_runs SET state = 'running' WHERE id = %s", (run_id,)
+                """
+                UPDATE search_runs SET state = 'running', started_at = %s, active_since = %s
+                WHERE id = %s
+                """,
+                (CONTROLLED_NOW, CONTROLLED_NOW, run_id),
             )
             job_id = await queue.enqueue(
                 run_id,
@@ -167,6 +178,20 @@ async def test_lost_candidate_is_reclaimed_and_finished_before_pause_completes()
                 {"members": []},
                 candidate_index=0,
                 run_after=CONTROLLED_NOW,
+            )
+            retry_id = await queue.enqueue(
+                run_id,
+                "candidate_evaluation",
+                {"members": []},
+                candidate_index=1,
+                run_after=CONTROLLED_NOW,
+            )
+            await connection.execute(
+                """
+                UPDATE jobs SET attempts = 1, created_at = created_at + interval '1 second'
+                WHERE id = %s
+                """,
+                (retry_id,),
             )
             lost_at = CONTROLLED_NOW
             lost_claim = await queue.claim_next("lost-worker", now=lost_at, run_id=run_id)
@@ -176,32 +201,69 @@ async def test_lost_candidate_is_reclaimed_and_finished_before_pause_completes()
             assert (
                 await queue.claim_next(
                     "restarted-worker",
-                    now=lost_at + timedelta(seconds=31),
+                    now=lost_at + timedelta(seconds=1),
                     run_id=run_id,
                 )
                 is None
             )
-            reclaimed = await queue.claim_next(
-                "restarted-worker",
-                now=lost_at + timedelta(seconds=36),
-                run_id=run_id,
+            expired_at = lost_at + timedelta(seconds=31)
+            assert await queue.claim_next("restarted-worker", now=expired_at, run_id=run_id) is None
+
+            run = await queue.get_run(run_id)
+            assert run["state"] == "paused"
+            assert run["active_seconds"] == 31
+            assert run["active_since"] is None
+            cursor = await connection.execute(
+                "SELECT state, attempts, run_after FROM jobs WHERE id = %s", (job_id,)
+            )
+            assert await cursor.fetchone() == (
+                "queued",
+                1,
+                expired_at + timedelta(seconds=5),
+            )
+            cursor = await connection.execute(
+                "SELECT state, attempts FROM jobs WHERE id = %s", (retry_id,)
+            )
+            assert await cursor.fetchone() == ("queued", 1)
+            assert (
+                await queue.claim_next(
+                    "paused-worker", now=expired_at + timedelta(seconds=1), run_id=run_id
+                )
+                is None
             )
 
+            resumed_at = expired_at + timedelta(seconds=1)
+            assert await queue.resume(run_id, now=resumed_at) == "running"
+            resumed_retry = await queue.claim_next("backoff-worker", now=resumed_at, run_id=run_id)
+            assert resumed_retry is not None and resumed_retry.id == retry_id
+            assert await queue.claim_next("backoff-worker", now=resumed_at, run_id=run_id) is None
+            reclaimed = await queue.claim_next(
+                "restarted-worker", now=expired_at + timedelta(seconds=36), run_id=run_id
+            )
             assert reclaimed is not None and reclaimed.id == job_id
             assert reclaimed.attempts == 2
+            assert not await queue.complete_candidate(
+                job_id,
+                worker_id="lost-worker",
+                score=0.9,
+                failure=None,
+                now=expired_at + timedelta(seconds=37),
+            )
             assert await queue.complete_candidate(
                 job_id,
                 worker_id="restarted-worker",
                 score=0.5,
                 failure=None,
-                now=lost_at + timedelta(seconds=37),
+                now=expired_at + timedelta(seconds=37),
             )
             run = await queue.get_run(run_id)
-            assert run["state"] == "paused"
+            assert run["state"] == "running"
             assert run["tested"] == 1
+            assert run["active_seconds"] == 31
+            assert run["active_since"] == resumed_at
             assert run["current_candidate_index"] is None
         finally:
-            await connection.commit()
+            await connection.rollback()
             await delete_run(run_id)
 
 
@@ -334,6 +396,78 @@ async def test_exhausted_infrastructure_retries_fail_the_run() -> None:
             assert (await cursor.fetchone())[0] == 0
         finally:
             await connection.commit()
+            await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_expired_candidate_at_retry_limit_fails_during_pause_request() -> None:
+    run_id = uuid4()
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
+        queue = PostgresJobQueue(connection)
+        try:
+            await create_run(queue, run_id=run_id)
+            await connection.execute(
+                """
+                UPDATE search_runs SET state = 'running', started_at = %s, active_since = %s
+                WHERE id = %s
+                """,
+                (CONTROLLED_NOW, CONTROLLED_NOW, run_id),
+            )
+            job_id = await queue.enqueue(
+                run_id,
+                "candidate_evaluation",
+                {"members": []},
+                candidate_index=0,
+                run_after=CONTROLLED_NOW,
+            )
+            for attempt, claimed_at in enumerate(
+                (
+                    CONTROLLED_NOW,
+                    CONTROLLED_NOW + timedelta(seconds=5),
+                    CONTROLLED_NOW + timedelta(seconds=35),
+                ),
+                start=1,
+            ):
+                claimed = await queue.claim_next(
+                    f"retry-worker-{attempt}", now=claimed_at, run_id=run_id
+                )
+                assert claimed is not None and claimed.id == job_id
+                assert claimed.attempts == attempt
+                if attempt < 3:
+                    assert (
+                        await queue.retry(
+                            job_id,
+                            worker_id=f"retry-worker-{attempt}",
+                            error=f"transient-{attempt}",
+                            now=claimed_at,
+                        )
+                        == "queued"
+                    )
+
+            pause_at = CONTROLLED_NOW + timedelta(seconds=36)
+            assert await queue.request_pause(run_id, now=pause_at) == "pause_requested"
+            assert (
+                await queue.claim_next(
+                    "expired-worker",
+                    now=CONTROLLED_NOW + timedelta(seconds=65),
+                    run_id=run_id,
+                )
+                is None
+            )
+
+            run = await queue.get_run(run_id)
+            cursor = await connection.execute(
+                "SELECT state, attempts, last_error FROM jobs WHERE id = %s", (job_id,)
+            )
+            assert run["state"] == "failed"
+            assert run["stop_reason"] == "infrastructure_failure"
+            assert await cursor.fetchone() == (
+                "failed",
+                3,
+                "worker lease expired after maximum attempts",
+            )
+        finally:
+            await connection.rollback()
             await delete_run(run_id)
 
 

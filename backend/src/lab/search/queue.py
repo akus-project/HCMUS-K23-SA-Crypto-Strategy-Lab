@@ -225,10 +225,7 @@ class PostgresJobQueue:
                       AND (%s::uuid IS NULL OR job.run_id = %s::uuid)
                       AND (
                         (job.job_class = 'search_step' AND run.state IN ('queued', 'running'))
-                        OR (job.job_class = 'candidate_evaluation' AND (
-                          run.state = 'running'
-                          OR (run.state = 'pause_requested' AND job.attempts > 0)
-                        ))
+                        OR (job.job_class = 'candidate_evaluation' AND run.state = 'running')
                       )
                     ORDER BY job.created_at, job.id
                     FOR UPDATE OF job, run SKIP LOCKED
@@ -528,7 +525,7 @@ class PostgresJobQueue:
     async def _reclaim_expired(self, now: datetime, *, run_id: UUID | None = None) -> None:
         cursor = await self._connection.execute(
             """
-            SELECT id, run_id, attempts FROM jobs
+            SELECT id, run_id, job_class, attempts FROM jobs
             WHERE state = 'running' AND lease_expires_at <= %s
               AND (%s::uuid IS NULL OR run_id = %s::uuid)
             ORDER BY lease_expires_at, id
@@ -536,7 +533,7 @@ class PostgresJobQueue:
             """,
             (now, run_id, run_id),
         )
-        for job_id, job_run_id, attempts in await cursor.fetchall():
+        for job_id, job_run_id, job_class, attempts in await cursor.fetchall():
             if attempts >= MAX_ATTEMPTS:
                 await self._connection.execute(
                     """
@@ -558,3 +555,22 @@ class PostgresJobQueue:
                 """,
                 (now + timedelta(seconds=RETRY_DELAYS_SECONDS[attempts]), job_id),
             )
+            if job_class == "candidate_evaluation":
+                await self._connection.execute(
+                    """
+                    UPDATE search_runs SET state = 'paused',
+                        active_seconds = active_seconds + COALESCE(
+                            GREATEST(0, EXTRACT(EPOCH FROM %s - active_since)), 0
+                        ),
+                        active_since = NULL
+                    WHERE id = %s AND state = 'pause_requested'
+                      AND NOT EXISTS (
+                          SELECT 1 FROM jobs AS active
+                          WHERE active.run_id = search_runs.id
+                            AND active.job_class = 'candidate_evaluation'
+                            AND active.state = 'running'
+                            AND active.lease_expires_at > %s
+                      )
+                    """,
+                    (now, job_run_id, now),
+                )
