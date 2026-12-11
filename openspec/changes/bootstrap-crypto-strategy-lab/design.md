@@ -250,7 +250,7 @@ dataset/parameter-level cache construction and reuse after the task 3.1 market h
 A bounded search-step job generates one candidate and enqueues one candidate-evaluation job;
 it does not wait for evaluation. Candidate evaluation calls the existing backtest and metrics
 contracts and stores the experiment result. Stop conditions are maximum candidates, maximum
-duration, and no improvement after N iterations; the default no-improvement limit is 50.
+duration, and no improvement after N iterations. Each run requires an explicit limit.
 Pause is a durable run state checked between candidates. A failed candidate is recorded and
 does not stop the run.
 
@@ -293,6 +293,8 @@ acknowledges; a candidate handler evaluates one candidate and commits its experi
 job outcome, and run progress together. `FOR UPDATE SKIP LOCKED` claims jobs under
 30-second owner-fenced leases; expired work is retried after 5 and 30 seconds and fails
 the run after three attempts. A persistent dispatch cursor alternates nonempty job classes.
+Run creation and initial job enqueue commit together. The search seed uses the existing
+signed 32-bit experiment seed range.
 
 Pause immediately stops further dispatch for the run when no candidate owns a live lease.
 If a candidate is active, the run reports `pause_requested`; the valid lease owner, or a
@@ -300,8 +302,18 @@ worker reclaiming that expired job, commits its result before transitioning the 
 `paused`. Queued candidate work remains durable, and resume claims that work before
 generating another candidate. Persisted candidate indexes and progress make restart
 independent of process memory. Before creating an experiment, the worker reloads the
-recorded candle range and verifies its content hash; mismatch fails the run as
-`dataset_changed`.
+recorded candle range and verifies its content hash. Missing or changed input fails the run
+with `dataset_changed`. The experiment records the evaluating worker's engine version and
+source revision. Evaluation failures are recorded at the backtest boundary. Database
+and worker failures use the job retry policy.
+
+The run persists the start of its active interval and accumulated active seconds. The
+clock stops when the run acknowledges a pause and restarts on resume. At the duration
+deadline the worker completes the run without persisting an unfinished candidate.
+A running process-pool call can finish after the deadline. The worker holds its single
+execution slot until that call returns, which bounds the work submitted to the pool.
+Resetting the start timestamp on resume was rejected because it would replace the
+timestamp reported to clients.
 
 Reuse inventory: seeded generation and stop conditions in
 `backend/src/lab/search/{random,bounds}.py`; strategy version resolution in

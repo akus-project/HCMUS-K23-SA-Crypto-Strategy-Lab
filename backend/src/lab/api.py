@@ -103,7 +103,7 @@ class SearchRunRequest(BaseModel):
     timeframe: str
     start: datetime
     end: datetime
-    seed: int
+    seed: int = Field(ge=-(2**31), lt=2**31)
     initial_equity: float = Field(gt=0)
     fees_bps: float = Field(ge=0)
     slippage_bps: float = Field(ge=0, lt=10000)
@@ -275,7 +275,9 @@ async def create_search_run(request: SearchRunRequest) -> dict[str, object]:
         history = await run_in_threadpool(
             _load_history, request.symbol, request.timeframe, request.start, request.end
         )
-        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+        async with await AsyncConnection.connect(
+            database_url(), connect_timeout=2, autocommit=True
+        ) as connection:
             repository = StrategyDefinitionRepository(connection)
             definitions = [
                 await repository.get(item.strategy_id, item.version)
@@ -296,8 +298,6 @@ async def create_search_run(request: SearchRunRequest) -> dict[str, object]:
                 "initial_equity": request.initial_equity,
                 "fees_bps": request.fees_bps,
                 "slippage_bps": request.slippage_bps,
-                "engine_version": ENGINE_VERSION,
-                "code_revision": source_revision(),
             }
             stored_limits: dict[str, object] = {
                 "max_candidates": limits.max_candidates,
@@ -305,21 +305,20 @@ async def create_search_run(request: SearchRunRequest) -> dict[str, object]:
                 "max_no_improvement": limits.max_no_improvement,
             }
             queue = PostgresJobQueue(connection)
-            await queue.create_run(
-                run_id=run_id,
-                seed=request.seed,
-                inputs=inputs,
-                limits=stored_limits,
-            )
-            await queue.enqueue(run_id, "search_step", {})
-            run = await queue.get_run(run_id)
+            async with connection.transaction():
+                await queue.create_run(
+                    run_id=run_id,
+                    seed=request.seed,
+                    inputs=inputs,
+                    limits=stored_limits,
+                )
+                await queue.enqueue(run_id, "search_step", {})
+                run = await queue.get_run(run_id)
         return _search_run_response(run)
-    except ValueError as error:
-        raise HTTPException(status_code=400, detail=str(error)) from error
-    except KeyError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
     except (ConfigurationError, PsycopgError, OSError) as error:
         raise HTTPException(status_code=503, detail="search service unavailable") from error
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
 
 
 @app.get("/api/search-runs/{run_id}")

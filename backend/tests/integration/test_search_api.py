@@ -32,7 +32,7 @@ async def test_search_run_api_persists_progress_and_pause_resume_state() -> None
             ("rsi", {"period": 2}),
         )
     ]
-    start = datetime.now(UTC).replace(second=0, microsecond=0) - timedelta(minutes=4)
+    start = datetime(2020, 2, 2, tzinfo=UTC)
     candles = [
         Candle(
             "BTCUSDT",
@@ -47,6 +47,14 @@ async def test_search_run_api_persists_progress_and_pause_resume_state() -> None
         )
         for index, price in enumerate((100, 105, 110, 115, 120))
     ]
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as dispatch:
+        await dispatch.execute("SELECT id FROM queue_dispatch_state WHERE id = 1 FOR UPDATE")
+        await assert_search_controls(definitions, candles, start)
+
+
+async def assert_search_controls(
+    definitions: list[StrategyDefinition], candles: list[Candle], start: datetime
+) -> None:
     run_id: UUID | None = None
     try:
         async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:

@@ -96,12 +96,3 @@ class RandomCandidateGenerator:
             candidate = self.at(index)
             if candidate is not None:
                 yield candidate
-
-    def _candidate(self, choices: tuple[int, ...]) -> Candidate:
-        return Candidate(
-            tuple(
-                group[index - 1]
-                for group, index in zip(self._groups, choices, strict=True)
-                if index
-            )
-        )

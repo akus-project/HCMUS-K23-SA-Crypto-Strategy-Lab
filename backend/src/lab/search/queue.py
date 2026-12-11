@@ -75,13 +75,15 @@ class PostgresJobQueue:
             "stop_reason",
             "created_at",
             "started_at",
+            "active_since",
+            "active_seconds",
             "completed_at",
         )
         cursor = await self._connection.execute(
             """
             SELECT id, state, seed, inputs, limits, tested, failure_count, best_score,
                    no_improvement, next_candidate_index, current_candidate_index,
-                   stop_reason, created_at, started_at, completed_at
+                   stop_reason, created_at, started_at, active_since, active_seconds, completed_at
             FROM search_runs WHERE id = %s
             """,
             (run_id,),
@@ -91,8 +93,8 @@ class PostgresJobQueue:
             raise KeyError(f"unknown search run: {run_id}")
         return dict(zip(names, row, strict=True))
 
-    async def request_pause(self, run_id: UUID) -> str:
-        now = datetime.now(UTC)
+    async def request_pause(self, run_id: UUID, *, now: datetime | None = None) -> str:
+        now = now or datetime.now(UTC)
         async with self._connection.transaction():
             cursor = await self._connection.execute(
                 "SELECT state FROM search_runs WHERE id = %s FOR UPDATE", (run_id,)
@@ -101,7 +103,7 @@ class PostgresJobQueue:
             if row is None:
                 raise KeyError(f"unknown search run: {run_id}")
             state = cast(str, row[0])
-            if state not in ("queued", "running", "pause_requested", "paused"):
+            if state not in ("queued", "running"):
                 return state
             cursor = await self._connection.execute(
                 """
@@ -123,8 +125,14 @@ class PostgresJobQueue:
                 )
             target = "pause_requested" if active_candidate else "paused"
             await self._connection.execute(
-                "UPDATE search_runs SET state = %s WHERE id = %s",
-                (target, run_id),
+                """
+                UPDATE search_runs SET state = %s,
+                    active_seconds = active_seconds + CASE WHEN %s = 'paused' THEN
+                        GREATEST(0, EXTRACT(EPOCH FROM %s - active_since)) ELSE 0 END,
+                    active_since = CASE WHEN %s = 'paused' THEN NULL ELSE active_since END
+                WHERE id = %s
+                """,
+                (target, target, now, target, run_id),
             )
             return target
 
@@ -140,7 +148,12 @@ class PostgresJobQueue:
             if row[0] != "paused":
                 return cast(str, row[0])
             await self._connection.execute(
-                "UPDATE search_runs SET state = 'running' WHERE id = %s", (run_id,)
+                """
+                UPDATE search_runs SET state = 'running',
+                    active_since = CASE WHEN started_at IS NOT NULL THEN %s END
+                WHERE id = %s
+                """,
+                (resumed_at, run_id),
             )
             cursor = await self._connection.execute(
                 """
@@ -203,27 +216,22 @@ class PostgresJobQueue:
             for job_class in classes:
                 cursor = await self._connection.execute(
                     """
-                    SELECT id, run_id, job_class, candidate_index, payload, state, attempts,
-                           run_after, lock_owner, lease_expires_at, last_error, created_at,
-                           started_at, completed_at
-                    FROM jobs
-                    WHERE job_class = %s AND state = 'queued' AND run_after <= %s
-                      AND (%s::uuid IS NULL OR run_id = %s::uuid)
+                    SELECT job.id, job.run_id, job.job_class, job.candidate_index, job.payload,
+                           job.state, job.attempts, job.run_after, job.lock_owner,
+                           job.lease_expires_at, job.last_error, job.created_at,
+                           job.started_at, job.completed_at
+                    FROM jobs AS job JOIN search_runs AS run ON run.id = job.run_id
+                    WHERE job.job_class = %s AND job.state = 'queued' AND job.run_after <= %s
+                      AND (%s::uuid IS NULL OR job.run_id = %s::uuid)
                       AND (
-                        (job_class = 'search_step' AND EXISTS (
-                          SELECT 1 FROM search_runs
-                          WHERE search_runs.id = jobs.run_id
-                            AND search_runs.state IN ('queued', 'running')
-                        ))
-                        OR
-                        (job_class = 'candidate_evaluation' AND EXISTS (
-                          SELECT 1 FROM search_runs
-                          WHERE search_runs.id = jobs.run_id
-                            AND search_runs.state IN ('running', 'pause_requested')
+                        (job.job_class = 'search_step' AND run.state IN ('queued', 'running'))
+                        OR (job.job_class = 'candidate_evaluation' AND (
+                          run.state = 'running'
+                          OR (run.state = 'pause_requested' AND job.attempts > 0)
                         ))
                       )
-                    ORDER BY created_at, id
-                    FOR UPDATE SKIP LOCKED
+                    ORDER BY job.created_at, job.id
+                    FOR UPDATE OF job, run SKIP LOCKED
                     LIMIT 1
                     """,
                     (job_class, claimed_at, run_id, run_id),
@@ -368,7 +376,10 @@ class PostgresJobQueue:
                 """
                 UPDATE search_runs SET state = %s, tested = %s, failure_count = %s,
                     best_score = %s, no_improvement = %s, next_candidate_index = %s,
-                    current_candidate_index = NULL
+                    current_candidate_index = NULL,
+                    active_seconds = active_seconds + CASE WHEN %s = 'paused' THEN
+                        GREATEST(0, EXTRACT(EPOCH FROM %s - active_since)) ELSE 0 END,
+                    active_since = CASE WHEN %s = 'paused' THEN NULL ELSE active_since END
                 WHERE id = %s
                 """,
                 (
@@ -378,6 +389,9 @@ class PostgresJobQueue:
                     best_score,
                     no_improvement,
                     candidate_index + 1,
+                    next_state,
+                    completed_at,
+                    next_state,
                     run_id,
                 ),
             )
@@ -497,7 +511,7 @@ class PostgresJobQueue:
         await self._connection.execute(
             """
             UPDATE search_runs SET state = 'failed', stop_reason = %s,
-                completed_at = %s, current_candidate_index = NULL
+                completed_at = %s, current_candidate_index = NULL, active_since = NULL
             WHERE id = %s AND state NOT IN ('completed', 'failed')
             """,
             (stop_reason, failed_at, run_id),

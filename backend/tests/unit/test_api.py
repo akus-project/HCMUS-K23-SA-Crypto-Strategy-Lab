@@ -66,7 +66,22 @@ async def test_historical_candle_api_rejects_unsupported_scope_before_database()
 
 
 @pytest.mark.asyncio
-async def test_search_run_api_rejects_unbounded_search_before_database() -> None:
+@pytest.mark.parametrize(
+    ("limits", "seed", "status", "detail"),
+    [
+        ({}, 17, 400, "stop condition"),
+        ({"max_candidates": 2}, 17, 503, "search service unavailable"),
+        ({"max_candidates": 2}, 2**31, 422, None),
+    ],
+)
+async def test_search_run_api_validates_bounds_and_reports_unavailable_database(
+    monkeypatch: pytest.MonkeyPatch,
+    limits: dict[str, int],
+    seed: int,
+    status: int,
+    detail: str | None,
+) -> None:
+    monkeypatch.delenv("DATABASE_URL", raising=False)
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         response = await client.post(
@@ -80,12 +95,14 @@ async def test_search_run_api_rejects_unbounded_search_before_database() -> None
                 "timeframe": "1m",
                 "start": "2026-01-01T00:00:00Z",
                 "end": "2026-01-01T00:05:00Z",
-                "seed": 17,
+                "seed": seed,
                 "initial_equity": 1000,
                 "fees_bps": 0,
                 "slippage_bps": 0,
+                **limits,
             },
         )
 
-    assert response.status_code == 400
-    assert "stop condition" in response.json()["detail"]
+    assert response.status_code == status
+    if detail is not None:
+        assert detail in response.json()["detail"]

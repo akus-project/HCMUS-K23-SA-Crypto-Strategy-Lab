@@ -4,19 +4,27 @@ import asyncio
 import os
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from threading import Event
 from uuid import UUID, uuid4
 
 import psycopg
 import pytest
 from psycopg import AsyncConnection
 
-from lab.backtest.experiments import dataset_hash
+from lab.backtest.experiments import (
+    ENGINE_VERSION,
+    ExperimentRepository,
+    dataset_hash,
+    source_revision,
+)
+from lab.leaderboard.persistence import LeaderboardRepository
 from lab.market import Candle
 from lab.market.persistence import CandleRepository
 from lab.search.orchestration import SearchOrchestrator
 from lab.search.queue import PostgresJobQueue
 from lab.strategy import StrategyDefinition, create_default_registry
 from lab.strategy.persistence import StrategyDefinitionRepository
+from lab.strategy.registry import StrategyRegistry
 
 CONTROLLED_NOW = datetime(2030, 1, 1, tzinfo=UTC)
 
@@ -43,7 +51,7 @@ async def delete_run(run_id: UUID) -> None:
         await connection.execute("DELETE FROM search_runs WHERE id = %s", (run_id,))
 
 
-def definitions() -> tuple[object, list[StrategyDefinition]]:
+def definitions() -> tuple[StrategyRegistry, list[StrategyDefinition]]:
     registry = create_default_registry()
     values = [
         StrategyDefinition(
@@ -620,3 +628,234 @@ async def test_resume_rejects_changed_candles_without_creating_a_misattributed_e
                     "AND open_time >= %s AND open_time <= %s",
                     (start, history[-1].open_time),
                 )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("outcome", ["success", "failure", "timeout"])
+async def test_reclaimed_candidate_cannot_commit_twice(
+    monkeypatch: pytest.MonkeyPatch,
+    outcome: str,
+) -> None:
+    run_id = uuid4()
+    registry = create_default_registry()
+    strategy_definitions = [
+        StrategyDefinition.create(
+            "moving_average",
+            f"search recovery {uuid4()}",
+            {"fast_window": 1, "slow_window": 2},
+            registry.parameter_schema("moving_average"),
+        )
+        for _ in range(2)
+    ]
+    start = datetime(2020, 2, 3, tzinfo=UTC)
+    history = [
+        Candle(
+            "BTCUSDT",
+            "1m",
+            start + timedelta(minutes=index),
+            Decimal(price),
+            Decimal(price + 2),
+            Decimal(price - 2),
+            Decimal(price),
+            None,
+            True,
+        )
+        for index, price in enumerate((100, 110, 120, 110, 100, 110, 120, 110))
+    ]
+    end = history[-1].open_time
+    from lab.strategy.composite import CompositeStrategy
+    from lab.strategy.domain import Signal, StrategyContext
+
+    started = Event()
+    release = Event()
+    if outcome != "success":
+        analyze = CompositeStrategy.analyze
+
+        def observed_candidate(self: CompositeStrategy, context: StrategyContext) -> Signal:
+            if outcome == "failure":
+                raise ArithmeticError("invalid strategy arithmetic")
+            started.set()
+            if not release.wait(timeout=10):
+                raise AssertionError("test did not release the candidate")
+            return analyze(self, context)
+
+        monkeypatch.setattr(CompositeStrategy, "analyze", observed_candidate)
+    with psycopg.connect(os.environ["DATABASE_URL"]) as candles:
+        for candle in history:
+            CandleRepository(candles).upsert(candle)
+    try:
+        async with await AsyncConnection.connect(
+            os.environ["DATABASE_URL"], autocommit=True
+        ) as connection:
+            repository = StrategyDefinitionRepository(connection)
+            for definition in strategy_definitions:
+                await repository.add(definition)
+            queue = PostgresJobQueue(connection)
+            orchestrator = SearchOrchestrator(connection, registry)
+            limits = {"max_candidates": 3}
+            if outcome == "timeout":
+                limits["max_duration_seconds"] = 36
+            await queue.create_run(
+                run_id=run_id,
+                seed=17,
+                inputs=search_inputs(
+                    strategy_definitions, start=start, end=end, content_hash=dataset_hash(history)
+                ),
+                limits=limits,
+            )
+            await queue.enqueue(run_id, "search_step", {}, run_after=CONTROLLED_NOW)
+            step = await queue.claim_next("original", now=CONTROLLED_NOW, run_id=run_id)
+            assert step is not None
+            assert await orchestrator.handle_step(step, worker_id="original", now=CONTROLLED_NOW)
+            stale = await queue.claim_next("original", now=CONTROLLED_NOW, run_id=run_id)
+            assert stale is not None
+            lost_at = CONTROLLED_NOW + timedelta(seconds=30)
+            assert await queue.claim_next("replacement", now=lost_at, run_id=run_id) is None
+            recovered_at = lost_at + timedelta(seconds=5)
+            recovered = await queue.claim_next("replacement", now=recovered_at, run_id=run_id)
+            assert recovered is not None and recovered.id == stale.id
+            assert not await orchestrator.handle_candidate(
+                stale, worker_id="original", now=recovered_at
+            )
+            assert (await queue.get_run(run_id))["tested"] == 0
+
+            if outcome == "timeout":
+                worker = asyncio.create_task(
+                    orchestrator.handle_candidate(
+                        recovered, worker_id="replacement", now=recovered_at
+                    )
+                )
+                try:
+                    assert await asyncio.to_thread(started.wait, 5)
+                    async with await AsyncConnection.connect(
+                        os.environ["DATABASE_URL"], autocommit=True
+                    ) as observer:
+                        observer_queue = PostgresJobQueue(observer)
+                        async with asyncio.timeout(8):
+                            while (run := await observer_queue.get_run(run_id))[
+                                "state"
+                            ] != "completed":
+                                await asyncio.sleep(0.01)
+                    assert run["stop_reason"] == "max_duration"
+                    assert run["tested"] == 0
+                finally:
+                    release.set()
+                    assert await worker
+                cursor = await connection.execute(
+                    "SELECT count(*) FROM experiments WHERE dataset_hash = %s",
+                    (dataset_hash(history),),
+                )
+                assert (await cursor.fetchone())[0] == 0
+                return
+
+            assert await orchestrator.handle_candidate(
+                recovered, worker_id="replacement", now=recovered_at
+            )
+            run = await queue.get_run(run_id)
+            assert run["tested"] == 1
+            assert run["next_candidate_index"] == 1
+            assert run["failure_count"] == int(outcome == "failure")
+            cursor = await connection.execute(
+                "SELECT payload->'outcome' FROM jobs WHERE id = %s", (recovered.id,)
+            )
+            result = (await cursor.fetchone())[0]
+            if outcome == "failure":
+                assert result["experiment_id"] is None
+                assert "invalid strategy arithmetic" in result["failure"]
+            else:
+                experiment_id = UUID(result["experiment_id"])
+                inputs, _, _ = await ExperimentRepository(connection).get(experiment_id)
+                assert inputs.seed == 17
+                assert inputs.dataset_hash == dataset_hash(history)
+                assert inputs.engine_version == ENGINE_VERSION
+                assert inputs.code_revision == source_revision()
+                assert inputs.parameters["children"] == tuple(recovered.payload["members"])
+                entries = await LeaderboardRepository(connection).entries(
+                    "BTCUSDT", "1m", start, end
+                )
+                assert [entry.experiment_id for entry in entries] == [experiment_id]
+            cursor = await connection.execute(
+                """
+                SELECT count(*) FROM jobs
+                WHERE run_id = %s AND job_class = 'search_step' AND state = 'queued'
+                """,
+                (run_id,),
+            )
+            assert (await cursor.fetchone())[0] == 1
+    finally:
+        async with await AsyncConnection.connect(os.environ["MIGRATION_DATABASE_URL"]) as cleanup:
+            await cleanup.execute("DELETE FROM search_runs WHERE id = %s", (run_id,))
+            await cleanup.execute(
+                "DELETE FROM leaderboard_entries WHERE dataset_start = %s", (start,)
+            )
+            await cleanup.execute(
+                "DELETE FROM trades WHERE experiment_id IN "
+                "(SELECT id FROM experiments WHERE dataset_start = %s)",
+                (start,),
+            )
+            await cleanup.execute("DELETE FROM experiments WHERE dataset_start = %s", (start,))
+            await cleanup.execute(
+                "DELETE FROM candles WHERE symbol = 'BTCUSDT' AND timeframe = '1m' "
+                "AND open_time BETWEEN %s AND %s",
+                (start, end),
+            )
+
+
+@pytest.mark.asyncio
+async def test_duration_preserves_active_time_across_pause_and_resume() -> None:
+    run_id = uuid4()
+    async with await AsyncConnection.connect(
+        os.environ["DATABASE_URL"], autocommit=True
+    ) as connection:
+        queue = PostgresJobQueue(connection)
+        registry, strategies = definitions()
+        for definition in strategies:
+            await StrategyDefinitionRepository(connection).add(definition)
+        orchestrator = SearchOrchestrator(connection, registry)
+        try:
+            await queue.create_run(
+                run_id=run_id,
+                seed=17,
+                inputs=search_inputs(strategies),
+                limits={"max_duration_seconds": 10},
+            )
+            await queue.enqueue(run_id, "search_step", {}, run_after=CONTROLLED_NOW)
+            step = await queue.claim_next("clock", now=CONTROLLED_NOW, run_id=run_id)
+            assert step is not None
+            assert await orchestrator.handle_step(step, worker_id="clock", now=CONTROLLED_NOW)
+
+            paused_at = CONTROLLED_NOW + timedelta(seconds=4)
+            async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as pausing:
+                await pausing.execute(
+                    "SELECT id FROM search_runs WHERE id = %s FOR UPDATE", (run_id,)
+                )
+                assert await queue.claim_next("clock", now=paused_at, run_id=run_id) is None
+            assert await queue.request_pause(run_id, now=paused_at) == "paused"
+            resumed_at = paused_at + timedelta(hours=1)
+            assert await queue.resume(run_id, now=resumed_at) == "running"
+            candidate = await queue.claim_next("clock", now=resumed_at, run_id=run_id)
+            assert candidate is not None and candidate.job_class == "candidate_evaluation"
+            assert await queue.complete_candidate(
+                candidate.id,
+                worker_id="clock",
+                score=0,
+                failure=None,
+                now=resumed_at,
+            )
+
+            check_at = resumed_at + timedelta(seconds=5)
+            step = await queue.claim_next("clock", now=check_at, run_id=run_id)
+            assert step is not None
+            assert await orchestrator.handle_step(step, worker_id="clock", now=check_at)
+            assert (await queue.get_run(run_id))["state"] == "running"
+            expired_at = resumed_at + timedelta(seconds=6)
+            candidate = await queue.claim_next("clock", now=expired_at, run_id=run_id)
+            assert candidate is not None and candidate.job_class == "candidate_evaluation"
+            assert await orchestrator.handle_candidate(candidate, worker_id="clock", now=expired_at)
+            run = await queue.get_run(run_id)
+            assert run["state"] == "completed"
+            assert run["stop_reason"] == "max_duration"
+            assert run["tested"] == 1
+            assert run["started_at"] == CONTROLLED_NOW
+        finally:
+            await delete_run(run_id)

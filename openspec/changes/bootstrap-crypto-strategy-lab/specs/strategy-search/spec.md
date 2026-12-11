@@ -32,7 +32,13 @@ SHALL be rejected.
 ### Requirement: Random search
 
 The system SHALL provide a random search method that selects candidates from the eligible
-space using a recorded seed.
+space using a recorded seed. A submitted seed SHALL fit in a signed 32-bit integer so
+the same value can be recorded in each candidate experiment.
+
+#### Scenario: Seed outside the supported range
+
+- **WHEN** a search is submitted with a seed outside the signed 32-bit range
+- **THEN** the system rejects the request with a validation error
 
 #### Scenario: Same seed
 
@@ -57,8 +63,15 @@ SHALL NOT run a search without a stop condition.
 
 #### Scenario: Time limit
 
-- **WHEN** a run reaches its configured maximum duration
-- **THEN** the run stops and reports a completed state
+- **WHEN** a run reaches its configured maximum active duration
+- **THEN** the run stops and reports a completed state with reason **max_duration**
+
+#### Scenario: Time limit during a candidate evaluation
+
+- **GIVEN** a candidate has started but has produced no result by the run's duration limit
+- **WHEN** the run reaches that limit
+- **THEN** the run completes with reason **max_duration**, preserves committed progress, and
+  records no experiment or further work for the unfinished candidate
 
 #### Scenario: Time limit while skipping a duplicate
 
@@ -101,6 +114,12 @@ previously completed candidates or losing its stop-condition progress.
 - **WHEN** a run is paused after testing N candidates and then resumed
 - **THEN** it continues from the next untested candidate and does not repeat the first N
 
+#### Scenario: Duration budget is preserved during a pause
+
+- **GIVEN** a run pauses with some of its configured duration still available
+- **WHEN** it resumes after a pause longer than that remaining duration
+- **THEN** it can evaluate candidates using the same remaining duration it had when it paused
+
 #### Scenario: Pause while a candidate is running
 
 - **WHEN** pause is requested while a candidate evaluation holds a valid lease
@@ -111,6 +130,13 @@ previously completed candidates or losing its stop-condition progress.
 - **GIVEN** a candidate is running when pause is requested and its worker exits before committing
 - **WHEN** the candidate lease expires and a worker reclaims the job
 - **THEN** the reclaimed candidate can complete, its result is persisted once, and the run becomes `paused`
+
+#### Scenario: An expired worker returns after its candidate is reassigned
+
+- **GIVEN** a candidate's lease expires and another worker claims it
+- **WHEN** the former worker tries to finish that candidate
+- **THEN** its result does not change the run or write an experiment, and the current worker can
+  commit the candidate once
 
 #### Scenario: Resume after worker restart
 
