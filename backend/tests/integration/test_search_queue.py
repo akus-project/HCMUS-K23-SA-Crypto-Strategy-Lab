@@ -472,6 +472,91 @@ async def test_expired_candidate_at_retry_limit_fails_during_pause_request() -> 
 
 
 @pytest.mark.asyncio
+async def test_candidate_retry_acknowledges_pause_and_preserves_backoff() -> None:
+    run_id = uuid4()
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
+        queue = PostgresJobQueue(connection)
+        try:
+            await create_run(queue, run_id=run_id)
+            await connection.execute(
+                """
+                UPDATE search_runs SET state = 'running', started_at = %s, active_since = %s
+                WHERE id = %s
+                """,
+                (CONTROLLED_NOW, CONTROLLED_NOW, run_id),
+            )
+            job_id = await queue.enqueue(
+                run_id,
+                "candidate_evaluation",
+                {"members": []},
+                candidate_index=0,
+                run_after=CONTROLLED_NOW,
+            )
+            claimed = await queue.claim_next("exception-worker", now=CONTROLLED_NOW, run_id=run_id)
+            assert claimed is not None and claimed.id == job_id
+            assert claimed.attempts == 1
+            assert (
+                await queue.request_pause(run_id, now=CONTROLLED_NOW + timedelta(seconds=1))
+                == "pause_requested"
+            )
+
+            failed_at = CONTROLLED_NOW + timedelta(seconds=2)
+            assert (
+                await queue.retry(
+                    job_id,
+                    worker_id="exception-worker",
+                    error="candidate evaluation failed",
+                    now=failed_at,
+                )
+                == "queued"
+            )
+
+            run = await queue.get_run(run_id)
+            cursor = await connection.execute(
+                """
+                SELECT state, attempts, run_after, lock_owner, lease_expires_at
+                FROM jobs WHERE id = %s
+                """,
+                (job_id,),
+            )
+            assert run["state"] == "paused"
+            assert run["active_seconds"] == 2
+            assert run["active_since"] is None
+            assert await cursor.fetchone() == (
+                "queued",
+                1,
+                failed_at + timedelta(seconds=5),
+                None,
+                None,
+            )
+            assert (
+                await queue.claim_next(
+                    "paused-worker",
+                    now=failed_at + timedelta(seconds=10),
+                    run_id=run_id,
+                )
+                is None
+            )
+
+            resumed_at = failed_at + timedelta(seconds=1)
+            assert await queue.resume(run_id, now=resumed_at) == "running"
+            assert await queue.claim_next("backoff-worker", now=resumed_at, run_id=run_id) is None
+            retried = await queue.claim_next(
+                "backoff-worker",
+                now=failed_at + timedelta(seconds=5),
+                run_id=run_id,
+            )
+            assert retried is not None and retried.id == job_id
+            assert retried.attempts == 2
+            run = await queue.get_run(run_id)
+            assert run["active_seconds"] == 2
+            assert run["active_since"] == resumed_at
+        finally:
+            await connection.rollback()
+            await delete_run(run_id)
+
+
+@pytest.mark.asyncio
 async def test_candidate_failure_is_recorded_without_stopping_the_run() -> None:
     run_id = uuid4()
     async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:

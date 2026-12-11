@@ -137,6 +137,12 @@ previously completed candidates or losing its stop-condition progress.
 - **WHEN** the candidate lease expires
 - **THEN** the run becomes `paused` without reclaiming the candidate, and the queued retry retains its attempt count and backoff; after resume it remains unclaimable until that backoff expires
 
+#### Scenario: Candidate retry acknowledges pause
+
+- **GIVEN** a candidate is running when pause is requested and its evaluation fails before the lease expires
+- **WHEN** the worker schedules a retry within the remaining retry budget
+- **THEN** the run becomes `paused`, records active time through the retry, and the retry retains its attempt count and backoff until resume
+
 #### Scenario: Candidate retry budget is exhausted during pause
 
 - **GIVEN** a candidate lease expires while its run is `pause_requested` after its final allowed attempt

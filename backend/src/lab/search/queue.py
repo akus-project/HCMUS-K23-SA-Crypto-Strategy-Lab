@@ -408,7 +408,7 @@ class PostgresJobQueue:
         async with self._connection.transaction():
             cursor = await self._connection.execute(
                 """
-                SELECT run_id, attempts FROM jobs
+                SELECT run_id, job_class, attempts FROM jobs
                 WHERE id = %s AND state = 'running' AND lock_owner = %s
                   AND lease_expires_at > %s FOR UPDATE
                 """,
@@ -417,7 +417,7 @@ class PostgresJobQueue:
             row = await cursor.fetchone()
             if row is None:
                 return None
-            run_id, attempts = row
+            run_id, job_class, attempts = row
             if attempts >= MAX_ATTEMPTS:
                 await self._fail_run(run_id, failed_at, error[:2000])
                 await self._connection.execute(
@@ -441,6 +441,8 @@ class PostgresJobQueue:
                     job_id,
                 ),
             )
+            if job_class == "candidate_evaluation":
+                await self._acknowledge_pause_if_idle(run_id, failed_at)
             return "queued"
 
     async def fail_run(self, run_id: UUID, *, reason: str, job_id: UUID | None = None) -> None:
@@ -522,6 +524,26 @@ class PostgresJobQueue:
             (error, failed_at, run_id),
         )
 
+    async def _acknowledge_pause_if_idle(self, run_id: UUID, now: datetime) -> None:
+        await self._connection.execute(
+            """
+            UPDATE search_runs SET state = 'paused',
+                active_seconds = active_seconds + COALESCE(
+                    GREATEST(0, EXTRACT(EPOCH FROM %s - active_since)), 0
+                ),
+                active_since = NULL
+            WHERE id = %s AND state = 'pause_requested'
+              AND NOT EXISTS (
+                  SELECT 1 FROM jobs AS active
+                  WHERE active.run_id = search_runs.id
+                    AND active.job_class = 'candidate_evaluation'
+                    AND active.state = 'running'
+                    AND active.lease_expires_at > %s
+              )
+            """,
+            (now, run_id, now),
+        )
+
     async def _reclaim_expired(self, now: datetime, *, run_id: UUID | None = None) -> None:
         cursor = await self._connection.execute(
             """
@@ -556,21 +578,4 @@ class PostgresJobQueue:
                 (now + timedelta(seconds=RETRY_DELAYS_SECONDS[attempts]), job_id),
             )
             if job_class == "candidate_evaluation":
-                await self._connection.execute(
-                    """
-                    UPDATE search_runs SET state = 'paused',
-                        active_seconds = active_seconds + COALESCE(
-                            GREATEST(0, EXTRACT(EPOCH FROM %s - active_since)), 0
-                        ),
-                        active_since = NULL
-                    WHERE id = %s AND state = 'pause_requested'
-                      AND NOT EXISTS (
-                          SELECT 1 FROM jobs AS active
-                          WHERE active.run_id = search_runs.id
-                            AND active.job_class = 'candidate_evaluation'
-                            AND active.state = 'running'
-                            AND active.lease_expires_at > %s
-                      )
-                    """,
-                    (now, job_run_id, now),
-                )
+                await self._acknowledge_pause_if_idle(job_run_id, now)
