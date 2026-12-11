@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
-from itertools import product
+from math import gcd, prod
 from random import Random
 from uuid import UUID
 
@@ -41,41 +41,58 @@ class RandomCandidateGenerator:
             registry.create(item.strategy_type, item.parameters)
         self._groups = tuple(tuple(members) for members in groups.values())
         self._seed = seed
+        self._candidate_count = (
+            prod(len(group) + 1 for group in self._groups)
+            - 1
+            - sum(len(group) for group in self._groups)
+        )
+        rng = Random(seed)
+        self._offset = rng.randrange(self._candidate_count)
+        step = rng.randrange(1, self._candidate_count + 1)
+        for _ in range(16):
+            if gcd(step, self._candidate_count) == 1:
+                break
+            step = step + 1 if step < self._candidate_count else 1
+        else:
+            step = 1
+        self._step = step
 
     @property
     def seed(self) -> int:
         return self._seed
 
-    def generate(self) -> Iterator[Candidate]:
-        rng = Random(self._seed)
-        total = 1
-        for group in self._groups:
-            total *= len(group) + 1
-        total -= 1 + sum(len(group) for group in self._groups)
-        tested: set[Candidate] = set()
-        collisions = 0
-        while len(tested) < total:
-            choices = tuple(rng.randrange(len(group) + 1) for group in self._groups)
-            candidate = self._candidate(choices)
-            if len(candidate.members) < 2 or candidate in tested:
-                collisions += 1
-                if collisions > 4 * len(self._groups):
-                    for remaining in product(*(range(len(group) + 1) for group in self._groups)):
-                        candidate = self._candidate(remaining)
-                        if len(candidate.members) >= 2 and candidate not in tested:
-                            tested.add(candidate)
-                            yield candidate
-                    return
-                continue
-            collisions = 0
-            tested.add(candidate)
-            yield candidate
+    def at(self, index: int) -> Candidate | None:
+        """Return a seed-ordered candidate by index without replaying prior candidates."""
+        if index < 0:
+            raise ValueError("candidate index must be nonnegative")
+        if index >= self._candidate_count:
+            return None
 
-    def _candidate(self, choices: tuple[int, ...]) -> Candidate:
-        return Candidate(
-            tuple(
-                group[index - 1]
-                for group, index in zip(self._groups, choices, strict=True)
-                if index
-            )
-        )
+        rank = (self._offset + index * self._step) % self._candidate_count
+        suffix_counts = [[0, 0, 1] for _ in range(len(self._groups) + 1)]
+        for group_index in range(len(self._groups) - 1, -1, -1):
+            group_size = len(self._groups[group_index])
+            for selected in range(3):
+                suffix_counts[group_index][selected] = (
+                    suffix_counts[group_index + 1][selected]
+                    + group_size * suffix_counts[group_index + 1][min(2, selected + 1)]
+                )
+
+        selected = 0
+        members: list[tuple[UUID, int]] = []
+        for group_index, group in enumerate(self._groups):
+            absent_count = suffix_counts[group_index + 1][selected]
+            if rank < absent_count:
+                continue
+            rank -= absent_count
+            completion_count = suffix_counts[group_index + 1][min(2, selected + 1)]
+            choice, rank = divmod(rank, completion_count)
+            members.append(group[choice])
+            selected = min(2, selected + 1)
+        return Candidate(tuple(members))
+
+    def generate(self) -> Iterator[Candidate]:
+        for index in range(self._candidate_count):
+            candidate = self.at(index)
+            if candidate is not None:
+                yield candidate

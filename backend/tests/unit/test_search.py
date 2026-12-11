@@ -54,6 +54,26 @@ def test_random_candidates_are_seeded_unique_and_composite_only() -> None:
     assert different_seed != first
 
 
+def test_indexed_candidate_lookup_does_not_replay_prior_candidates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from lab.search.orchestration import candidate_at
+    from lab.search.random import RandomCandidateGenerator
+
+    definitions = eligible_definitions()
+    registry = create_default_registry()
+
+    def fail_if_iterated(self: RandomCandidateGenerator) -> object:
+        raise AssertionError("indexed lookup must not enumerate earlier candidates")
+
+    monkeypatch.setattr(RandomCandidateGenerator, "generate", fail_if_iterated)
+
+    candidate = candidate_at(definitions, registry, seed=17, index=10)
+
+    assert candidate is not None
+    assert len(candidate.members) >= 2
+
+
 def test_duplicate_definitions_are_not_retested_and_single_strategy_rejects() -> None:
     from lab.search.random import RandomCandidateGenerator
 

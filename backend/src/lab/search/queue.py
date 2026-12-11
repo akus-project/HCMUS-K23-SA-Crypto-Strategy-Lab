@@ -1,0 +1,560 @@
+"""PostgreSQL-backed durable search jobs."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from math import isfinite
+from typing import cast
+from uuid import UUID, uuid4
+
+from psycopg import AsyncConnection
+from psycopg.types.json import Json
+
+JOB_CLASSES = ("search_step", "candidate_evaluation")
+LEASE_SECONDS = 30
+MAX_ATTEMPTS = 3
+RETRY_DELAYS_SECONDS = {1: 5, 2: 30}
+
+
+@dataclass(frozen=True, slots=True)
+class Job:
+    id: UUID
+    run_id: UUID
+    job_class: str
+    candidate_index: int | None
+    payload: Mapping[str, object]
+    state: str
+    attempts: int
+    run_after: datetime
+    lock_owner: str | None
+    lease_expires_at: datetime | None
+    last_error: str | None
+    created_at: datetime
+    started_at: datetime | None
+    completed_at: datetime | None
+
+
+class PostgresJobQueue:
+    """Claim jobs with short transactions and an owner-fenced lease."""
+
+    def __init__(self, connection: AsyncConnection) -> None:
+        self._connection = connection
+
+    async def create_run(
+        self,
+        *,
+        run_id: UUID,
+        seed: int,
+        inputs: Mapping[str, object],
+        limits: Mapping[str, object],
+    ) -> None:
+        async with self._connection.transaction():
+            await self._connection.execute(
+                """
+                INSERT INTO search_runs (id, state, seed, inputs, limits)
+                VALUES (%s, 'queued', %s, %s, %s)
+                """,
+                (run_id, seed, Json(dict(inputs)), Json(dict(limits))),
+            )
+
+    async def get_run(self, run_id: UUID) -> dict[str, object]:
+        names = (
+            "id",
+            "state",
+            "seed",
+            "inputs",
+            "limits",
+            "tested",
+            "failure_count",
+            "best_score",
+            "no_improvement",
+            "next_candidate_index",
+            "current_candidate_index",
+            "stop_reason",
+            "created_at",
+            "started_at",
+            "active_since",
+            "active_seconds",
+            "completed_at",
+        )
+        cursor = await self._connection.execute(
+            """
+            SELECT id, state, seed, inputs, limits, tested, failure_count, best_score,
+                   no_improvement, next_candidate_index, current_candidate_index,
+                   stop_reason, created_at, started_at, active_since, active_seconds, completed_at
+            FROM search_runs WHERE id = %s
+            """,
+            (run_id,),
+        )
+        row = await cursor.fetchone()
+        if row is None:
+            raise KeyError(f"unknown search run: {run_id}")
+        return dict(zip(names, row, strict=True))
+
+    async def request_pause(self, run_id: UUID, *, now: datetime | None = None) -> str:
+        now = now or datetime.now(UTC)
+        async with self._connection.transaction():
+            cursor = await self._connection.execute(
+                "SELECT state FROM search_runs WHERE id = %s FOR UPDATE", (run_id,)
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                raise KeyError(f"unknown search run: {run_id}")
+            state = cast(str, row[0])
+            if state not in ("queued", "running"):
+                return state
+            cursor = await self._connection.execute(
+                """
+                SELECT 1 FROM jobs
+                WHERE run_id = %s AND job_class = 'candidate_evaluation'
+                  AND state = 'running' AND lease_expires_at > %s
+                LIMIT 1
+                """,
+                (run_id, now),
+            )
+            active_candidate = await cursor.fetchone() is not None
+            if not active_candidate:
+                await self._connection.execute(
+                    """
+                    UPDATE jobs SET state = 'succeeded', completed_at = %s
+                    WHERE run_id = %s AND job_class = 'search_step' AND state = 'queued'
+                    """,
+                    (now, run_id),
+                )
+            target = "pause_requested" if active_candidate else "paused"
+            await self._connection.execute(
+                """
+                UPDATE search_runs SET state = %s,
+                    active_seconds = active_seconds + CASE WHEN %s = 'paused' THEN
+                        GREATEST(0, EXTRACT(EPOCH FROM %s - active_since)) ELSE 0 END,
+                    active_since = CASE WHEN %s = 'paused' THEN NULL ELSE active_since END
+                WHERE id = %s
+                """,
+                (target, target, now, target, run_id),
+            )
+            return target
+
+    async def resume(self, run_id: UUID, *, now: datetime | None = None) -> str:
+        resumed_at = now or datetime.now(UTC)
+        async with self._connection.transaction():
+            cursor = await self._connection.execute(
+                "SELECT state FROM search_runs WHERE id = %s FOR UPDATE", (run_id,)
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                raise KeyError(f"unknown search run: {run_id}")
+            if row[0] != "paused":
+                return cast(str, row[0])
+            await self._connection.execute(
+                """
+                UPDATE search_runs SET state = 'running',
+                    active_since = CASE WHEN started_at IS NOT NULL THEN %s END
+                WHERE id = %s
+                """,
+                (resumed_at, run_id),
+            )
+            cursor = await self._connection.execute(
+                """
+                SELECT 1 FROM jobs
+                WHERE run_id = %s
+                  AND job_class IN ('search_step', 'candidate_evaluation')
+                  AND state IN ('queued', 'running')
+                LIMIT 1
+                """,
+                (run_id,),
+            )
+            if await cursor.fetchone() is None:
+                await self.enqueue(run_id, "search_step", {}, run_after=resumed_at)
+            return "running"
+
+    async def enqueue(
+        self,
+        run_id: UUID,
+        job_class: str,
+        payload: Mapping[str, object],
+        *,
+        candidate_index: int | None = None,
+        run_after: datetime | None = None,
+    ) -> UUID:
+        job_id = uuid4()
+        async with self._connection.transaction():
+            await self._connection.execute(
+                """
+                INSERT INTO jobs (id, run_id, job_class, candidate_index, payload, state, run_after)
+                VALUES (%s, %s, %s, %s, %s, 'queued', COALESCE(%s, now()))
+                """,
+                (job_id, run_id, job_class, candidate_index, Json(dict(payload)), run_after),
+            )
+        return job_id
+
+    async def claim_next(
+        self,
+        worker_id: str,
+        *,
+        now: datetime | None = None,
+        run_id: UUID | None = None,
+    ) -> Job | None:
+        if not worker_id or len(worker_id) > 128:
+            raise ValueError("worker_id must contain 1 to 128 characters")
+        claimed_at = now or datetime.now(UTC)
+        async with self._connection.transaction():
+            await self._reclaim_expired(claimed_at, run_id=run_id)
+            cursor = await self._connection.execute(
+                "SELECT last_job_class FROM queue_dispatch_state WHERE id = 1 FOR UPDATE"
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                raise RuntimeError("queue dispatch cursor is missing")
+            last_class = row[0]
+            classes: tuple[str, ...] = JOB_CLASSES
+            if last_class in JOB_CLASSES:
+                index = JOB_CLASSES.index(last_class)
+                classes = JOB_CLASSES[index + 1 :] + JOB_CLASSES[: index + 1]
+
+            for job_class in classes:
+                cursor = await self._connection.execute(
+                    """
+                    SELECT job.id, job.run_id, job.job_class, job.candidate_index, job.payload,
+                           job.state, job.attempts, job.run_after, job.lock_owner,
+                           job.lease_expires_at, job.last_error, job.created_at,
+                           job.started_at, job.completed_at
+                    FROM jobs AS job JOIN search_runs AS run ON run.id = job.run_id
+                    WHERE job.job_class = %s AND job.state = 'queued' AND job.run_after <= %s
+                      AND (%s::uuid IS NULL OR job.run_id = %s::uuid)
+                      AND (
+                        (job.job_class = 'search_step' AND run.state IN ('queued', 'running'))
+                        OR (job.job_class = 'candidate_evaluation' AND (
+                          run.state = 'running'
+                          OR (run.state = 'pause_requested' AND job.attempts > 0)
+                        ))
+                      )
+                    ORDER BY job.created_at, job.id
+                    FOR UPDATE OF job, run SKIP LOCKED
+                    LIMIT 1
+                    """,
+                    (job_class, claimed_at, run_id, run_id),
+                )
+                job_row = await cursor.fetchone()
+                if job_row is None:
+                    continue
+                lease_expires_at = claimed_at + timedelta(seconds=LEASE_SECONDS)
+                await self._connection.execute(
+                    """
+                    UPDATE jobs SET state = 'running', attempts = attempts + 1,
+                        lock_owner = %s, lease_expires_at = %s, started_at = %s, last_error = NULL
+                    WHERE id = %s
+                    """,
+                    (worker_id, lease_expires_at, claimed_at, job_row[0]),
+                )
+                await self._connection.execute(
+                    "UPDATE queue_dispatch_state SET last_job_class = %s WHERE id = 1",
+                    (job_class,),
+                )
+                return Job(
+                    id=job_row[0],
+                    run_id=job_row[1],
+                    job_class=job_row[2],
+                    candidate_index=job_row[3],
+                    payload=job_row[4],
+                    state="running",
+                    attempts=job_row[6] + 1,
+                    run_after=job_row[7],
+                    lock_owner=worker_id,
+                    lease_expires_at=lease_expires_at,
+                    last_error=None,
+                    created_at=job_row[11],
+                    started_at=claimed_at,
+                    completed_at=job_row[13],
+                )
+        return None
+
+    async def renew(self, job_id: UUID, *, worker_id: str, now: datetime | None = None) -> bool:
+        renewed_at = now or datetime.now(UTC)
+        async with self._connection.transaction():
+            cursor = await self._connection.execute(
+                """
+                UPDATE jobs SET lease_expires_at = %s
+                WHERE id = %s AND state = 'running' AND lock_owner = %s
+                  AND lease_expires_at > %s
+                """,
+                (renewed_at + timedelta(seconds=LEASE_SECONDS), job_id, worker_id, renewed_at),
+            )
+            return cursor.rowcount == 1
+
+    async def owns_lease(
+        self, job_id: UUID, *, worker_id: str, now: datetime | None = None
+    ) -> bool:
+        observed_at = now or datetime.now(UTC)
+        cursor = await self._connection.execute(
+            """
+            SELECT 1 FROM jobs
+            WHERE id = %s AND state = 'running' AND lock_owner = %s
+              AND lease_expires_at > %s
+            FOR UPDATE
+            """,
+            (job_id, worker_id, observed_at),
+        )
+        return await cursor.fetchone() is not None
+
+    async def acknowledge(
+        self, job_id: UUID, *, worker_id: str, now: datetime | None = None
+    ) -> bool:
+        completed_at = now or datetime.now(UTC)
+        async with self._connection.transaction():
+            cursor = await self._connection.execute(
+                """
+                UPDATE jobs SET state = 'succeeded', lock_owner = NULL,
+                    lease_expires_at = NULL, completed_at = %s
+                WHERE id = %s AND state = 'running' AND lock_owner = %s
+                  AND lease_expires_at > %s
+                """,
+                (completed_at, job_id, worker_id, completed_at),
+            )
+            return cursor.rowcount == 1
+
+    async def complete_candidate(
+        self,
+        job_id: UUID,
+        *,
+        worker_id: str,
+        score: float | None,
+        failure: str | None,
+        experiment_id: UUID | None = None,
+        now: datetime | None = None,
+    ) -> bool:
+        completed_at = now or datetime.now(UTC)
+        if score is not None and not isfinite(score):
+            raise ValueError("candidate score must be finite")
+        async with self._connection.transaction():
+            cursor = await self._connection.execute(
+                """
+                SELECT run_id, candidate_index FROM jobs
+                WHERE id = %s AND job_class = 'candidate_evaluation' AND state = 'running'
+                  AND lock_owner = %s AND lease_expires_at > %s
+                FOR UPDATE
+                """,
+                (job_id, worker_id, completed_at),
+            )
+            job = await cursor.fetchone()
+            if job is None:
+                return False
+            run_id, candidate_index = job
+            cursor = await self._connection.execute(
+                """
+                SELECT state, tested, failure_count, best_score, no_improvement
+                FROM search_runs WHERE id = %s FOR UPDATE
+                """,
+                (run_id,),
+            )
+            run = await cursor.fetchone()
+            if run is None or run[0] not in ("running", "pause_requested"):
+                return False
+            state, tested, failure_count, best_score, no_improvement = run
+            improved = score is not None and (best_score is None or score > best_score)
+            if improved:
+                best_score, no_improvement = score, 0
+            else:
+                no_improvement += 1
+            outcome = {
+                "score": score,
+                "failure": failure,
+                "experiment_id": str(experiment_id) if experiment_id is not None else None,
+            }
+            await self._connection.execute(
+                """
+                UPDATE jobs SET state = 'succeeded',
+                    payload = (payload::jsonb || %s::jsonb)::json,
+                    lock_owner = NULL, lease_expires_at = NULL, completed_at = %s
+                WHERE id = %s
+                """,
+                (Json({"outcome": outcome}), completed_at, job_id),
+            )
+            next_state = "paused" if state == "pause_requested" else "running"
+            await self._connection.execute(
+                """
+                UPDATE search_runs SET state = %s, tested = %s, failure_count = %s,
+                    best_score = %s, no_improvement = %s, next_candidate_index = %s,
+                    current_candidate_index = NULL,
+                    active_seconds = active_seconds + CASE WHEN %s = 'paused' THEN
+                        GREATEST(0, EXTRACT(EPOCH FROM %s - active_since)) ELSE 0 END,
+                    active_since = CASE WHEN %s = 'paused' THEN NULL ELSE active_since END
+                WHERE id = %s
+                """,
+                (
+                    next_state,
+                    tested + 1,
+                    failure_count + (failure is not None),
+                    best_score,
+                    no_improvement,
+                    candidate_index + 1,
+                    next_state,
+                    completed_at,
+                    next_state,
+                    run_id,
+                ),
+            )
+            if next_state == "running":
+                await self._enqueue_step_if_absent(run_id, completed_at)
+            return True
+
+    async def retry(
+        self,
+        job_id: UUID,
+        *,
+        worker_id: str,
+        error: str,
+        now: datetime | None = None,
+    ) -> str | None:
+        failed_at = now or datetime.now(UTC)
+        async with self._connection.transaction():
+            cursor = await self._connection.execute(
+                """
+                SELECT run_id, attempts FROM jobs
+                WHERE id = %s AND state = 'running' AND lock_owner = %s
+                  AND lease_expires_at > %s FOR UPDATE
+                """,
+                (job_id, worker_id, failed_at),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                return None
+            run_id, attempts = row
+            if attempts >= MAX_ATTEMPTS:
+                await self._fail_run(run_id, failed_at, error[:2000])
+                await self._connection.execute(
+                    """
+                    UPDATE jobs SET state = 'failed', lock_owner = NULL,
+                        lease_expires_at = NULL, last_error = %s, completed_at = %s
+                    WHERE id = %s
+                    """,
+                    (error[:2000], failed_at, job_id),
+                )
+                return "failed"
+            await self._connection.execute(
+                """
+                UPDATE jobs SET state = 'queued', run_after = %s, lock_owner = NULL,
+                    lease_expires_at = NULL, last_error = %s
+                WHERE id = %s
+                """,
+                (
+                    failed_at + timedelta(seconds=RETRY_DELAYS_SECONDS[attempts]),
+                    error[:2000],
+                    job_id,
+                ),
+            )
+            return "queued"
+
+    async def fail_run(self, run_id: UUID, *, reason: str, job_id: UUID | None = None) -> None:
+        now = datetime.now(UTC)
+        async with self._connection.transaction():
+            await self._fail_run(run_id, now, reason[:2000], stop_reason=reason[:32])
+            if job_id is not None:
+                await self._connection.execute(
+                    """
+                    UPDATE jobs SET state = 'failed', lock_owner = NULL,
+                        lease_expires_at = NULL, last_error = %s, completed_at = %s
+                    WHERE id = %s
+                    """,
+                    (reason[:2000], now, job_id),
+                )
+
+    async def fail_owned_job(self, job_id: UUID, *, worker_id: str, reason: str) -> bool:
+        now = datetime.now(UTC)
+        async with self._connection.transaction():
+            cursor = await self._connection.execute(
+                """
+                SELECT run_id FROM jobs
+                WHERE id = %s AND state = 'running' AND lock_owner = %s
+                  AND lease_expires_at > %s
+                FOR UPDATE
+                """,
+                (job_id, worker_id, now),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                return False
+            run_id = cast(UUID, row[0])
+            await self._fail_run(run_id, now, reason[:2000], stop_reason=reason[:32])
+            await self._connection.execute(
+                """
+                UPDATE jobs SET state = 'failed', lock_owner = NULL,
+                    lease_expires_at = NULL, last_error = %s, completed_at = %s
+                WHERE id = %s
+                """,
+                (reason[:2000], now, job_id),
+            )
+            return True
+
+    async def _enqueue_step_if_absent(self, run_id: UUID, run_after: datetime) -> None:
+        await self._connection.execute(
+            """
+            INSERT INTO jobs (id, run_id, job_class, payload, state, run_after)
+            SELECT %s, %s, 'search_step', %s, 'queued', %s
+            WHERE NOT EXISTS (
+              SELECT 1 FROM jobs WHERE run_id = %s AND job_class = 'search_step'
+                AND state IN ('queued', 'running')
+            )
+            """,
+            (uuid4(), run_id, Json({}), run_after, run_id),
+        )
+
+    async def _fail_run(
+        self,
+        run_id: UUID,
+        failed_at: datetime,
+        error: str,
+        *,
+        stop_reason: str = "infrastructure_failure",
+    ) -> None:
+        await self._connection.execute(
+            """
+            UPDATE search_runs SET state = 'failed', stop_reason = %s,
+                completed_at = %s, current_candidate_index = NULL, active_since = NULL
+            WHERE id = %s AND state NOT IN ('completed', 'failed')
+            """,
+            (stop_reason, failed_at, run_id),
+        )
+        await self._connection.execute(
+            """
+            UPDATE jobs SET state = 'failed', lock_owner = NULL, lease_expires_at = NULL,
+                last_error = COALESCE(last_error, %s), completed_at = %s
+            WHERE run_id = %s AND state IN ('queued', 'running')
+            """,
+            (error, failed_at, run_id),
+        )
+
+    async def _reclaim_expired(self, now: datetime, *, run_id: UUID | None = None) -> None:
+        cursor = await self._connection.execute(
+            """
+            SELECT id, run_id, attempts FROM jobs
+            WHERE state = 'running' AND lease_expires_at <= %s
+              AND (%s::uuid IS NULL OR run_id = %s::uuid)
+            ORDER BY lease_expires_at, id
+            FOR UPDATE SKIP LOCKED
+            """,
+            (now, run_id, run_id),
+        )
+        for job_id, job_run_id, attempts in await cursor.fetchall():
+            if attempts >= MAX_ATTEMPTS:
+                await self._connection.execute(
+                    """
+                    UPDATE jobs SET state = 'failed', lock_owner = NULL,
+                        lease_expires_at = NULL,
+                        last_error = 'worker lease expired after maximum attempts',
+                        completed_at = %s
+                    WHERE id = %s
+                    """,
+                    (now, job_id),
+                )
+                await self._fail_run(job_run_id, now, "worker lease expired after maximum attempts")
+                continue
+            await self._connection.execute(
+                """
+                UPDATE jobs SET state = 'queued', run_after = %s, lock_owner = NULL,
+                    lease_expires_at = NULL, last_error = 'worker lease expired'
+                WHERE id = %s
+                """,
+                (now + timedelta(seconds=RETRY_DELAYS_SECONDS[attempts]), job_id),
+            )
