@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from collections.abc import Sequence
+from datetime import datetime, timedelta
 
 from psycopg import Connection
 
+from lab.market.aggregation import aggregate_candles, interval_start
 from lab.market.history import select_complete_range
 from lab.market.models import Candle
-from lab.market.scope import validate_market_request
+from lab.market.scope import TIMEFRAME_MINUTES, validate_market_request
+
+_MINUTE = timedelta(minutes=1)
 
 
 class CandleRepository:
@@ -41,6 +45,48 @@ class CandleRepository:
 
     def history(self, symbol: str, timeframe: str, start: datetime, end: datetime) -> list[Candle]:
         validate_market_request(symbol, timeframe, start, end)
+        return select_complete_range(
+            self._range(symbol, timeframe, start, end), timeframe, start, end
+        )
+
+    def last_closed_minute(self, symbol: str) -> datetime | None:
+        row = self._connection.execute(
+            "SELECT max(open_time) FROM candles "
+            "WHERE symbol = %s AND timeframe = '1m' AND is_final",
+            (symbol,),
+        ).fetchone()
+        return row[0] if row and isinstance(row[0], datetime) else None
+
+    def apply_live(self, candles: Sequence[Candle]) -> list[Candle]:
+        first = candles[0]
+        start = interval_start(first.open_time, TIMEFRAME_MINUTES["4h"])
+        window: list[Candle] = []
+        for previous in self._range(first.symbol, "1m", start, first.open_time - _MINUTE):
+            if not previous.is_final or (
+                window and window[-1].open_time + _MINUTE != previous.open_time
+            ):
+                window.clear()
+            if previous.is_final:
+                window.append(previous)
+
+        updates: list[Candle] = []
+        for candle in candles:
+            if interval_start(candle.open_time, TIMEFRAME_MINUTES["4h"]) != start:
+                start = candle.open_time
+                window.clear()
+            window.append(candle)
+            current = [candle]
+            for timeframe, minutes in TIMEFRAME_MINUTES.items():
+                if timeframe != "1m":
+                    count = (candle.open_time.hour * 60 + candle.open_time.minute) % minutes + 1
+                    current.append(aggregate_candles(window[-count:], timeframe=timeframe))
+            if candle.is_final:
+                for update in current:
+                    self.upsert(update)
+            updates.extend(current)
+        return updates
+
+    def _range(self, symbol: str, timeframe: str, start: datetime, end: datetime) -> list[Candle]:
         rows = self._connection.execute(
             """
             SELECT symbol, timeframe, open_time, open, high, low, close, volume, is_final
@@ -50,4 +96,4 @@ class CandleRepository:
             """,
             (symbol, timeframe, start, end),
         ).fetchall()
-        return select_complete_range([Candle(*row) for row in rows], timeframe, start, end)
+        return [Candle(*row) for row in rows]

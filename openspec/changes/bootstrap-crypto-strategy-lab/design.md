@@ -175,6 +175,14 @@ open until all base candles in its interval are final.
 - **Trade-off:** aggregation is extra write work. At two symbols, four aggregates, and 90
   days, the volume is small.
 
+Task 3.2 reuses the candle scope, aggregation, and range validation in `backend/src/lab/market/`
+and the existing PostgreSQL candle repository. `market/binance.py` normalizes the combined Spot
+kline stream and REST backfill. `market/service.py` owns reconnect and a bounded input queue per
+symbol. Each symbol recovers from its last committed close. An empty context starts at the current
+four-hour interval. Recovery verifies each page is complete before persisting it. The API publishes
+through `platform/market_websocket.py` and sends final updates after commit. HTTPX and websockets
+use their existing locked versions. The existing candle key supports this flow without a schema change.
+
 ### 6. Strategy plugin contract and explicit startup registry
 
 Each strategy implements `analyze(context) -> Signal`, where Signal is BUY, SELL,
@@ -552,9 +560,16 @@ REST:
 - `GET /api/sentiment/distribution?coin=&window=`
 - `GET /healthz`, `GET /readyz`
 
-WebSocket `/ws`: subscribe and unsubscribe to candle, leaderboard, search-progress, and
-news/sentiment topics. Errors use `{code, message, details}`. There is no authentication in
-this change.
+WebSocket `/ws` supports live candles. A subscription command is
+`{"action":"subscribe","topic":"candle","symbol":"BTCUSDT","timeframe":"5m"}`.
+Clients use the same fields with `"action":"unsubscribe"` to end delivery for a context.
+Acknowledgments use `type` values `subscribed` and `unsubscribed`. Candle events use
+`{"type":"candle","candle":{...}}` with the historical candle fields. Invalid commands and
+symbol update failures include `code`, `message`, and `details`. Symbol failures identify the
+affected symbol in `details` and use the `feed_error` type. Slow clients can skip intermediate
+candles. If a buffer cannot accept a final update, the server closes with code 1013 so the client
+can refetch history and reconnect. Leaderboard, search-progress, and news/sentiment topics follow
+their owning tasks. There is no authentication in this change.
 
 ## New Dependencies
 
