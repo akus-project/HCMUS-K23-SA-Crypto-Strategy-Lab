@@ -10,6 +10,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict, fields
 from datetime import datetime
+from typing import Literal
 from uuid import UUID, uuid4
 
 import httpx
@@ -35,12 +36,14 @@ from lab.config import ConfigurationError, database_url
 from lab.leaderboard.persistence import LeaderboardRepository
 from lab.leaderboard.ranking import SortMetric
 from lab.market.binance import BinanceMarketSource
-from lab.market.models import Candle
-from lab.market.persistence import CandleRepository
+from lab.market.persistence import CandleRepository, load_history
 from lab.market.scope import SUPPORTED_SYMBOLS, SUPPORTED_TIMEFRAMES, validate_market_request
 from lab.market.service import ingest_market
 from lab.observability import configure_logging, correlation_context
 from lab.platform.market_websocket import MarketHub
+from lab.search.execution import candidate_source
+from lab.search.models import SearchRequest
+from lab.search.persistence import SearchRepository
 from lab.strategy.definitions import thaw
 from lab.strategy.persistence import StrategyDefinitionRepository
 from lab.strategy.registry import create_default_registry
@@ -89,17 +92,12 @@ class ExperimentRequest(BaseModel):
     seed: int | None
 
 
-def _load_history(symbol: str, timeframe: str, start: datetime, end: datetime) -> list[Candle]:
-    with connect(database_url(), connect_timeout=2) as connection:
-        return CandleRepository(connection).history(symbol, timeframe, start, end)
-
-
 @app.post("/api/experiments")
 async def create_experiment(request: ExperimentRequest) -> dict[str, object]:
     try:
         validate_market_request(request.symbol, request.timeframe, request.start, request.end)
         candles = await run_in_threadpool(
-            _load_history, request.symbol, request.timeframe, request.start, request.end
+            load_history, request.symbol, request.timeframe, request.start, request.end
         )
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
             definitions = StrategyDefinitionRepository(connection)
@@ -146,6 +144,67 @@ async def create_experiment(request: ExperimentRequest) -> dict[str, object]:
         raise HTTPException(status_code=400, detail=str(error)) from error
     except (ConfigurationError, PsycopgError, OSError) as error:
         raise HTTPException(status_code=503, detail="experiment service unavailable") from error
+
+
+@app.post("/api/search-runs", status_code=202)
+async def start_search(request: SearchRequest) -> dict[str, object]:
+    try:
+        request.limits()
+        validate_market_request(request.symbol, request.timeframe, request.start, request.end)
+        if request.start == request.end:
+            raise ValueError("search requires at least two candles")
+        candles = await run_in_threadpool(
+            load_history, request.symbol, request.timeframe, request.start, request.end
+        )
+        async with await AsyncConnection.connect(
+            database_url(), connect_timeout=2, autocommit=True
+        ) as connection:
+            await candidate_source(StrategyDefinitionRepository(connection), request)
+            run_id = await SearchRepository(connection).create(request, dataset_hash(candles))
+        return {"id": run_id, "status": "running"}
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="search service unavailable") from error
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+
+@app.get("/api/search-runs/{run_id}")
+async def read_search(run_id: UUID) -> dict[str, object]:
+    try:
+        async with await AsyncConnection.connect(
+            database_url(), connect_timeout=2, autocommit=True
+        ) as connection:
+            return await SearchRepository(connection).read(run_id)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="search run not found") from error
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="search service unavailable") from error
+
+
+@app.post("/api/search-runs/{run_id}/pause")
+async def pause_search(run_id: UUID) -> dict[str, str]:
+    return await _change_search_state(run_id, "pause")
+
+
+@app.post("/api/search-runs/{run_id}/resume")
+async def resume_search(run_id: UUID) -> dict[str, str]:
+    return await _change_search_state(run_id, "resume")
+
+
+async def _change_search_state(run_id: UUID, action: Literal["pause", "resume"]) -> dict[str, str]:
+    try:
+        async with await AsyncConnection.connect(
+            database_url(), connect_timeout=2, autocommit=True
+        ) as connection:
+            repository = SearchRepository(connection)
+            status = await (
+                repository.pause(run_id) if action == "pause" else repository.resume(run_id)
+            )
+            return {"status": status}
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="search run not found") from error
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="search service unavailable") from error
 
 
 @app.get("/api/leaderboard")

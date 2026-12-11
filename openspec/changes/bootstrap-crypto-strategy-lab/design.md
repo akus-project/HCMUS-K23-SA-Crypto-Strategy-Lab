@@ -248,10 +248,10 @@ dataset/parameter-level cache construction and reuse after the task 3.1 market h
 ### 8. Search orchestration and workers
 
 A `search.run` orchestrator job generates candidates, writes them to `search_candidates`,
-enqueues `backtest.execute` jobs, and waits for results. Stop conditions are maximum
-candidates, maximum duration, and no improvement after N iterations; the default
-no-improvement limit is 50. Pause is a database flag checked between candidates. A failed
-candidate is recorded and does not stop the run.
+enqueues `backtest.execute` jobs, and releases its claim while results are pending. A run
+requires an explicit candidate, duration, or no-improvement limit. Each run evaluates one
+candidate at a time so the seeded order and stop-condition calculations are deterministic.
+A failed candidate is counted and the run continues unless it reaches a stop condition.
 
 - **Why:** the orchestrator does not call the backtester directly, so replacing it or
   scaling workers does not change the backtest contract.
@@ -283,6 +283,23 @@ The parent persists results and emits events after commit. A bounded asyncio.Que
 buffer local work, but never replaces durable jobs. In-flight submissions are limited;
 pause stops new submissions and retains completed results and stop-condition progress.
 Expired job leases are reclaimed and completion is idempotent after a worker crash.
+
+Task 3.9 reuses the seeded candidate generator and stop progress in `backend/src/lab/search/`,
+the versioned strategy resolver, the experiment repository, and the leaderboard refresh.
+The planned search-run API starts, reads, pauses, and resumes runs. Creation pins the
+eligible strategy versions, dataset hash, seed, and backtest inputs. A search response
+references existing experiment detail endpoints for committed candidates. A run records
+active time through a pause request until the last claim finishes or expires, then stops
+charging time until resume. Commit requires the current, unexpired claim. The experiment,
+candidate result, and affected leaderboard commit together in the worker.
+
+The PostgreSQL `jobs`, `search_runs`, and `search_candidates` migration adds queue claims,
+candidate identity, and persisted progress. A short queue transaction serializes dispatch
+decisions and orders eligible job kinds by their last claim. Search preparation can run when
+both backtest process slots are occupied. Each claim has a 30-second renewable lease and at
+most three attempts. A paused run holds expired work until resume. The worker uses the
+polling approach above.
+No dependency is added.
 
 100,000 candidates is an architecture discussion, not a proven capacity target. Scaling
 requires CPU, memory, serialization, database contention, and queue latency measurements

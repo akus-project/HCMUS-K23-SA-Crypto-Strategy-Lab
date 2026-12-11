@@ -5,14 +5,20 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 
-from psycopg import Connection
+from psycopg import Connection, connect
 
+from lab.config import database_url
 from lab.market.aggregation import aggregate_candles, interval_start
 from lab.market.history import select_complete_range
 from lab.market.models import Candle
 from lab.market.scope import TIMEFRAME_MINUTES, validate_market_request
 
 _MINUTE = timedelta(minutes=1)
+
+
+def load_history(symbol: str, timeframe: str, start: datetime, end: datetime) -> list[Candle]:
+    with connect(database_url(), connect_timeout=2) as connection:
+        return CandleRepository(connection).history(symbol, timeframe, start, end)
 
 
 class CandleRepository:

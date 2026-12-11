@@ -101,6 +101,33 @@ previously completed candidates or losing its stop-condition progress.
 - **WHEN** a run is paused after testing N candidates and then resumed
 - **THEN** it continues from the next untested candidate and does not repeat the first N
 
+#### Scenario: Pause with a candidate already claimed
+
+- **GIVEN** a running search has a claimed candidate
+- **WHEN** a client requests a pause
+- **THEN** the run reports `pausing` and starts no new claims for that run
+- **AND** the claimed candidate may finish and record its result while its claim is valid
+- **AND** the run reports `paused` after its last claim finishes or expires, unless the run has already reached a stop condition
+
+#### Scenario: Recover a search after a worker restart
+
+- **GIVEN** a worker stopped before committing a candidate result
+- **WHEN** its claim expires
+- **THEN** a running search can retry that candidate within its retry limit, and a paused search holds it until resume
+- **AND** an expired claim cannot commit an experiment or advance progress
+- **AND** committed candidates, stop-condition progress, and the run seed survive the restart
+
+#### Scenario: Keep stop progress across a pause
+
+- **WHEN** a paused search resumes
+- **THEN** the candidate count, consecutive non-improvement count, and elapsed active time are retained
+- **AND** time spent fully paused is excluded from the duration limit
+
+#### Scenario: Inspect completed search results
+
+- **WHEN** a client reads a search with a completed candidate
+- **THEN** the search identifies that candidate's experiment, and the experiment API returns the stored strategy version, parameters, dataset range and hash, seed, engine version, and code revision
+
 ### Requirement: Candidate failure isolation
 
 A failed candidate SHALL be recorded and SHALL NOT stop the run unless the failure

@@ -21,7 +21,7 @@ verified while selecting dependencies, but does not change the approved architec
 | Initial RSS source and content availability | The design selects one configured English RSS feed but no source, terms, article-content access, or retention policy has been reviewed. | News and sentiment | Select a source with accessible fields and confirm terms/content availability; determine whether feed summaries suffice for classification. | Record source and permitted content/retention in the approved design and test fixtures before implementing the RSS adapter. |
 | Sentiment model license and packaged artifact | FinBERT is proposed, but exact model revision, package/model license obligations, attribution, footprint, and redistribution terms are unverified. | News and sentiment; release packaging | Confirm model and tokenizer revision, package/model licenses, redistribution and attribution requirements, and runtime footprint. | Record an approved model artifact and license review in the design/ADR before adding model assets or implementing the analyzer. |
 | Azure deployment topology | Azure is named as a target platform, but no Azure service plan, networking, identity, secrets, or cost envelope is approved. Local Docker is the demo environment. | Deployment and operations | Confirm intended deployment audience/environment, available services, network exposure, identity/secrets, and operational constraints. | Approve an Azure deployment view and deployment ADR before writing cloud infrastructure or deployment configuration. |
-| Search pause/resume details and experiment traceability | The spec requires pause/resume without repeated completed candidates and preserving stop-condition progress; design mentions a database flag. UI control placement, pause acknowledgment, crash recovery boundaries, and how the full recorded experiment fields are inspected remain incomplete. | Strategy search; leaderboard; realtime/dashboard UI | Define pause state transition and acknowledgment point, handling of in-flight candidates, resume/recovery behavior, and user-visible experiment fields. Preserve the existing UI approval gate for any material mockup changes. | Add observable scenarios for pause request/acknowledgment, in-flight work, restart/resume, and traceability inspection; approve any mockup change before frontend implementation. |
+| Search and experiment inspection UI | The backend pause and traceability contract is approved. Placement of search controls and experiment details still depends on the dashboard design. | Leaderboard and realtime/dashboard UI | Confirm the mockup for search controls and experiment inspection. | Record the approved mockup before frontend implementation. |
 
 ## Approval boundaries
 
@@ -33,8 +33,12 @@ verified while selecting dependencies, but does not change the approved architec
 - **Resolved for scheduler design: round-robin fairness.** Dispatch among job classes
   uses round-robin scheduling; an orchestrator waiting for candidate results does not
   hold a worker execution slot. Recovery and starvation tests must prove this before
-  task 3.9 can be checked. The pause acknowledgment and in-flight boundary remain
-  open in the deferred register above.
+  task 3.9 can be checked.
+- **Resolved: backend search pause, recovery, and traceability.** The owner approved
+  stopping new claims immediately and letting existing claims finish or expire before
+  acknowledging pause. Resume preserves stop progress and skips committed candidates.
+  The search API references stored experiments for traceability. See the
+  [search scenarios](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md#requirement-pause-and-resume).
 
 - **Resolved: missing volume contract.** Volume is nullable end-to-end. Historical and live
   candles preserve missing source volume as null; an aggregate's volume is null if any
