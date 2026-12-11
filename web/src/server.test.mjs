@@ -112,6 +112,39 @@ describe("same-origin API routing", () => {
 
     expect(body).toBe("configured API");
   });
+
+  it("times out a REST request when the API accepts but never responds", async () => {
+    const api = createHttpServer(() => {});
+    const apiPort = await listen(api);
+    const web = createWebServer(`http://127.0.0.1:${apiPort}`);
+    const webPort = await listen(web);
+
+    const startedAt = Date.now();
+    const response = await fetch(`http://127.0.0.1:${webPort}/api/candles`, {
+      signal: AbortSignal.timeout(8_000),
+    });
+
+    expect(response.status).toBe(504);
+    expect(Date.now() - startedAt).toBeLessThan(7_000);
+  }, 9_000);
+
+  it("bounds a REST response when the API stalls after its headers", async () => {
+    const api = createHttpServer((_request, response) => {
+      response.writeHead(200);
+      response.flushHeaders();
+    });
+    const apiPort = await listen(api);
+    const web = createWebServer(`http://127.0.0.1:${apiPort}`);
+    const webPort = await listen(web);
+
+    const startedAt = Date.now();
+    const body = await fetch(`http://127.0.0.1:${webPort}/api/candles`, {
+      signal: AbortSignal.timeout(8_000),
+    }).then((response) => response.text());
+
+    expect(body).toBe("");
+    expect(Date.now() - startedAt).toBeLessThan(7_000);
+  }, 9_000);
 });
 
 describe("same-origin WebSocket routing", () => {
@@ -175,4 +208,150 @@ describe("same-origin WebSocket routing", () => {
 
     expect(response).toContain("400 Bad Request");
   });
+
+  it("closes the downstream socket when the upgraded API socket closes", async () => {
+    const api = createHttpServer();
+    api.on("upgrade", (request, socket) => {
+      const accept = createHash("sha1")
+        .update(
+          `${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`,
+        )
+        .digest("base64");
+      socket.end(
+        `HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
+      );
+    });
+    const apiPort = await listen(api);
+    const web = createWebServer(`http://127.0.0.1:${apiPort}`);
+    const webPort = await listen(web);
+
+    const downstream = connect(webPort, "127.0.0.1");
+    let response = "";
+    const handshake = new Promise((resolve) => {
+      downstream.on("data", (chunk) => {
+        response += chunk.toString();
+        if (response.includes("\r\n\r\n")) resolve(response);
+      });
+    });
+    const closed = new Promise((resolve) => downstream.once("close", resolve));
+    downstream.write(
+      `GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${Buffer.from("test-key").toString("base64")}\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+    );
+
+    await expect(handshake).resolves.toContain("101 Switching Protocols");
+    await expect(
+      Promise.race([
+        closed.then(() => true),
+        new Promise((resolve) => setTimeout(() => resolve(false), 500)),
+      ]),
+    ).resolves.toBe(true);
+  });
+
+  it("closes the proxy sockets when the downstream socket closes", async () => {
+    const api = createHttpServer();
+    let resolveUpstreamEnded;
+    const upstreamEnded = new Promise((resolve) => {
+      resolveUpstreamEnded = resolve;
+    });
+    api.on("upgrade", (request, socket) => {
+      socket.once("end", resolveUpstreamEnded);
+      const accept = createHash("sha1")
+        .update(
+          `${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`,
+        )
+        .digest("base64");
+      socket.write(
+        `HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
+      );
+    });
+    const apiPort = await listen(api);
+    const web = createWebServer(`http://127.0.0.1:${apiPort}`);
+    let proxySocket;
+    let resolveProxySocketClosed;
+    const proxySocketClosed = new Promise((resolve) => {
+      resolveProxySocketClosed = resolve;
+    });
+    web.on("upgrade", (_request, socket) => {
+      proxySocket = socket;
+      socket.once("close", resolveProxySocketClosed);
+    });
+    const webPort = await listen(web);
+
+    const downstream = connect(webPort, "127.0.0.1");
+    let response = "";
+    const handshake = new Promise((resolve) => {
+      downstream.on("data", (chunk) => {
+        response += chunk.toString();
+        if (response.includes("\r\n\r\n")) resolve(response);
+      });
+    });
+    downstream.write(
+      `GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${Buffer.from("test-key").toString("base64")}\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+    );
+    await expect(handshake).resolves.toContain("101 Switching Protocols");
+    downstream.end();
+
+    await Promise.all([proxySocketClosed, upstreamEnded]);
+    expect(proxySocket.destroyed).toBe(true);
+  });
+
+  it("closes the downstream socket when the upgraded API socket errors", async () => {
+    const api = createHttpServer();
+    api.on("upgrade", (request, socket) => {
+      socket.on("error", () => {});
+      const accept = createHash("sha1")
+        .update(
+          `${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`,
+        )
+        .digest("base64");
+      socket.write(
+        `HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
+        () => socket.destroy(new Error("upstream reset")),
+      );
+    });
+    const apiPort = await listen(api);
+    const web = createWebServer(`http://127.0.0.1:${apiPort}`);
+    const webPort = await listen(web);
+
+    const downstream = connect(webPort, "127.0.0.1");
+    downstream.on("error", () => {});
+    let response = "";
+    const handshake = new Promise((resolve) => {
+      downstream.on("data", (chunk) => {
+        response += chunk.toString();
+        if (response.includes("\r\n\r\n")) resolve(response);
+      });
+    });
+    const closed = new Promise((resolve) => downstream.once("close", resolve));
+    downstream.write(
+      `GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${Buffer.from("test-key").toString("base64")}\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+    );
+
+    await expect(handshake).resolves.toContain("101 Switching Protocols");
+    await expect(closed).resolves.toBeDefined();
+  });
+
+  it("returns a bounded error when the WebSocket API never handshakes", async () => {
+    const api = createHttpServer(() => {});
+    const apiPort = await listen(api);
+    const web = createWebServer(`http://127.0.0.1:${apiPort}`);
+    const webPort = await listen(web);
+
+    const startedAt = Date.now();
+    const response = await new Promise((resolve, reject) => {
+      const downstream = connect(webPort, "127.0.0.1", () => {
+        downstream.write(
+          `GET /ws HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ${Buffer.from("test-key").toString("base64")}\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+        );
+      });
+      let result = "";
+      downstream.setEncoding("utf8");
+      downstream.on("data", (chunk) => (result += chunk));
+      downstream.on("end", () => resolve(result));
+      downstream.on("error", reject);
+    });
+
+    expect(response).toContain("504 Gateway Timeout");
+    expect(Date.now() - startedAt).toBeLessThan(7_000);
+  }, 9_000);
 });

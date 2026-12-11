@@ -5,6 +5,7 @@ import { extname, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = resolve(fileURLToPath(new URL("./dist", import.meta.url)));
+const UPSTREAM_TIMEOUT_MS = 5_000;
 const contentTypes = new Map([
   [".css", "text/css; charset=utf-8"],
   [".html", "text/html; charset=utf-8"],
@@ -41,12 +42,31 @@ export function createWebServer(
             upstreamResponse.statusCode ?? 502,
             upstreamResponse.headers,
           );
+          upstreamResponse.on("end", () => clearTimeout(timeout));
+          upstreamResponse.on("error", () => {
+            clearTimeout(timeout);
+            response.destroy();
+          });
           upstreamResponse.pipe(response);
         },
       );
-      upstream.on("error", () => {
-        if (!response.headersSent) response.writeHead(502);
+      const timeout = setTimeout(() => {
+        const error = new Error("API request timed out");
+        error.code = "ETIMEDOUT";
+        upstream.destroy(error);
+      }, UPSTREAM_TIMEOUT_MS);
+      timeout.unref();
+      upstream.on("error", (error) => {
+        clearTimeout(timeout);
+        if (response.destroyed || response.writableEnded) return;
+        if (!response.headersSent) {
+          response.writeHead(error.code === "ETIMEDOUT" ? 504 : 502);
+        }
         response.end();
+      });
+      request.on("aborted", () => upstream.destroy());
+      response.on("close", () => {
+        if (!response.writableEnded) upstream.destroy();
       });
       request.pipe(upstream);
       return;
@@ -103,6 +123,8 @@ export function createWebServer(
       socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
       return;
     }
+    let upgraded = false;
+    let upstreamSocket;
     const upstream = proxyRequest(new URL("/ws", api), {
       method: "GET",
       headers: {
@@ -110,7 +132,30 @@ export function createWebServer(
         host: api.host,
       },
     });
-    upstream.on("upgrade", (response, upstreamSocket, upstreamHead) => {
+    const timeout = setTimeout(() => {
+      const error = new Error("WebSocket handshake timed out");
+      error.code = "ETIMEDOUT";
+      upstream.destroy(error);
+    }, UPSTREAM_TIMEOUT_MS);
+    timeout.unref();
+    const closeSockets = () => {
+      clearTimeout(timeout);
+      upstream.destroy();
+      upstreamSocket?.destroy();
+      if (!socket.destroyed) socket.destroy();
+    };
+    socket.on("error", closeSockets);
+    socket.on("close", closeSockets);
+    socket.on("end", closeSockets);
+    upstream.on("upgrade", (response, connectedSocket, upstreamHead) => {
+      upgraded = true;
+      clearTimeout(timeout);
+      upstreamSocket = connectedSocket;
+      connectedSocket.on("error", closeSockets);
+      connectedSocket.on("close", closeSockets);
+      connectedSocket.on("end", closeSockets);
+      connectedSocket.on("finish", closeSockets);
+      socket.on("finish", closeSockets);
       const status = `HTTP/1.1 ${response.statusCode} ${response.statusMessage}\r\n`;
       const headers = Object.entries(response.headers)
         .flatMap(([name, value]) =>
@@ -119,17 +164,33 @@ export function createWebServer(
           ),
         )
         .join("");
+      if (socket.destroyed) {
+        connectedSocket.destroy();
+        return;
+      }
       socket.write(`${status}${headers}\r\n`);
       if (upstreamHead.length) socket.write(upstreamHead);
-      if (head.length) upstreamSocket.write(head);
-      socket.pipe(upstreamSocket).pipe(socket);
+      if (head.length) connectedSocket.write(head);
+      socket.pipe(connectedSocket).pipe(socket);
     });
     upstream.on("response", (response) => {
+      clearTimeout(timeout);
       socket.end(
         `HTTP/1.1 ${response.statusCode} ${response.statusMessage}\r\nConnection: close\r\n\r\n`,
       );
     });
-    upstream.on("error", () => socket.destroy());
+    upstream.on("error", (error) => {
+      clearTimeout(timeout);
+      if (upgraded) {
+        upstreamSocket?.destroy();
+        socket.destroy();
+        return;
+      }
+      if (socket.destroyed) return;
+      const status =
+        error.code === "ETIMEDOUT" ? "504 Gateway Timeout" : "502 Bad Gateway";
+      socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\n\r\n`);
+    });
     upstream.end();
   });
 
