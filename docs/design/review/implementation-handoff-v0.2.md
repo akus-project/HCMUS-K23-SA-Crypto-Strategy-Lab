@@ -1,9 +1,7 @@
 # UI v0.2 implementation handoff
 
-**Status:** design handoff for review. The UI gate remains `changes-requested`; the React
-app is unchanged. This document turns the approved-direction mockup into implementable
-detail. It does not authorize frontend code until [approvals.md](../approvals.md) records an
-approval.
+**Status:** approved implementation handoff (2026-12-11). The React app is unchanged. This
+document turns the approved UI v0.2 review set into implementable detail.
 
 **Precedence when documents disagree:**
 
@@ -258,7 +256,7 @@ search results page. The run ledger, pipeline drawer, toasts, scrolling lists, a
 command already cover those needs. Add a confirmation dialog only when a destructive action
 enters scope.
 
-### Motion studies — awaiting approval
+### Motion studies — approved 2026-12-11
 
 Review [the motion studies](../mockups/crypto-strategy-lab-v0.2-motion.html). Each section has a deep
 link: `#motion-tabs`, `#motion-details`, `#motion-notice`, `#motion-progress`,
@@ -286,9 +284,9 @@ endpoints into Figma. A screenshot cannot convey timing.
 - System reduced motion or the review checkbox removes all animation while preserving
   state, keyboard behavior, and announcements. The checkbox cannot override the system.
 - This supplement refines existing components and task 3.3; it does not complete that
-  implementation task or authorize frontend changes. Approval remains changes-requested.
+  implementation task. The owner approved it as part of the full v0.2 review set.
 
-### UX revision — awaiting approval
+### UX revision — approved 2026-12-11
 
 The [interactive UX supplement](../mockups/crypto-strategy-lab-v0.2-ux.html) presents three review
 views: Chart context, Search run, and Leaderboard. The existing product mockup remains the

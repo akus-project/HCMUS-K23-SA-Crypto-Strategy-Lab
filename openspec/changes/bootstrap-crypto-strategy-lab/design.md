@@ -423,21 +423,21 @@ subscription/account chrome. The audit and screen blueprints live in
 `docs/design/ui-audit.md`; the current tokens live in
 `docs/design/mockups/design-tokens-v0.2.json`.
 
-**UI design gate:** UI v0.2 was originally approved on 2026-12-08. The mockup is
+**UI design gate:** UI v0.2 and its full review set were approved on 2026-12-11. The mockup is
 `docs/design/mockups/crypto-strategy-lab-v0.2.html`, the component and state sheet is
 `docs/design/mockups/crypto-strategy-lab-v0.2-spec.html`, the approval record is
 `docs/design/approvals.md`, and the change's `.openspec.yaml` carries
-`x-ui-approval: changes-requested` and `x-ui-version: v0.2`. The subsequent Discovery
+`x-ui-approval: approved` and `x-ui-version: v0.2`. The subsequent Discovery
 full-height workspace, compact headers, and refinements in
-`docs/design/review/ui-review-v0.2.md` are awaiting approval as recorded in
+`docs/design/review/ui-review-v0.2.md` are approved as recorded in
 `docs/design/approvals.md`; the measured implementation contract is
 `docs/design/review/implementation-handoff-v0.2.md`; frontend
-implementation remains gated until re-approval. The additional animation reference is
+implementation is authorized against this version. The additional animation reference is
 `docs/design/mockups/crypto-strategy-lab-v0.2-motion.html`; its reuse inventory, timing,
 focus, and reduced-motion contracts are in the handoff. The UX research supplement is
 `docs/design/mockups/crypto-strategy-lab-v0.2-ux.html`; the same handoff records its context,
-run-state, Top-K, disclosure, and accessible-feedback contracts. Both supplements await
-explicit approval and do not authorize production changes. Any material layout, component, or feature
+run-state, Top-K, disclosure, and accessible-feedback contracts. Both supplements are part
+of the approved review set. Any material layout, component, or feature
 change requires a new approval. UI
 v0.1 is historical; the five demo screens are a feature inventory, not the visual source of
 truth.

@@ -29,7 +29,7 @@ Status values:
 | Fixed shell with reachable content | Fixed at standard sizes; owner-requested vertical-scroll fallback at ≤380px width or ≤480px height | Revised in UX consistency pass |
 | Give Discovery components enough space | Full-height Build & run and Leaderboard views; all library items, composer controls, and five run rows visible at 1440×900 and 1280×900 | Match |
 | Compact header and wider main section on all pages | 48/36px header, 20px page titles, 12px gutters, one compact heading row on desktop | Match |
-| Record UI approval before implementation | `x-ui-approval: changes-requested`; original v0.2 approval recorded; revisions await approval; React app unchanged | Match (gate) |
+| Record UI approval before implementation | `x-ui-approval: approved`; full v0.2 review set approved 2026-12-11; React implementation still pending | Match (gate) |
 
 ## Realtime dashboard
 

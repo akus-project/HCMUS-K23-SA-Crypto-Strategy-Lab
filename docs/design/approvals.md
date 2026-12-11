@@ -2,40 +2,41 @@
 
 The UI gate is closed until this file records an explicit user approval.
 
-Current status: **changes-requested** — full UI review refinements awaiting approval
+Current status: **approved** — full UI v0.2 review set
 Current implementation target: **UI v0.2**
 
 On 2026-12-10, the owner explicitly requested design-folder cleanup and merging PR #22
-into `main`. This authorizes merging the design artifacts while the separate production
-UI approval gate remains `changes-requested`; it is an exception to the PR-readiness
-approval rule, not approval to implement the revised UI.
+into `main`. At that time, this authorized merging the design artifacts while the separate
+production UI approval gate remained `changes-requested`; the owner approved the full v0.2
+review set separately on 2026-12-11.
 
 | Version | Status | Approved by | Date | Mockup | Notes |
 |---|---|---|---|---|---|
 | v0.1 | approved (historical) | Repository owner (in-chat approval) | 2026-11-25 | Removed after v0.2 approval; see Git history | Initial dark direction; implemented realtime slice |
-| v0.2 | changes-requested | Repository owner (original in-chat approval) | 2026-12-08 | `docs/design/mockups/crypto-strategy-lab-v0.2.html` | Originally approved; Discovery, compact-header, and full UI-review refinements await approval |
+| v0.2 | approved | Repository owner (in-chat approval) | 2026-12-11 | `docs/design/mockups/crypto-strategy-lab-v0.2.html` | Full UI v0.2 review set approved, including the product mockup, component/state sheet, interaction flows, motion study, UX supplement, consistency revisions, and implementation handoff |
 
-## UI v0.2
+## UI v0.2 — approved
 
-- Status: changes-requested; original v0.2 approval retained below
+- Status: approved; full v0.2 review set
 - Approved by: Repository owner (in-chat approval)
-- Date: 2026-12-08
+- Date: 2026-12-11
 - Mockup: `docs/design/mockups/crypto-strategy-lab-v0.2.html`
 - Components and states: `docs/design/mockups/crypto-strategy-lab-v0.2-spec.html`
 - Tokens: `docs/design/mockups/design-tokens-v0.2.json`
 - Screens: realtime, discovery, backtest, news
-- Notes: Approved in chat on 2026-12-08. The approved component rules include light
+- Notes: The owner approved the full v0.2 review set in chat on 2026-12-11. This includes the
+  product mockup, component/state sheet, interaction flows, motion studies, UX revision,
+  consistency fixes, and implementation handoff. The approved component rules include light
   drafting-paper surfaces, neutral tag and badge borders, ink-underlined tabs and segments,
   no pill badges, no letter icons, borderless/backgroundless icon glyphs, metric tiles with
   metric-specific 30px sparklines and period labels, a 60px command bar with icon mode tabs
   and command search, a 44px context bar with an evidence details popover, and a news
-  sentiment filter with counts and percentages. The shell is fixed; component panes, tables,
-  lists, and compacted control strips scroll instead of the page. The page and active view
-  never scroll. The React implementation remains the v0.1 dark slice until implementation
-  work is authorized. Header heights and metadata treatment were later revised; those
-  revisions are recorded below and await approval.
+  sentiment filter with counts and percentages. The approved consistency revision permits
+  page scrolling at narrow/short viewports; component panes, tables, lists, and compacted
+  control strips scroll at other sizes. The React implementation remains the v0.1 dark slice
+  until implementation work is completed.
 
-### Discovery reorganization and shared compact headers — awaiting review
+### Discovery reorganization and shared compact headers — approved 2026-12-11
 
 - Owner feedback: the spacing-only revision still made each component too small to read
   all its information. That attempt is superseded by this structural revision.
@@ -65,7 +66,7 @@ approval rule, not approval to implement the revised UI.
   New artifacts are only the leaderboard and tablet review screenshots:
   `screenshots/v0.2/10-discovery-leaderboard-1440.png` and
   `screenshots/v0.2/11-discovery-composer-768.png`.
-- Approval: pending explicit owner review; do not implement this revision yet.
+- Approval: the owner approved this revision as part of the full UI v0.2 review set on 2026-12-11.
 - Verification: the prior layout failed visibility checks for the final run-preview and
   leaderboard rows at 1440×900. Both now pass at 1440×900 and 1280×900, with every library
   item and composer control visible in Build & run, and every sample result visible in
@@ -85,7 +86,7 @@ approval rule, not approval to implement the revised UI.
   above. Desktop pages use 48/36px shell rows and a single compact page-heading row.
   Existing screenshots for Realtime, Backtest, and News are refreshed.
 
-### Full UI review — awaiting approval
+### Full UI review — approved 2026-12-11
 
 - Requested by the owner: review all aspects of the UI and remove AI-template artifacts.
 - Review and reuse inventory: [ui-review-v0.2.md](review/ui-review-v0.2.md).
@@ -125,12 +126,12 @@ approval rule, not approval to implement the revised UI.
   stays visible. Run execution, market-data loading, context editing, and ranking remain
   unimplemented design specimens; no backend behavior is claimed.
 - New file: the review record. No new dependencies or production frontend changes.
-- Approval: pending explicit owner approval of this revision.
+- Approval: the owner approved this revision as part of the full UI v0.2 review set on 2026-12-11.
 
-### Motion studies — awaiting approval
+### Motion studies — approved 2026-12-11
 
 - Requested: additional animation mockups for PR #22.
-- Version: UI v0.2 motion revision, 2026-12-10; status: changes-requested, awaiting review.
+- Version: UI v0.2 motion revision, 2026-12-10; approved as part of the full review set on 2026-12-11.
 - Artifact: [motion studies](mockups/crypto-strategy-lab-v0.2-motion.html).
 - Coverage: workspace tabs, evidence panel, acknowledgement toast, measured progress,
   loading-to-results, and linked trade selection. Controls replay both endpoints; Reset
@@ -139,16 +140,16 @@ approval rule, not approval to implement the revised UI.
   rejected alternative are in the [handoff](review/implementation-handoff-v0.2.md).
 - No new capability or production frontend changes in this revision. The earlier frontend
   commit already present in PR #22 is separate from these artifacts; it is not UI approval.
-- Approval: pending explicit owner review; the UI implementation gate stays closed.
+- Approval: approved as part of the full UI v0.2 review set; the implementation gate is open.
 - Verification: 36 browser assertions pass at 1440×900, 1280×800, 912×686, 800×686,
   768×1024, and 390×844, including keyboard/focus, fixed table geometry, and both reduced
   motion preferences. No browser console errors. Ubuntu/Docker `make docs` and `make spec`
   pass. Static endpoints: [desktop capture](screenshots/v0.2/14-motion-1440.png).
 
-### UX research revision — awaiting approval
+### UX research revision — approved 2026-12-11
 
 - Requested: mock up the researched UX recommendations, 2026-12-10.
-- Version: UI v0.2 UX revision; status: changes-requested, awaiting explicit owner review.
+- Version: UI v0.2 UX revision; approved as part of the full review set on 2026-12-11.
 - Artifact: [interactive UX revision](mockups/crypto-strategy-lab-v0.2-ux.html).
 - Views: chart context and mismatch recovery; run lifecycle and early stopping; leaderboard
   Top-K, explicit display sort, and result evidence. Text alternatives, technical disclosures,
@@ -165,13 +166,13 @@ approval rule, not approval to implement the revised UI.
 - The 320px check tests reflow, not actual browser zoom or production fixed-shell
   conformance. The price series is illustrative; metadata absent from fixtures is explicit.
   Figma import captures static endpoints. No production changes or business-task completion.
-- Approval: pending; `.openspec.yaml` remains `x-ui-approval: changes-requested`.
+- Approval: approved as part of the full UI v0.2 review set on 2026-12-11.
 - Local gates: Ubuntu/Docker `make docs` (75 Markdown files) and `make spec` pass.
 
-### UX consistency fixes — awaiting approval
+### UX consistency fixes — approved 2026-12-11
 
-- Requested by the owner: fix the nine audited mockup issues; UI v0.2 remains
-  changes-requested, 2026-12-10. This request authorizes the narrow/short-window scrolling
+- Requested by the owner: fix the nine audited mockup issues; UI v0.2 was
+  changes-requested on 2026-12-10. This request authorizes the narrow/short-window scrolling
   exception to the original fixed-shell rule; it does not approve production UI.
 - Artifacts: [product mockup](mockups/crypto-strategy-lab-v0.2.html) and
   [UX supplement](mockups/crypto-strategy-lab-v0.2-ux.html). All four workspaces and the
@@ -192,12 +193,14 @@ approval rule, not approval to implement the revised UI.
   focused-drawer visibility checks pass at 320×225. The standard shell remains fixed outside
   the fallback. Ubuntu/Docker `make docs` (75 Markdown files), `make spec`, and
   `git diff --check` pass. These local checks do not complete task 3.3.
+- Approval: the owner approved this revision as part of the full UI v0.2 review set on 2026-12-11.
 - Refreshed Backtest/selected-trade/Details and result captures; new review captures:
   [320px reflow](screenshots/v0.2/18-reflow-320.png) and
   [390px sticky identity](screenshots/v0.2/19-sticky-results-390.png).
 - Reuse inventory, rejected alternative, and contracts are in the
   [handoff](review/implementation-handoff-v0.2.md). No new dependencies, tokens, APIs,
-  production code, or implementation checkboxes. Approval remains pending explicit review.
+  production code, or implementation checkboxes. The owner approved this revision as part
+  of the full UI v0.2 review set on 2026-12-11.
 
 ## UI v0.1 (historical)
 

@@ -1,27 +1,24 @@
 :root {
-  --bg: #07090c;
-  --surface: #0d1117;
-  --surface-2: #121821;
-  --surface-3: #18202b;
-  --border: #222a35;
-  --border-strong: #303a48;
-  --text: #e6edf3;
-  --text-2: #9aa7b8;
-  --text-3: #6b7787;
-  --accent: #c7f75a;
-  --accent-ink: #0a0d0f;
-  --teal: #5eead4;
-  --positive: #2dd4a7;
-  --negative: #ff6b81;
-  --warning: #f5b544;
-  --info: #7dd3fc;
-  --ui:
-    "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-    sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --r-control: 6px;
-  --r-panel: 10px;
-  color-scheme: dark;
+  --bg: #eef0eb;
+  --surface: #fbfbf7;
+  --surface-2: #f4f5f0;
+  --surface-3: #e6e9e2;
+  --border: #d2d7cf;
+  --border-strong: #aeb6ae;
+  --text: #161a1d;
+  --text-2: #5c666b;
+  --text-3: #5e6a6f;
+  --accent: #1f6b66;
+  --accent-ink: #f7f7f3;
+  --positive: #1e7a52;
+  --negative: #b23a48;
+  --warning: #8a5a12;
+  --info: #2f6f8f;
+  --ui: "Instrument Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --r-control: 2px;
+  --r-panel: 0;
+  color-scheme: light;
 }
 
 * {
@@ -61,7 +58,7 @@ button:disabled {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid #1f6b66;
   outline-offset: 2px;
 }
 
@@ -101,7 +98,7 @@ button:disabled {
   gap: 6px;
   padding: 10px 0 12px;
   border-right: 1px solid var(--border);
-  background: #090c11;
+  background: var(--surface-2);
 }
 
 .brand {
@@ -110,10 +107,9 @@ button:disabled {
   width: 40px;
   height: 40px;
   margin-bottom: 14px;
-  border-radius: 12px;
-  background: var(--accent);
+  border-radius: 2px;
+  background: var(--text);
   color: var(--accent-ink);
-  box-shadow: 0 0 0 1px rgba(199, 247, 90, 0.18);
 }
 
 .brand .icon {
@@ -145,7 +141,7 @@ button:disabled {
 
 .rail-item.active {
   color: var(--accent);
-  background: rgba(199, 247, 90, 0.07);
+  background: var(--surface-3);
 }
 
 .rail-item.active::before {
@@ -176,7 +172,7 @@ button:disabled {
   gap: 16px;
   padding: 0 16px;
   border-bottom: 1px solid var(--border);
-  background: rgba(7, 9, 12, 0.92);
+  background: var(--surface);
   backdrop-filter: blur(8px);
 }
 
@@ -220,9 +216,13 @@ button:disabled {
   background: var(--positive);
 }
 
+.status .dot.live {
+  background: var(--positive);
+}
+
 .status .dot.offline {
   background: var(--warning);
-  box-shadow: 0 0 0 3px rgba(245, 181, 68, 0.12);
+  box-shadow: 0 0 0 3px rgba(138, 90, 18, 0.12);
 }
 
 .clock {
@@ -390,14 +390,15 @@ button:disabled {
   margin-left: auto;
   padding: 2px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-control);
   background: var(--bg);
 }
 
 .tf {
+  min-height: 26px;
   padding: 2px 5px;
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--r-control);
   background: transparent;
   color: var(--text-3);
   font-family: var(--mono);
@@ -409,14 +410,53 @@ button:disabled {
 }
 
 .tf.active {
-  background: var(--surface-3);
-  color: var(--text);
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .chart-body {
+  position: relative;
   flex: 1;
   min-height: 0;
-  padding: 4px 6px 0;
+  padding: 0;
+}
+
+.chart-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.chart-message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
+  padding: 20px;
+  background: rgba(251, 251, 247, 0.88);
+  color: var(--text-2);
+  font-size: 12px;
+  text-align: center;
+}
+
+.chart-message strong {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.chart-error strong,
+.chart-error span {
+  color: var(--negative);
+}
+
+.chart-card.stale {
+  border-top: 2px solid var(--warning);
+}
+
+.stale-chip,
+.volume-gap {
+  color: var(--warning);
 }
 
 .empty {
@@ -448,6 +488,10 @@ button:disabled {
   font-size: 9px;
   white-space: nowrap;
   overflow: hidden;
+}
+
+.chart-foot .volume-gap {
+  font-family: var(--ui);
 }
 
 .chart-foot strong {
@@ -503,8 +547,8 @@ button:disabled {
 }
 
 .badge.warn {
-  border-color: rgba(245, 181, 68, 0.3);
-  background: rgba(245, 181, 68, 0.07);
+  border-color: rgba(138, 90, 18, 0.3);
+  background: rgba(138, 90, 18, 0.07);
   color: var(--warning);
 }
 
@@ -557,6 +601,13 @@ button:disabled {
 
   .inspector {
     display: none;
+  }
+}
+
+@media (max-height: 760px) and (min-width: 821px) {
+  .chart-grid {
+    grid-template-rows: repeat(2, minmax(300px, 1fr));
+    overflow: auto;
   }
 }
 
