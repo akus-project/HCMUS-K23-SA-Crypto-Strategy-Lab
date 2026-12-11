@@ -48,6 +48,10 @@ def test_random_candidates_are_seeded_unique_and_composite_only() -> None:
         {member[0] for member in candidate.members} <= {d.strategy_id for d in definitions}
         for candidate in first
     )
+    different_seed = list(RandomCandidateGenerator(definitions, registry, seed=18).generate())
+    assert len(different_seed) == len(first)
+    assert set(different_seed) == set(first)
+    assert different_seed != first
 
 
 def test_duplicate_definitions_are_not_retested_and_single_strategy_rejects() -> None:
@@ -166,6 +170,36 @@ async def test_search_service_does_not_evaluate_repeated_candidates() -> None:
 
 
 @pytest.mark.asyncio
+async def test_search_checks_time_limit_while_skipping_duplicates() -> None:
+    from collections.abc import Iterator
+
+    from lab.search.bounds import SearchLimits
+    from lab.search.random import Candidate
+    from lab.search.service import run_search
+
+    candidate = Candidate(tuple((item.strategy_id, 1) for item in eligible_definitions()[:2]))
+
+    class RepeatingSource:
+        def generate(self) -> Iterator[Candidate]:
+            yield candidate
+            yield candidate
+
+    times = iter((0.0, 0.0, 0.0, 0.0, 2.0))
+
+    async def evaluate(item: Candidate) -> float:
+        return 1.0
+
+    outcome = await run_search(
+        RepeatingSource(),
+        SearchLimits(max_duration_seconds=1),
+        evaluate,
+        clock=lambda: next(times),
+    )
+    assert outcome.tested == 1
+    assert outcome.stop_reason == "max_duration"
+
+
+@pytest.mark.asyncio
 async def test_search_counts_candidate_that_finishes_at_the_duration_boundary() -> None:
     from lab.search.bounds import SearchLimits
     from lab.search.random import RandomCandidateGenerator
@@ -212,3 +246,25 @@ async def test_search_duration_limit_cancels_a_slow_candidate() -> None:
     assert cancelled
     assert result.tested == 1
     assert result.stop_reason == "max_duration"
+
+
+@pytest.mark.asyncio
+async def test_search_service_stops_after_consecutive_non_improving_candidates() -> None:
+    from lab.search.bounds import SearchLimits
+    from lab.search.random import RandomCandidateGenerator
+    from lab.search.service import run_search
+
+    scores = iter((5.0, 5.0, 4.0, 9.0))
+
+    async def evaluate(candidate: object) -> float:
+        return next(scores)
+
+    result = await run_search(
+        RandomCandidateGenerator(eligible_definitions(), create_default_registry(), seed=12),
+        SearchLimits(max_no_improvement=2),
+        evaluate,
+        clock=lambda: 0.0,
+    )
+    assert result.tested == 3
+    assert result.best == 5.0
+    assert result.stop_reason == "no_improvement"

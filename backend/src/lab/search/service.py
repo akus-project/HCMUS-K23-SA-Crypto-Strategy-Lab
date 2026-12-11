@@ -34,10 +34,10 @@ async def run_search(
     started = clock()
     seen: set[Candidate] = set()
     for candidate in generator.generate():
-        if candidate in seen:
-            continue
         if progress.check(elapsed_seconds=clock() - started) is not None:
             break
+        if candidate in seen:
+            continue
         seen.add(candidate)
         duration_limit = limits.max_duration_seconds
         if duration_limit is None:

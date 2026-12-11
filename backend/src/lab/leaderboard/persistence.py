@@ -24,45 +24,54 @@ class LeaderboardRepository:
         *,
         formula: LeaderboardScore = DEFAULT_SCORE,
     ) -> None:
-        cursor = await self._connection.execute(
-            """
-            SELECT id, symbol, timeframe, dataset_start, dataset_end, dataset_hash,
-                   strategy_definition_id, strategy_version, combination, metrics, completed_at
-            FROM experiments
-            WHERE status = 'completed' AND symbol = %s AND timeframe = %s
-              AND dataset_start = %s AND dataset_end = %s
-            """,
-            (symbol, timeframe, dataset_start, dataset_end),
-        )
-        entries: list[LeaderboardEntry] = []
-        for row in await cursor.fetchall():
-            try:
-                combination = row[8]
-                entries.append(
-                    LeaderboardEntry(
-                        experiment_id=row[0],
-                        symbol=row[1],
-                        timeframe=row[2],
-                        dataset_start=row[3],
-                        dataset_end=row[4],
-                        dataset_hash=row[5],
-                        strategy_definition_id=row[6],
-                        strategy_version=row[7],
-                        parameters=combination["parameters"],
-                        completed_at=row[10],
-                        metrics=Metrics(**row[9]),
-                    )
-                )
-            except (KeyError, TypeError, ValueError):
-                continue
-        ranked = rank_entries(entries, formula=formula)
+        context = (symbol, timeframe, dataset_start, dataset_end)
         async with self._connection.transaction():
+            await self._connection.execute(
+                """
+                SELECT pg_advisory_xact_lock(hashtextextended(concat_ws(
+                    '|', 'leaderboard', %s::text, %s::text,
+                    extract(epoch FROM %s::timestamptz), extract(epoch FROM %s::timestamptz)
+                ), 0))
+                """,
+                context,
+            )
+            cursor = await self._connection.execute(
+                """
+                SELECT id, symbol, timeframe, dataset_start, dataset_end, dataset_hash,
+                       strategy_definition_id, strategy_version, combination, metrics, completed_at
+                FROM experiments
+                WHERE status = 'completed' AND symbol = %s AND timeframe = %s
+                  AND dataset_start = %s AND dataset_end = %s
+                """,
+                context,
+            )
+            entries: list[LeaderboardEntry] = []
+            for row in await cursor.fetchall():
+                try:
+                    entries.append(
+                        LeaderboardEntry(
+                            experiment_id=row[0],
+                            symbol=row[1],
+                            timeframe=row[2],
+                            dataset_start=row[3],
+                            dataset_end=row[4],
+                            dataset_hash=row[5],
+                            strategy_definition_id=row[6],
+                            strategy_version=row[7],
+                            parameters=row[8]["parameters"],
+                            completed_at=row[10],
+                            metrics=Metrics(**row[9]),
+                        )
+                    )
+                except (KeyError, TypeError, ValueError):
+                    continue
+            ranked = rank_entries(entries, formula=formula)
             await self._connection.execute(
                 """
                 DELETE FROM leaderboard_entries
                 WHERE symbol = %s AND timeframe = %s AND dataset_start = %s AND dataset_end = %s
                 """,
-                (symbol, timeframe, dataset_start, dataset_end),
+                context,
             )
             for rank, entry in enumerate(ranked, start=1):
                 await self._connection.execute(
@@ -94,7 +103,7 @@ class LeaderboardRepository:
         sort_by: SortMetric = "score",
         descending: bool | None = None,
         limit: int = 10,
-        formula: LeaderboardScore = DEFAULT_SCORE,
+        formula: LeaderboardScore | None = None,
     ) -> list[LeaderboardEntry]:
         cursor = await self._connection.execute(
             """

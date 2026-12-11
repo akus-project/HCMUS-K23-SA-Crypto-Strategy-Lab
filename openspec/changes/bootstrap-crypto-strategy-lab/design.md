@@ -271,7 +271,9 @@ the immutable definition repository, and the backtest/evaluation contracts.
 at most one parameter/version set per strategy identity; a repeated candidate is evaluated
 once per run. `backend/src/lab/search/bounds.py` records explicit positive stop limits and
 reasons, while `backend/src/lab/search/service.py` consumes candidate/evaluation contracts
-without changing the engine. No public route, dependency, migration, or deletion is added.
+without changing the engine. The bounded runner checks elapsed time before skipping a
+repeated candidate so duplicates cannot postpone a duration limit. No public route,
+dependency, migration, or deletion is added.
 Eagerly materializing the full power set was rejected because parameter variants multiply
 the search space before any configured stop condition can take effect.
 
@@ -319,10 +321,12 @@ Task 3.10 reuses the stored experiment metrics and immutable strategy parameter 
 The ranking adapter rebuilds the affected `(symbol, timeframe, dataset_start, dataset_end)`
 read model after experiment commit, retaining only completed rows with every required
 metric present and non-null. API reads support Top-K and metric ordering from those stored
-values; changing the score formula rebuilds ranks without running the backtester. The
-score components and tie-break order above are implemented by a pure ranking module so
-the DB adapter cannot alter eligibility or ordering rules. The existing experiment API
-refreshes rankings after saving; `GET /api/leaderboard` accepts the context, sort, direction,
+values and use the last materialized scores. Changing the score formula rebuilds ranks
+without running the backtester. A transaction-scoped PostgreSQL advisory lock per context
+serializes refreshes before reading experiments to prevent stale rankings and duplicate
+inserts. The pure ranking module applies the score components and tie-break order above.
+The existing experiment API refreshes rankings after saving. `GET /api/leaderboard`
+accepts the context, sort, direction,
 and limit and returns traceable rows. Migration
 `migrations/versions/0005_leaderboard.py` adds the ranked read model; the new
 `backend/src/lab/leaderboard/` modules separate entry values, pure ranking, and PostgreSQL
