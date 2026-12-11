@@ -1,8 +1,6 @@
 # ADR-004: one-minute base candles and WebSocket fan-out
 
-Why the API ingests one-minute candles and derives higher timeframes; historical
-storage/retrieval and deterministic aggregation are implemented, while live ingestion
-and WebSocket delivery remain pending.
+Why the API ingests one-minute candles and derives higher timeframes for history and live delivery.
 
 The market flow shows normalization before storage and browser delivery.
 
@@ -10,8 +8,8 @@ The market flow shows normalization before storage and browser delivery.
 
 [Editable Archify source](../../artifacts/archify/data/data-flow-market.json) | [Interactive view](../../artifacts/archify/data/data-flow-market.html)
 
-**Status:** selected in active OpenSpec design; historical storage/retrieval and
-aggregation implemented, live stream and recovery pending.
+**Status:** selected in the active OpenSpec design. The backend implements historical candle
+storage, aggregation, live ingestion, reconnect recovery, and WebSocket candle delivery.
 
 **Decision:** API ingests Binance one-minute candles, normalizes and upserts them, aggregates 5m/15m/1h/4h on write, and fans out live updates over a bounded WebSocket hub. On disconnect it reconnects and backfills gaps.
 
