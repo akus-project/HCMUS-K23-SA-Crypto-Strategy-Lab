@@ -118,3 +118,14 @@ and SHALL reject symbols or timeframes outside the configured scope.
 
 - **WHEN** a client subscribes to a symbol not in the configured scope
 - **THEN** the system rejects the subscription with a clear error
+
+#### Scenario: Unsubscribe from one context
+
+- **GIVEN** a connection subscribes to two supported candle contexts
+- **WHEN** the client unsubscribes from one context and receives acknowledgment
+- **THEN** subsequent updates arrive only for the context still subscribed
+
+#### Scenario: Slow subscriber
+
+- **WHEN** a subscriber falls behind and its buffer cannot accept a final candle
+- **THEN** the server closes that connection so the client can refetch history and reconnect

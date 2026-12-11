@@ -8,7 +8,6 @@ departing from and why.
 
 - Chosen stack: React, TypeScript, Vite, Lightweight Charts; Python/FastAPI; PostgreSQL; Azure.
 - Local development uses Docker on Ubuntu. Record exact setup commands when implemented.
-- The repository has a minimal runtime scaffold and local Make harness; `.github/workflows/ci.yml` owns PR checks, and business features remain unimplemented.
 - Repository tooling: OpenSpec (`schema: spec-driven`), Markdown, Git, and the GitHub CLI (`gh`).
 - `openspec/specs/` describes current behavior; `openspec/changes/` holds proposed work;
   `openspec/changes/archive/` is history.
@@ -78,6 +77,7 @@ Run from the repository root.
    pattern.
 4. For UI: `docs/design/ui-audit.md`, `docs/design/figma-workflow.md`, and
    `docs/design/approvals.md`.
+5. For React or Python work, read [web/AGENTS.md](web/AGENTS.md) or [backend/AGENTS.md](backend/AGENTS.md).
 
 ### Editing and verification
 

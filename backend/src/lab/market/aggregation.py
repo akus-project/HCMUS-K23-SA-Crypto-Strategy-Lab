@@ -7,8 +7,8 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from lab.market.models import Candle
+from lab.market.scope import TIMEFRAME_MINUTES
 
-_TIMEFRAME_MINUTES = {"5m": 5, "15m": 15, "1h": 60, "4h": 240}
 _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 
 
@@ -18,10 +18,9 @@ def aggregate_candles(candles: Sequence[Candle], *, timeframe: str) -> Candle:
     A partial or not-yet-final interval is returned with ``is_final=False``.
     Missing volume is propagated instead of being treated as zero.
     """
-    try:
-        interval_minutes = _TIMEFRAME_MINUTES[timeframe]
-    except KeyError as error:
-        raise ValueError(f"unsupported aggregate timeframe: {timeframe}") from error
+    if timeframe == "1m" or timeframe not in TIMEFRAME_MINUTES:
+        raise ValueError(f"unsupported aggregate timeframe: {timeframe}")
+    interval_minutes = TIMEFRAME_MINUTES[timeframe]
     if not candles:
         raise ValueError("at least one source candle is required")
 
@@ -34,10 +33,8 @@ def aggregate_candles(candles: Sequence[Candle], *, timeframe: str) -> Candle:
     if ordered != list(candles):
         raise ValueError("source candles must be ordered by open_time")
 
-    interval_start = _interval_start(first.open_time, interval_minutes)
-    if any(
-        _interval_start(candle.open_time, interval_minutes) != interval_start for candle in ordered
-    ):
+    start = interval_start(first.open_time, interval_minutes)
+    if any(interval_start(candle.open_time, interval_minutes) != start for candle in ordered):
         raise ValueError("source candles must belong to one aggregate interval")
     for previous, current in zip(ordered, ordered[1:], strict=False):
         if current.open_time - previous.open_time != timedelta(minutes=1):
@@ -49,12 +46,12 @@ def aggregate_candles(candles: Sequence[Candle], *, timeframe: str) -> Candle:
     is_final = (
         len(ordered) == interval_minutes
         and all(candle.is_final for candle in ordered)
-        and ordered[0].open_time == interval_start
+        and ordered[0].open_time == start
     )
     return Candle(
         symbol=first.symbol,
         timeframe=timeframe,
-        open_time=interval_start,
+        open_time=start,
         open=first.open,
         high=max(candle.high for candle in ordered),
         low=min(candle.low for candle in ordered),
@@ -64,7 +61,7 @@ def aggregate_candles(candles: Sequence[Candle], *, timeframe: str) -> Candle:
     )
 
 
-def _interval_start(open_time: datetime, interval_minutes: int) -> datetime:
+def interval_start(open_time: datetime, interval_minutes: int) -> datetime:
     if open_time.tzinfo is None or open_time.utcoffset() is None:
         raise ValueError("candle open_time must be timezone-aware")
     utc_open_time = open_time.astimezone(UTC)

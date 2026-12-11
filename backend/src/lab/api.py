@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import re
 import time
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict, fields
 from datetime import datetime
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, HTTPException, Query, Request
+import httpx
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
 from fastapi.responses import JSONResponse, Response
 from fastapi.routing import APIRoute
 from psycopg import AsyncConnection, connect
@@ -30,10 +34,13 @@ from lab.backtest.experiments import (
 from lab.config import ConfigurationError, database_url
 from lab.leaderboard.persistence import LeaderboardRepository
 from lab.leaderboard.ranking import SortMetric
+from lab.market.binance import BinanceMarketSource
 from lab.market.models import Candle
 from lab.market.persistence import CandleRepository
 from lab.market.scope import SUPPORTED_SYMBOLS, SUPPORTED_TIMEFRAMES, validate_market_request
+from lab.market.service import ingest_market
 from lab.observability import configure_logging, correlation_context
+from lab.platform.market_websocket import MarketHub
 from lab.strategy.definitions import thaw
 from lab.strategy.persistence import StrategyDefinitionRepository
 from lab.strategy.registry import create_default_registry
@@ -41,8 +48,32 @@ from lab.strategy.resolution import StrategyDefinitionResolver
 
 configure_logging()
 logger = logging.getLogger("lab.api.request")
-app = FastAPI(title="Crypto Strategy Lab API")
+market_hub = MarketHub()
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    async with httpx.AsyncClient(timeout=5) as client:
+        feed = asyncio.create_task(
+            ingest_market(
+                BinanceMarketSource(client), market_hub.publish, market_hub.report_failure
+            )
+        )
+        try:
+            yield
+        finally:
+            feed.cancel()
+            with suppress(asyncio.CancelledError):
+                await feed
+
+
+app = FastAPI(title="Crypto Strategy Lab API", lifespan=_lifespan)
 strategy_registry = create_default_registry()
+
+
+@app.websocket("/ws")
+async def live_candles(socket: WebSocket) -> None:
+    await market_hub.serve(socket)
 
 
 class ExperimentRequest(BaseModel):
