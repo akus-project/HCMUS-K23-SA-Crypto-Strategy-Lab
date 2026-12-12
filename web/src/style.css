@@ -817,6 +817,61 @@ button:disabled {
   text-decoration: underline;
 }
 
+.trade-selection {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.trade-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.trade-heading h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.trade-heading span,
+.trade-table,
+.trade-unmapped {
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.trade-heading span,
+.trade-unmapped {
+  color: var(--text-2);
+}
+
+.trade-unmapped {
+  padding: 5px 12px;
+  border-top: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+
+.trade-table {
+  border: 1px solid var(--border);
+}
+
+.trade-clear {
+  white-space: nowrap;
+}
+
+.trade-history-error {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  padding: 4px;
+  background: var(--surface);
+  color: var(--warning);
+  font-size: 12px;
+}
+
 @media (max-width: 1180px) {
   .workspace {
     grid-template-columns: 1fr;

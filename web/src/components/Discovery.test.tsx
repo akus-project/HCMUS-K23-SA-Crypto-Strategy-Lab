@@ -102,6 +102,34 @@ describe("Discovery leaderboard", () => {
             }),
           );
         }
+        if (url.pathname.endsWith("/trades")) {
+          return Promise.resolve(
+            response([
+              {
+                side: "long",
+                entry_time: "2026-03-31T22:30:00Z",
+                entry_price: 47050,
+                exit_time: "2026-03-31T23:40:00Z",
+                exit_price: 47300,
+                quantity: 1,
+                pnl: 250,
+                fees: 0,
+                exit_reason: "reversal",
+              },
+              {
+                side: "short",
+                entry_time: "2026-03-31T23:40:00Z",
+                entry_price: 47300,
+                exit_time: "2026-04-01T00:00:00Z",
+                exit_price: 47200,
+                quantity: 1,
+                pnl: 100,
+                fees: 0,
+                exit_reason: "end_of_data",
+              },
+            ]),
+          );
+        }
         return Promise.resolve(response([], 404));
       }),
     );
@@ -302,5 +330,114 @@ describe("Discovery leaderboard", () => {
       expect(details).toHaveTextContent("fast_window");
       expect(details).toHaveTextContent("fixture-dataset-9f2ca71e");
     });
+  });
+
+  it("selects a stored trade with keyboard and views its experiment context on Realtime", async () => {
+    const onViewTrade = vi.fn();
+    render(<Discovery onViewTrade={onViewTrade} />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: /select experiment 11111111-1111-4111-8111-111111111142/i,
+      }),
+    );
+
+    const trade = await screen.findByRole("button", {
+      name: /select trade 2/i,
+    });
+    trade.focus();
+    fireEvent.keyDown(trade, { key: "Enter" });
+    fireEvent.click(trade);
+    expect(trade).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "View on Realtime" }));
+    expect(onViewTrade).toHaveBeenCalledWith({
+      experimentId: "11111111-1111-4111-8111-111111111142",
+      symbol: "BTCUSDT",
+      timeframe: "5m",
+      trade: expect.objectContaining({
+        side: "short",
+        entry_time: "2026-03-31T23:40:00Z",
+        exit_reason: "end_of_data",
+      }),
+    });
+  });
+
+  it("does not expose an old trade after a new experiment is selected", async () => {
+    render(<Discovery />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: /select experiment 11111111-1111-4111-8111-111111111142/i,
+      }),
+    );
+    await screen.findByRole("button", { name: /select trade 1/i });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /select experiment 11111111-1111-4111-8111-111111111141/i,
+      }),
+    );
+    expect(
+      screen.queryByRole("button", { name: /select trade 1/i }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "View on Realtime" }),
+    ).toBeNull();
+  });
+
+  it("keeps valid experiment details when the stored trades read fails", async () => {
+    const original = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, options) =>
+      String(input).endsWith("/trades")
+        ? Promise.resolve(response({ detail: "trades unavailable" }, 503))
+        : original(input, options),
+    );
+    render(<Discovery />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: /select experiment 11111111-1111-4111-8111-111111111142/i,
+      }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "trades unavailable",
+    );
+    const details = screen.getByRole("region", {
+      name: "Selected experiment details",
+    });
+    expect(details).toHaveTextContent("Version 3");
+    expect(details).toHaveTextContent("fixture-dataset-9f2ca71e");
+    expect(
+      screen.queryByRole("button", { name: /select trade 1/i }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "View on Realtime" }),
+    ).toBeNull();
+  });
+
+  it("ignores late stored trades after switching experiments", async () => {
+    const original = vi.mocked(fetch).getMockImplementation()!;
+    let resolveOld!: (response: Response) => void;
+    vi.mocked(fetch).mockImplementation((input, options) =>
+      String(input).endsWith("/11111111-1111-4111-8111-111111111142/trades")
+        ? new Promise((resolve) => (resolveOld = resolve))
+        : original(input, options),
+    );
+    render(<Discovery />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: /select experiment 11111111-1111-4111-8111-111111111142/i,
+      }),
+    );
+    await waitFor(() => expect(resolveOld).toBeTypeOf("function"));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /select experiment 11111111-1111-4111-8111-111111111141/i,
+      }),
+    );
+    await act(async () =>
+      resolveOld(
+        response([{ side: "long", entry_time: "2026-03-31T22:30:00Z" }]),
+      ),
+    );
+    expect(
+      screen.queryByRole("button", { name: /select trade 1/i }),
+    ).toBeNull();
   });
 });

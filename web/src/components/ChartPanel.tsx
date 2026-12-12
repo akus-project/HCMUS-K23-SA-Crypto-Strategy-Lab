@@ -4,9 +4,13 @@ import {
   CandlestickSeries,
   ColorType,
   createChart,
+  createSeriesMarkers,
   HistogramSeries,
   type HistogramData,
+  type ITimeScaleApi,
   type ISeriesApi,
+  type ISeriesMarkersPluginApi,
+  type SeriesMarker,
   type Time,
   type UTCTimestamp,
 } from "lightweight-charts";
@@ -24,7 +28,9 @@ import {
   contextCandles,
   mergeCandles,
   normalizeCandle,
+  TIMEFRAME_MILLISECONDS,
   type Candle,
+  type SelectedTrade,
 } from "../market/marketData";
 
 interface ChartPanelProps {
@@ -32,6 +38,8 @@ interface ChartPanelProps {
   connected: boolean;
   liveCandle: Candle | null;
   historyRefreshKey: number;
+  selectedTrade?: SelectedTrade | null;
+  onClearTrade?: () => void;
   onSymbolChange: (id: number, symbol: SupportedSymbol) => void;
   onTimeframeChange: (id: number, timeframe: SupportedTimeframe) => void;
 }
@@ -79,6 +87,8 @@ export function ChartPanel({
   connected,
   liveCandle,
   historyRefreshKey,
+  selectedTrade = null,
+  onClearTrade,
   onSymbolChange,
   onTimeframeChange,
 }: ChartPanelProps) {
@@ -86,6 +96,8 @@ export function ChartPanel({
   const containerRef = useRef<HTMLDivElement>(null);
   const candleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
+  const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const timeScaleRef = useRef<ITimeScaleApi<Time> | null>(null);
   const lastRenderedTimeRef = useRef<number | null>(null);
   const [market, setMarket] = useState<MarketState>({
     candles: [],
@@ -245,11 +257,16 @@ export function ChartPanel({
     });
     candleSeriesRef.current = candles;
     volumeSeriesRef.current = volume;
+    markersRef.current = createSeriesMarkers(candles);
+    timeScaleRef.current = instance.timeScale();
 
     return () => {
+      markersRef.current?.detach();
       instance.remove();
       candleSeriesRef.current = null;
       volumeSeriesRef.current = null;
+      markersRef.current = null;
+      timeScaleRef.current = null;
       lastRenderedTimeRef.current = null;
     };
   }, []);
@@ -322,6 +339,65 @@ export function ChartPanel({
   const latest = candles[candles.length - 1] ?? null;
   const hasVolumeGap = candles.some((candle) => candle.volume === null);
   const stale = latest !== null && !connected;
+  const matchingTrade =
+    selectedTrade?.symbol === chart.symbol &&
+    selectedTrade.timeframe === chart.timeframe
+      ? selectedTrade.trade
+      : null;
+  const loaded = !market.loading && market.error === null;
+  const tradeMarkers: SeriesMarker<Time>[] = [];
+  if (matchingTrade && loaded) {
+    const entry = candles.find(
+      (candle) =>
+        Date.parse(candle.open_time) === Date.parse(matchingTrade.entry_time),
+    );
+    const exitTime = Date.parse(matchingTrade.exit_time);
+    const interval = TIMEFRAME_MILLISECONDS[chart.timeframe];
+    const exit = candles.find(
+      (candle) =>
+        Date.parse(candle.open_time) ===
+        (matchingTrade.exit_reason === "end_of_data"
+          ? exitTime - interval
+          : exitTime),
+    );
+    if (entry)
+      tradeMarkers.push({
+        time: timestamp(entry),
+        position: "belowBar",
+        color: "#1F6B66",
+        shape: "arrowUp",
+        text: `Entry · ${new Date(matchingTrade.entry_time).toISOString().slice(11, 16)} UTC · ${numeric(matchingTrade.entry_price).toLocaleString("en-US")}`,
+      });
+    if (exit)
+      tradeMarkers.push({
+        time: timestamp(exit),
+        position: "aboveBar",
+        color: "#1F6B66",
+        shape: "arrowDown",
+        text: `Exit · ${new Date(matchingTrade.exit_time).toISOString().slice(11, 16)} UTC · ${numeric(matchingTrade.exit_price).toLocaleString("en-US")}`,
+      });
+    tradeMarkers.sort((a, b) => Number(a.time) - Number(b.time));
+  }
+  const hasTradeMarkers = tradeMarkers.length > 0;
+  useEffect(() => {
+    // Leave room for centered marker labels near the newest candle.
+    timeScaleRef.current?.applyOptions({
+      rightOffsetPixels: hasTradeMarkers ? 72 : 0,
+    });
+  }, [hasTradeMarkers]);
+
+  const missing =
+    matchingTrade && loaded && tradeMarkers.length < 2
+      ? tradeMarkers.length === 0
+        ? "Entry and exit outside loaded history"
+        : tradeMarkers[0].text?.startsWith("Entry")
+          ? "Exit outside loaded history"
+          : "Entry outside loaded history"
+      : null;
+
+  useEffect(() => {
+    markersRef.current?.setMarkers(tradeMarkers);
+  }, [chart.symbol, chart.timeframe, market, contextLiveCandle, selectedTrade]);
 
   return (
     <article
@@ -374,6 +450,16 @@ export function ChartPanel({
             </button>
           ))}
         </div>
+        {matchingTrade && (
+          <button
+            type="button"
+            className="text-button trade-clear"
+            aria-label="Clear selected trade"
+            onClick={onClearTrade}
+          >
+            Clear
+          </button>
+        )}
       </header>
       <div className="chart-body">
         <div
@@ -392,6 +478,11 @@ export function ChartPanel({
               Unable to load {chart.symbol} {chart.timeframe}
             </strong>
             <span>{market.error}</span>
+          </div>
+        )}
+        {!market.loading && market.error !== null && candles.length > 0 && (
+          <div className="trade-history-error" role="status">
+            History unavailable · {market.error}
           </div>
         )}
         {!market.loading && market.error === null && candles.length === 0 && (
@@ -444,6 +535,11 @@ export function ChartPanel({
           </span>
         )}
       </footer>
+      {missing && (
+        <div className="trade-unmapped" role="status">
+          {missing}
+        </div>
+      )}
     </article>
   );
 }

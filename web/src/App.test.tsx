@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,9 +14,11 @@ vi.mock("lightweight-charts", () => ({
   CandlestickSeries: {},
   ColorType: { Solid: "solid" },
   HistogramSeries: {},
+  createSeriesMarkers: () => ({ setMarkers: () => {}, detach: () => {} }),
   createChart: () => ({
     addSeries: () => ({ setData: () => {}, update: () => {} }),
     priceScale: () => ({ applyOptions: () => {} }),
+    timeScale: () => ({ applyOptions: () => {} }),
     remove: () => {},
   }),
 }));
@@ -56,6 +59,134 @@ beforeEach(() => {
 });
 
 describe("realtime dashboard", () => {
+  it("navigates from an actual stored trade and clears only the matching chart selection", async () => {
+    const id = "11111111-1111-4111-8111-111111111142";
+    const trade = {
+      side: "long",
+      entry_time: "2026-03-31T22:30:00Z",
+      entry_price: 47050,
+      exit_time: "2026-03-31T23:40:00Z",
+      exit_price: 47300,
+      quantity: 1,
+      pnl: 250,
+      fees: 0,
+      exit_reason: "reversal",
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/leaderboard") {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([
+              {
+                rank: 1,
+                experiment_id: id,
+                symbol: "BTCUSDT",
+                timeframe: "5m",
+                dataset_start: "2026-01-01T00:00:00Z",
+                dataset_end: "2026-03-31T23:55:00Z",
+                dataset_hash: "stored",
+                strategy_definition_id: "strategy",
+                strategy_version: 1,
+                parameters: {},
+                completed_at: "2026-04-01T00:00:00Z",
+                score: 1,
+                metrics: {
+                  total_return: 0.1,
+                  net_pnl: 250,
+                  win_rate: 1,
+                  max_drawdown: -0.1,
+                  trade_count: 1,
+                  profit_factor: 1,
+                  sharpe_ratio: 1,
+                },
+              },
+            ]),
+          ),
+        );
+      }
+      if (url.pathname === `/api/experiments/${id}`) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id,
+              inputs: {
+                symbol: "BTCUSDT",
+                timeframe: "5m",
+                dataset_start: "2026-01-01T00:00:00Z",
+                dataset_end: "2026-03-31T23:55:00Z",
+                dataset_hash: "stored",
+                strategy_definition_id: "strategy",
+                strategy_version: 1,
+                parameters: {},
+                seed: 1,
+                engine_version: "1",
+                code_revision: "test",
+              },
+            }),
+          ),
+        );
+      }
+      if (url.pathname.endsWith("/trades")) {
+        return Promise.resolve(new Response(JSON.stringify([trade])));
+      }
+      return Promise.resolve(new Response("[]"));
+    });
+    window.history.replaceState(null, "", "#discovery/leaderboard");
+    render(<App />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: `Select experiment ${id}` }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "View on Realtime" }),
+    );
+
+    expect(window.location.hash).toBe("#realtime");
+    const cards = screen.getAllByRole("article");
+    expect(cards).toHaveLength(4);
+    expect(cards[0]).toHaveTextContent("Clear");
+    for (const card of cards.slice(1))
+      expect(card).not.toHaveTextContent("Clear");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Clear selected trade" }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Clear selected trade" }),
+    ).toBeNull();
+    expect(getSymbolSelect(1)).toHaveValue("BTCUSDT");
+    expect(getSymbolSelect(4)).toHaveValue("ETHUSDT");
+
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Workspace" })).getByRole(
+        "button",
+        { name: "Discovery" },
+      ),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: `Select experiment ${id}` }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "View on Realtime" }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Clear selected trade" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Workspace" })).getByRole(
+        "button",
+        { name: "Discovery" },
+      ),
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Timeframe" }), {
+      target: { value: "15m" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Realtime 4/ }));
+    expect(
+      screen.queryByRole("button", { name: "Clear selected trade" }),
+    ).toBeNull();
+  });
+
   it("opens the Discovery leaderboard without reloading the page", async () => {
     render(<App />);
 

@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import {
+  isSupportedSymbol,
+  isSupportedTimeframe,
+} from "../market/chartContext";
+import type { SelectedTrade, StoredTrade } from "../market/marketData";
+
 type SortMetric =
   "score" | "total_return" | "win_rate" | "max_drawdown" | "sharpe_ratio";
 
@@ -107,7 +113,12 @@ async function readJson<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
 }
 
-export function Discovery() {
+interface DiscoveryProps {
+  onViewTrade?: (trade: SelectedTrade) => void;
+  onClearTrade?: () => void;
+}
+
+export function Discovery({ onViewTrade, onClearTrade }: DiscoveryProps) {
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState("5m");
   const [start, setStart] = useState(DEFAULT_START);
@@ -118,9 +129,19 @@ export function Discovery() {
   const [error, setError] = useState<string | null>(null);
   const [fixture, setFixture] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
   const [details, setDetails] = useState<ExperimentDetails | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [tradeError, setTradeError] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [storedTrades, setStoredTrades] = useState<{
+    id: string;
+    rows: StoredTrade[];
+  } | null>(null);
+  const [selectedTradeIndex, setSelectedTradeIndex] = useState<number | null>(
+    null,
+  );
 
   const refreshLeaderboard = useRef<(() => void) | undefined>(undefined);
   const loadLeaderboard = useCallback(
@@ -154,9 +175,20 @@ export function Discovery() {
             ? current
             : null,
         );
+        if (
+          selectedIdRef.current &&
+          !rows.some((entry) => entry.experiment_id === selectedIdRef.current)
+        ) {
+          setStoredTrades(null);
+          setSelectedTradeIndex(null);
+          onClearTrade?.();
+        }
         setError(null);
       } catch (cause) {
         if (signal?.aborted) return;
+        setStoredTrades(null);
+        setSelectedTradeIndex(null);
+        onClearTrade?.();
         setError(
           cause instanceof Error ? cause.message : "Unable to load leaderboard",
         );
@@ -164,7 +196,7 @@ export function Discovery() {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [],
+    [onClearTrade],
   );
 
   useEffect(() => {
@@ -262,17 +294,51 @@ export function Discovery() {
     if (selectedId === null) return;
     const controller = new AbortController();
     setDetails(null);
+    setStoredTrades(null);
+    setSelectedTradeIndex(null);
     setDetailError(null);
+    setTradeError(null);
     setDetailLoading(true);
-    void fetch(`/api/experiments/${encodeURIComponent(selectedId)}`, {
-      signal: controller.signal,
-    })
-      .then(readJson<ExperimentDetails>)
-      .then((result) => {
-        if (!controller.signal.aborted) setDetails(result);
+    const id = selectedId;
+    void Promise.allSettled([
+      fetch(`/api/experiments/${encodeURIComponent(id)}`, {
+        signal: controller.signal,
+      }).then(readJson<ExperimentDetails>),
+      fetch(`/api/experiments/${encodeURIComponent(id)}/trades`, {
+        signal: controller.signal,
+      }).then(readJson<StoredTrade[]>),
+    ])
+      .then(([detailResult, tradeResult]) => {
+        if (controller.signal.aborted) return;
+        if (detailResult.status === "rejected") throw detailResult.reason;
+        const result = detailResult.value;
+        if (result.id !== id) {
+          throw new Error("Experiment details did not match the selection.");
+        }
+        setDetails(result);
+        if (tradeResult.status === "rejected") {
+          setTradeError(
+            tradeResult.reason instanceof Error
+              ? tradeResult.reason.message
+              : "Unable to load stored trades",
+          );
+          onClearTrade?.();
+          return;
+        }
+        const rows = tradeResult.value;
+        if (!Array.isArray(rows)) {
+          setTradeError("Experiment trades did not match the selection.");
+          onClearTrade?.();
+          return;
+        }
+        setStoredTrades({ id, rows });
+        setSelectedTradeIndex(rows.length ? 0 : null);
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
+          setDetails(null);
+          setStoredTrades(null);
+          onClearTrade?.();
           setDetailError(
             cause instanceof Error
               ? cause.message
@@ -284,7 +350,39 @@ export function Discovery() {
         if (!controller.signal.aborted) setDetailLoading(false);
       });
     return () => controller.abort();
-  }, [selectedId]);
+  }, [onClearTrade, selectedId]);
+
+  function selectExperiment(id: string | null) {
+    if (id !== selectedId || id === null) {
+      onClearTrade?.();
+      setStoredTrades(null);
+      setSelectedTradeIndex(null);
+      setDetails(null);
+    }
+    setSelectedId(id);
+  }
+
+  function viewTrade() {
+    const row =
+      selectedTradeIndex === null
+        ? null
+        : storedTrades?.rows[selectedTradeIndex];
+    if (
+      !row ||
+      !details ||
+      details.id !== selectedId ||
+      storedTrades?.id !== selectedId ||
+      !isSupportedSymbol(details.inputs.symbol) ||
+      !isSupportedTimeframe(details.inputs.timeframe)
+    )
+      return;
+    onViewTrade?.({
+      experimentId: details.id,
+      symbol: details.inputs.symbol,
+      timeframe: details.inputs.timeframe,
+      trade: row,
+    });
+  }
 
   const orderedEntries = [...entries].sort((left, right) => {
     if (sortBy === "score") return left.rank - right.rank;
@@ -323,7 +421,10 @@ export function Discovery() {
           Symbol
           <select
             value={symbol}
-            onChange={(event) => setSymbol(event.target.value)}
+            onChange={(event) => {
+              selectExperiment(null);
+              setSymbol(event.target.value);
+            }}
           >
             <option>BTCUSDT</option>
             <option>ETHUSDT</option>
@@ -333,7 +434,10 @@ export function Discovery() {
           Timeframe
           <select
             value={timeframe}
-            onChange={(event) => setTimeframe(event.target.value)}
+            onChange={(event) => {
+              selectExperiment(null);
+              setTimeframe(event.target.value);
+            }}
           >
             <option>5m</option>
             <option>15m</option>
@@ -347,7 +451,10 @@ export function Discovery() {
             type="date"
             value={start}
             max={end}
-            onChange={(event) => setStart(event.target.value)}
+            onChange={(event) => {
+              selectExperiment(null);
+              setStart(event.target.value);
+            }}
           />
         </label>
         <label>
@@ -356,7 +463,10 @@ export function Discovery() {
             type="date"
             value={end}
             min={start}
-            onChange={(event) => setEnd(event.target.value)}
+            onChange={(event) => {
+              selectExperiment(null);
+              setEnd(event.target.value);
+            }}
           />
         </label>
         <label className="sort-control">
@@ -440,7 +550,7 @@ export function Discovery() {
                         type="button"
                         aria-pressed={entry.experiment_id === selectedId}
                         aria-label={`Select experiment ${entry.experiment_id}`}
-                        onClick={() => setSelectedId(entry.experiment_id)}
+                        onClick={() => selectExperiment(entry.experiment_id)}
                       >
                         {entry.strategy_definition_id.replaceAll("-", " ")}
                       </button>
@@ -490,7 +600,7 @@ export function Discovery() {
               <button
                 className="text-button"
                 type="button"
-                onClick={() => setSelectedId(null)}
+                onClick={() => selectExperiment(null)}
               >
                 Close details
               </button>
@@ -534,6 +644,94 @@ export function Discovery() {
                 <dd>{details.inputs.code_revision}</dd>
               </div>
             </dl>
+          )}
+          {details && tradeError && <p role="alert">{tradeError}</p>}
+          {detailLoading && <p role="status">Loading stored trades…</p>}
+          {details && storedTrades?.id === selectedId && (
+            <section className="trade-selection" aria-label="Stored trades">
+              <div className="trade-heading">
+                <h3>Trades</h3>
+                <span>
+                  {details.inputs.symbol} · {details.inputs.timeframe}
+                </span>
+              </div>
+              {storedTrades.rows.length === 0 ? (
+                <p>No trades in this experiment.</p>
+              ) : (
+                <div
+                  className="leaderboard-scroll"
+                  role="region"
+                  aria-label="Stored trade results"
+                  tabIndex={0}
+                >
+                  <table className="leaderboard-table trade-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Trade</th>
+                        <th scope="col">Side</th>
+                        <th scope="col">Entry</th>
+                        <th scope="col">Exit</th>
+                        <th scope="col">Net P/L</th>
+                        <th scope="col">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {storedTrades.rows.map((trade, index) => (
+                        <tr
+                          key={index}
+                          className={
+                            index === selectedTradeIndex
+                              ? "selected-row"
+                              : undefined
+                          }
+                        >
+                          <td>
+                            <button
+                              type="button"
+                              className="experiment-select"
+                              aria-label={`Select trade ${index + 1}`}
+                              aria-pressed={index === selectedTradeIndex}
+                              onClick={() => setSelectedTradeIndex(index)}
+                            >
+                              {String(index + 1).padStart(2, "0")}
+                              {index === selectedTradeIndex
+                                ? " · Selected"
+                                : ""}
+                            </button>
+                          </td>
+                          <td>{trade.side}</td>
+                          <td>
+                            {new Date(trade.entry_time).toLocaleString(
+                              "en-US",
+                              { timeZone: "UTC" },
+                            )}{" "}
+                            UTC · {formatNumber(trade.entry_price)}
+                          </td>
+                          <td>
+                            {new Date(trade.exit_time).toLocaleString("en-US", {
+                              timeZone: "UTC",
+                            })}{" "}
+                            UTC · {formatNumber(trade.exit_price)}
+                          </td>
+                          <td>{formatMoney(trade.pnl)}</td>
+                          <td>
+                            {index === selectedTradeIndex && (
+                              <button
+                                type="button"
+                                className="button"
+                                onClick={viewTrade}
+                              >
+                                View on Realtime
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
           )}
         </section>
       )}
