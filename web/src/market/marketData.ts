@@ -17,7 +17,26 @@ export interface Candle {
   is_final: boolean;
 }
 
-const TIMEFRAME_MILLISECONDS: Record<SupportedTimeframe, number> = {
+export interface StoredTrade {
+  side: "long" | "short";
+  entry_time: string;
+  entry_price: number;
+  exit_time: string;
+  exit_price: number;
+  quantity: number;
+  pnl: number;
+  fees: number;
+  exit_reason: string;
+}
+
+export interface SelectedTrade {
+  experimentId: string;
+  symbol: SupportedSymbol;
+  timeframe: SupportedTimeframe;
+  trade: StoredTrade;
+}
+
+export const TIMEFRAME_MILLISECONDS: Record<SupportedTimeframe, number> = {
   "1m": 60_000,
   "5m": 300_000,
   "15m": 900_000,

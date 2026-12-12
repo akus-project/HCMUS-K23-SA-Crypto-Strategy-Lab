@@ -78,6 +78,13 @@ describe("same-origin API routing", () => {
     const experiment = await fetch(
       `http://127.0.0.1:${webPort}/api/experiments/fixture-id`,
     );
+    const trades = await fetch(
+      `http://127.0.0.1:${webPort}/api/experiments/fixture-id/trades`,
+    );
+    const tradeWrite = await fetch(
+      `http://127.0.0.1:${webPort}/api/experiments/fixture-id/trades`,
+      { method: "POST" },
+    );
     const write = await fetch(
       `http://127.0.0.1:${webPort}/api/experiments/fixture-id`,
       { method: "POST" },
@@ -86,6 +93,8 @@ describe("same-origin API routing", () => {
 
     expect(leaderboard.status).toBe(200);
     expect(experiment.status).toBe(200);
+    expect(trades.status).toBe(200);
+    expect(tradeWrite.status).toBe(405);
     expect(write.status).toBe(405);
     expect(unrelated.status).toBe(404);
     expect(received).toEqual([
@@ -94,6 +103,7 @@ describe("same-origin API routing", () => {
         url: "/api/leaderboard?symbol=BTCUSDT&timeframe=5m&start=2026-01-01&end=2026-03-31",
       },
       { method: "GET", url: "/api/experiments/fixture-id" },
+      { method: "GET", url: "/api/experiments/fixture-id/trades" },
     ]);
   });
 

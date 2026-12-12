@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ChartPanel } from "./components/ChartPanel";
 import { Discovery } from "./components/Discovery";
@@ -11,7 +11,11 @@ import {
   type SupportedSymbol,
   type SupportedTimeframe,
 } from "./market/chartContext";
-import { normalizeCandle, type Candle } from "./market/marketData";
+import {
+  normalizeCandle,
+  type Candle,
+  type SelectedTrade,
+} from "./market/marketData";
 
 export function App() {
   const [activeView, setActiveView] = useState(() =>
@@ -26,6 +30,10 @@ export function App() {
     {},
   );
   const [lastUpdate, setLastUpdate] = useState<Candle | null>(null);
+  const [selectedTrade, setSelectedTrade] = useState<SelectedTrade | null>(
+    null,
+  );
+  const clearTrade = useCallback(() => setSelectedTrade(null), []);
   const [feedFailures, setFeedFailures] = useState<Set<string>>(
     () => new Set(),
   );
@@ -336,7 +344,13 @@ export function App() {
         </nav>
 
         {activeView === "discovery" ? (
-          <Discovery />
+          <Discovery
+            onClearTrade={clearTrade}
+            onViewTrade={(trade) => {
+              setSelectedTrade(trade);
+              navigateTo("realtime");
+            }}
+          />
         ) : (
           <main className="content">
             <h1 className="sr-only">Crypto Strategy Lab realtime dashboard</h1>
@@ -353,6 +367,8 @@ export function App() {
                     }
                     liveCandle={liveCandles[chart.id] ?? null}
                     historyRefreshKey={historyRefreshKey}
+                    selectedTrade={selectedTrade}
+                    onClearTrade={clearTrade}
                     onSymbolChange={handleSymbolChange}
                     onTimeframeChange={handleTimeframeChange}
                   />

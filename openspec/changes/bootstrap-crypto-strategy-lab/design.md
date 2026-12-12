@@ -459,6 +459,24 @@ https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/48
 passed all seven checks. This does not validate the later docs-only commit,
 overlay or trade-marker behavior, or full task 3.3 completion.
 
+**Partial trade-selection approval (2026-12-12, 12:24 ICT):** Khoa approved
+only the two selected-trade/Realtime preview states recorded in
+`docs/design/approvals.md` and the captured PNGs there. Reuse
+`web/src/components/Discovery.tsx` for stored experiment/trade details,
+`web/src/App.tsx` for selection across views, and
+`web/src/components/ChartPanel.tsx` for context-scoped candle/series
+lifecycle. Extend the existing read-only `web/server.mjs` proxy allowlist
+for the backend's already-present experiment trades GET route. Use the
+installed Lightweight Charts marker primitive at exact loaded bar opens;
+the backtest's final-close exit maps only to the immediately preceding
+bar, and missing history withholds the unmatched marker. Reject CSS/SVG
+coordinates, which become wrong on resizing or scrolling. The approved
+preview's illustrative percent return is replaced with persisted net P/L
+because the stored trade contract exposes net P/L, not a trade return;
+do not synthesize a metric. No new dependency, backend API, migration,
+indicator overlay, or global UI approval is included. Task 3.3 stays
+unchecked until its separate overlay scope and required checks complete.
+
 - **Why:** the chart ecosystem and realtime interaction are the frontend’s real job; a
   server-rendered UI would fight the four live charts.
 - **Alternatives considered:** HTMX is lighter but weaker for rich chart interactions;

@@ -32,7 +32,7 @@ export function createWebServer(
     const allowedApiRead =
       pathname === "/api/candles" ||
       pathname === "/api/leaderboard" ||
-      /^\/api\/experiments\/[A-Za-z0-9-]+$/.test(pathname);
+      /^\/api\/experiments\/[A-Za-z0-9-]+(?:\/trades)?$/.test(pathname);
     if (pathname.startsWith("/api/") && allowedApiRead) {
       if (request.method !== "GET") {
         response.writeHead(405, { Allow: "GET" }).end();

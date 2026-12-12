@@ -62,6 +62,22 @@ UI approval gate remained `changes-requested`; it was not approval to implement 
   Discovery revisions, or merge. The full UI gate remains closed; tasks
   3.3 and 3.11 are not marked complete by this approval.
 
+### Trade selection and matching Realtime markers — approved 2026-12-12
+
+- Approved by: Khoa (repository owner), explicitly reported at 12:24 ICT.
+- Scope: only the revised trade-marker states previewed from merged main
+  `46073c450ec31bb8de7c1fa96ed54c6fded769c0`: a selected stored trade
+  in Discovery experiment details with **View on Realtime**, and **Entry**,
+  **Exit**, and **Clear** in a chart matching both symbol and timeframe.
+- Review captures: `screenshots/v0.2/20-discovery-selected-trade-46073c4.png`
+  and `screenshots/v0.2/21-realtime-trade-markers-46073c4.png`; the
+  Figma-importable base is `mockups/crypto-strategy-lab-v0.2.html`.
+  Tokens: `mockups/design-tokens-v0.2.json`.
+- This does not approve indicator/strategy overlays, the wider UI review,
+  completion of task 3.3, or changing the global `x-ui-approval:
+  changes-requested` gate. Unmapped trades must not be placed on unrelated
+  candles.
+
 ### Discovery reorganization and shared compact headers — awaiting review
 
 - Owner feedback: the spacing-only revision still made each component too small to read
