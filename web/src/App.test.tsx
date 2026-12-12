@@ -31,6 +31,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  window.history.replaceState(null, "", "/");
   vi.stubGlobal(
     "fetch",
     vi
@@ -41,7 +42,7 @@ beforeEach(() => {
   );
   vi.stubGlobal(
     "WebSocket",
-    class {
+    class extends EventTarget {
       onopen: (() => void) | null = null;
       onclose: (() => void) | null = null;
       onerror: (() => void) | null = null;
@@ -55,6 +56,20 @@ beforeEach(() => {
 });
 
 describe("realtime dashboard", () => {
+  it("opens the Discovery leaderboard without reloading the page", async () => {
+    render(<App />);
+
+    fireEvent.click(screen.getAllByRole("button", { name: /discovery/i })[1]);
+
+    expect(
+      await screen.findByRole("heading", { name: "Discovery" }),
+    ).toBeVisible();
+    expect(window.location.hash).toBe("#discovery/leaderboard");
+    expect(
+      screen.getByRole("region", { name: "Leaderboard results" }),
+    ).toBeVisible();
+  });
+
   it("renders four independent charts with their own context", () => {
     render(<App />);
 
