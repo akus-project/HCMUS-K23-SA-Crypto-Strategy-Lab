@@ -74,3 +74,33 @@ async def test_subscriber_with_full_buffer_disconnects_for_history_recovery() ->
         close = await client.outbox.get()
         assert close["type"] == "websocket.close"
         assert close["code"] == 1013
+
+
+@pytest.mark.asyncio
+async def test_leaderboard_updates_only_reach_the_matching_context() -> None:
+    hub = MarketHub()
+    client = Connection()
+    message = {
+        "action": "subscribe",
+        "topic": "leaderboard",
+        "symbol": "BTCUSDT",
+        "timeframe": "5m",
+        "start": "2026-01-01T00:00:00.000Z",
+        "end": "2026-01-01T23:55:00.000Z",
+    }
+    async with asyncio.timeout(2), asyncio.TaskGroup() as tasks:
+        tasks.create_task(hub.serve(client.socket))
+        assert (await client.outbox.get())["type"] == "websocket.accept"
+        await client.inbox.put({"type": "websocket.receive", "text": json.dumps(message)})
+        assert json.loads((await client.outbox.get())["text"]) == {
+            "type": "subscribed",
+            "topic": "leaderboard",
+        }
+        hub.publish_leaderboard({**message, "symbol": "ETHUSDT"})
+        hub.publish_leaderboard({**message, "end": "2026-01-01T23:50:00+00:00"})
+        hub.publish_leaderboard({**message, "end": "2026-01-01T23:55:00+00:00"})
+        assert json.loads((await client.outbox.get())["text"]) == {
+            "type": "leaderboard_updated",
+        }
+        assert client.outbox.empty()
+        await client.disconnect()

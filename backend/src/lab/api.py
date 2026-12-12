@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import time
@@ -32,7 +33,7 @@ from lab.backtest.experiments import (
     source_revision,
 )
 from lab.config import ConfigurationError, database_url
-from lab.leaderboard.persistence import LeaderboardRepository
+from lab.leaderboard.persistence import LEADERBOARD_UPDATED_CHANNEL, LeaderboardRepository
 from lab.leaderboard.ranking import SortMetric
 from lab.market.binance import BinanceMarketSource
 from lab.market.models import Candle
@@ -55,6 +56,27 @@ logger = logging.getLogger("lab.api.request")
 market_hub = MarketHub()
 
 
+async def _listen_for_leaderboard_updates() -> None:
+    while True:
+        try:
+            async with await AsyncConnection.connect(
+                database_url(), autocommit=True, connect_timeout=2
+            ) as connection:
+                # Channel name is an internal constant, never supplied by a request.
+                await connection.execute(f"LISTEN {LEADERBOARD_UPDATED_CHANNEL}")
+                market_hub.resync_leaderboards()
+                async for notice in connection.notifies():
+                    try:
+                        update = json.loads(notice.payload)
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(update, dict):
+                        market_hub.publish_leaderboard(update)
+        except (ConfigurationError, PsycopgError, OSError):
+            logger.warning("leaderboard_update_listener_unavailable")
+        await asyncio.sleep(2)
+
+
 @asynccontextmanager
 async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
     async with httpx.AsyncClient(timeout=5) as client:
@@ -63,12 +85,15 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
                 BinanceMarketSource(client), market_hub.publish, market_hub.report_failure
             )
         )
+        leaderboard = asyncio.create_task(_listen_for_leaderboard_updates())
         try:
             yield
         finally:
             feed.cancel()
-            with suppress(asyncio.CancelledError):
-                await feed
+            leaderboard.cancel()
+            for task in (feed, leaderboard):
+                with suppress(asyncio.CancelledError):
+                    await task
 
 
 app = FastAPI(title="Crypto Strategy Lab API", lifespan=_lifespan)

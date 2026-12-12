@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { ChartPanel } from "./components/ChartPanel";
+import { Discovery } from "./components/Discovery";
 import { Icon } from "./components/Icon";
 import {
   DEFAULT_CHART_CONTEXTS,
@@ -13,6 +14,9 @@ import {
 import { normalizeCandle, type Candle } from "./market/marketData";
 
 export function App() {
+  const [activeView, setActiveView] = useState(() =>
+    window.location.hash.startsWith("#discovery") ? "discovery" : "realtime",
+  );
   const [charts, setCharts] = useState<ChartContext[]>(() =>
     DEFAULT_CHART_CONTEXTS.map((chart) => ({ ...chart })),
   );
@@ -28,6 +32,26 @@ export function App() {
   const [staleCharts, setStaleCharts] = useState<Set<number>>(() => new Set());
   const chartsRef = useRef(charts);
   const socketRef = useRef<WebSocket | null>(null);
+
+  useEffect(() => {
+    const syncView = () =>
+      setActiveView(
+        window.location.hash.startsWith("#discovery")
+          ? "discovery"
+          : "realtime",
+      );
+    window.addEventListener("hashchange", syncView);
+    return () => window.removeEventListener("hashchange", syncView);
+  }, []);
+
+  function navigateTo(view: "realtime" | "discovery") {
+    setActiveView(view);
+    window.history.replaceState(
+      null,
+      "",
+      view === "discovery" ? "#discovery/leaderboard" : "#realtime",
+    );
+  }
   const subscribedRef = useRef<string[]>([]);
   const hasConnectedRef = useRef(false);
   const contextSignature = JSON.stringify(
@@ -226,11 +250,21 @@ export function App() {
         <div className="brand" aria-hidden="true">
           <Icon name="bars" />
         </div>
-        <button className="rail-item active" type="button" aria-current="page">
+        <button
+          className={`rail-item${activeView === "realtime" ? " active" : ""}`}
+          type="button"
+          aria-current={activeView === "realtime" ? "page" : undefined}
+          onClick={() => navigateTo("realtime")}
+        >
           <Icon name="candles" />
           <span>Realtime</span>
         </button>
-        <button className="rail-item" type="button" disabled>
+        <button
+          className={`rail-item${activeView === "discovery" ? " active" : ""}`}
+          type="button"
+          aria-current={activeView === "discovery" ? "page" : undefined}
+          onClick={() => navigateTo("discovery")}
+        >
           <Icon name="spark" />
           <span>Discovery</span>
         </button>
@@ -256,25 +290,41 @@ export function App() {
             <span className="sep" aria-hidden="true">
               /
             </span>
-            <strong>Realtime</strong>
+            <strong>
+              {activeView === "discovery" ? "Discovery" : "Realtime"}
+            </strong>
           </div>
           <div className="top-meta">
-            <span className="status">
-              <span
-                className={`dot${feedConnected ? " live" : " offline"}`}
-                aria-hidden="true"
-              />
-              {feedConnected ? "Feed connected" : "Feed disconnected"}
-            </span>
-            <span className="clock">{charts.length} charts</span>
+            {activeView === "realtime" && (
+              <>
+                <span className="status">
+                  <span
+                    className={`dot${feedConnected ? " live" : " offline"}`}
+                    aria-hidden="true"
+                  />
+                  {feedConnected ? "Feed connected" : "Feed disconnected"}
+                </span>
+                <span className="clock">{charts.length} charts</span>
+              </>
+            )}
           </div>
         </header>
 
         <nav className="tabs" aria-label="Workspace">
-          <button className="tab active" type="button" aria-current="page">
+          <button
+            className={`tab${activeView === "realtime" ? " active" : ""}`}
+            type="button"
+            aria-current={activeView === "realtime" ? "page" : undefined}
+            onClick={() => navigateTo("realtime")}
+          >
             Realtime <span className="count">4</span>
           </button>
-          <button className="tab" type="button" disabled>
+          <button
+            className={`tab${activeView === "discovery" ? " active" : ""}`}
+            type="button"
+            aria-current={activeView === "discovery" ? "page" : undefined}
+            onClick={() => navigateTo("discovery")}
+          >
             Discovery
           </button>
           <button className="tab" type="button" disabled>
@@ -285,63 +335,68 @@ export function App() {
           </button>
         </nav>
 
-        <main className="content">
-          <h1 className="sr-only">Crypto Strategy Lab realtime dashboard</h1>
-          <section className="workspace" aria-label="Realtime charts">
-            <div className="chart-grid">
-              {charts.map((chart) => (
-                <ChartPanel
-                  key={chart.id}
-                  chart={chart}
-                  connected={
-                    feedConnected &&
-                    !feedFailures.has(chart.symbol) &&
-                    !staleCharts.has(chart.id)
-                  }
-                  liveCandle={liveCandles[chart.id] ?? null}
-                  historyRefreshKey={historyRefreshKey}
-                  onSymbolChange={handleSymbolChange}
-                  onTimeframeChange={handleTimeframeChange}
-                />
-              ))}
-            </div>
+        {activeView === "discovery" ? (
+          <Discovery />
+        ) : (
+          <main className="content">
+            <h1 className="sr-only">Crypto Strategy Lab realtime dashboard</h1>
+            <section className="workspace" aria-label="Realtime charts">
+              <div className="chart-grid">
+                {charts.map((chart) => (
+                  <ChartPanel
+                    key={chart.id}
+                    chart={chart}
+                    connected={
+                      feedConnected &&
+                      !feedFailures.has(chart.symbol) &&
+                      !staleCharts.has(chart.id)
+                    }
+                    liveCandle={liveCandles[chart.id] ?? null}
+                    historyRefreshKey={historyRefreshKey}
+                    onSymbolChange={handleSymbolChange}
+                    onTimeframeChange={handleTimeframeChange}
+                  />
+                ))}
+              </div>
 
-            <aside className="inspector" aria-label="Inspector">
-              <div className="inspector-head">
-                <span className="panel-label">Active strategy</span>
-                <span className="badge warn">No data</span>
-              </div>
-              <div>
-                <div className="strategy-name">No strategy selected</div>
-                <p className="inspector-copy">
-                  Strategy overlays appear when a backtest result is connected.
-                </p>
-              </div>
-              <div className="divider" />
-              <div>
-                <div className="panel-label">Connection</div>
-                <div className="kv">
-                  <span>Source</span>
-                  <strong>Binance spot</strong>
+              <aside className="inspector" aria-label="Inspector">
+                <div className="inspector-head">
+                  <span className="panel-label">Active strategy</span>
+                  <span className="badge warn">No data</span>
                 </div>
-                <div className="kv">
-                  <span>Status</span>
-                  <strong className={feedConnected ? "" : "warn-text"}>
-                    {feedConnected ? "Connected" : "Disconnected"}
-                  </strong>
+                <div>
+                  <div className="strategy-name">No strategy selected</div>
+                  <p className="inspector-copy">
+                    Strategy overlays appear when a backtest result is
+                    connected.
+                  </p>
                 </div>
-                <div className="kv">
-                  <span>Last candle</span>
-                  <strong>
-                    {lastUpdate === null
-                      ? "—"
-                      : new Date(lastUpdate.open_time).toLocaleTimeString()}
-                  </strong>
+                <div className="divider" />
+                <div>
+                  <div className="panel-label">Connection</div>
+                  <div className="kv">
+                    <span>Source</span>
+                    <strong>Binance spot</strong>
+                  </div>
+                  <div className="kv">
+                    <span>Status</span>
+                    <strong className={feedConnected ? "" : "warn-text"}>
+                      {feedConnected ? "Connected" : "Disconnected"}
+                    </strong>
+                  </div>
+                  <div className="kv">
+                    <span>Last candle</span>
+                    <strong>
+                      {lastUpdate === null
+                        ? "—"
+                        : new Date(lastUpdate.open_time).toLocaleTimeString()}
+                    </strong>
+                  </div>
                 </div>
-              </div>
-            </aside>
-          </section>
-        </main>
+              </aside>
+            </section>
+          </main>
+        )}
       </div>
     </div>
   );

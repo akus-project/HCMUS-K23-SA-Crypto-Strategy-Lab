@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 
 from psycopg import AsyncConnection
@@ -9,6 +10,8 @@ from psycopg import AsyncConnection
 from lab.backtest.evaluation import Metrics
 from lab.leaderboard.models import LeaderboardEntry
 from lab.leaderboard.ranking import DEFAULT_SCORE, LeaderboardScore, SortMetric, rank_entries
+
+LEADERBOARD_UPDATED_CHANNEL = "leaderboard_updated"
 
 
 class LeaderboardRepository:
@@ -92,6 +95,21 @@ class LeaderboardRepository:
                         entry.completed_at,
                     ),
                 )
+
+            await self._connection.execute(
+                "SELECT pg_notify(%s, %s)",
+                (
+                    LEADERBOARD_UPDATED_CHANNEL,
+                    json.dumps(
+                        {
+                            "symbol": symbol,
+                            "timeframe": timeframe,
+                            "start": dataset_start.isoformat(),
+                            "end": dataset_end.isoformat(),
+                        }
+                    ),
+                ),
+            )
 
     async def entries(
         self,

@@ -50,6 +50,18 @@ UI approval gate remained `changes-requested`; it was not approval to implement 
   `changes-requested`; it cannot express this narrow exception and is not
   permission for further UI implementation.
 
+### Leaderboard-only Discovery in PR #31 — approved 2026-12-12
+
+- Repository owner Khoa approved the implemented leaderboard-only UI on
+  2026-12-12 at 11:34 ICT after viewing the actual PR head `b8c05b7` with synthetic
+  data and a selected experiment.
+- Scope: symbol, timeframe, and date filters; sortable ranked results with
+  live updates; and selected experiment details showing strategy version,
+  parameters, and dataset.
+- Not approved: the Build & run workbench, trade markers, overlays, broader
+  Discovery revisions, or merge. The full UI gate remains closed; tasks
+  3.3 and 3.11 are not marked complete by this approval.
+
 ### Discovery reorganization and shared compact headers — awaiting review
 
 - Owner feedback: the spacing-only revision still made each component too small to read

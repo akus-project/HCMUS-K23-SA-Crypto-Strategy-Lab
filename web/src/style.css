@@ -594,6 +594,229 @@ button:disabled {
   color: var(--warning);
 }
 
+.discovery-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: auto;
+}
+
+.discovery-heading,
+.discovery-actions,
+.details-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.discovery-heading h1,
+.details-heading h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.discovery-description {
+  margin: 4px 0 0;
+  color: var(--text-2);
+}
+
+.discovery-actions {
+  justify-content: flex-end;
+}
+
+.button,
+.discovery-context select,
+.discovery-context input {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-control);
+  background: var(--surface);
+}
+
+.button:hover:not(:disabled),
+.experiment-select:hover {
+  border-color: var(--accent);
+}
+
+.discovery-context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.discovery-context label {
+  display: grid;
+  gap: 4px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.discovery-context .sort-control {
+  margin-left: auto;
+}
+
+.fixture-note,
+.null-metric-note {
+  margin: -8px 0 0;
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.fixture-note {
+  color: var(--info);
+}
+
+.discovery-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--negative);
+  background: var(--surface);
+  color: var(--negative);
+}
+
+.leaderboard-panel,
+.experiment-details {
+  min-width: 0;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.leaderboard-scroll {
+  overflow: auto;
+}
+
+.leaderboard-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.leaderboard-table th,
+.leaderboard-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.leaderboard-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.leaderboard-table th:nth-child(2),
+.leaderboard-table td:nth-child(2) {
+  text-align: left;
+}
+
+.leaderboard-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.leaderboard-table .selected-row td {
+  background: var(--surface-2);
+}
+
+.leaderboard-empty {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  min-height: 180px;
+  align-content: center;
+  text-align: center;
+}
+
+.leaderboard-empty span {
+  color: var(--text-2);
+}
+
+.experiment-select,
+.text-button {
+  padding: 4px;
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+}
+
+.experiment-select[aria-pressed="true"] {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ranking-note,
+.null-metric-note {
+  color: var(--text-2);
+}
+
+.ranking-note summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--text);
+}
+
+.ranking-note p {
+  max-width: 70ch;
+  margin: 8px 0 0;
+}
+
+.experiment-details {
+  padding: 16px;
+}
+
+.details-heading {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.details-heading span,
+.details-grid dd {
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.details-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+  margin: 16px 0 0;
+}
+
+.details-grid div {
+  min-width: 0;
+}
+
+.details-grid dt {
+  color: var(--text-2);
+  font-size: 12px;
+}
+
+.details-grid dd {
+  margin: 4px 0 0;
+}
+
+.text-button {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
 @media (max-width: 1180px) {
   .workspace {
     grid-template-columns: 1fr;
@@ -631,6 +854,22 @@ button:disabled {
 
   .chart-card {
     min-height: 320px;
+  }
+
+  .discovery-heading {
+    align-items: flex-start;
+  }
+
+  .discovery-context .sort-control {
+    margin-left: 0;
+  }
+
+  .leaderboard-table {
+    min-width: 900px;
+  }
+
+  .details-grid {
+    grid-template-columns: 1fr;
   }
 }
 

@@ -62,6 +62,41 @@ describe("same-origin API routing", () => {
     });
   });
 
+  it("forwards the existing leaderboard and experiment reads only", async () => {
+    const received = [];
+    const api = createHttpServer((request, response) => {
+      received.push({ method: request.method, url: request.url });
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end("[]");
+    });
+    const apiPort = await listen(api);
+    const web = createWebServer(`http://127.0.0.1:${apiPort}`);
+    const webPort = await listen(web);
+    const leaderboard = await fetch(
+      `http://127.0.0.1:${webPort}/api/leaderboard?symbol=BTCUSDT&timeframe=5m&start=2026-01-01&end=2026-03-31`,
+    );
+    const experiment = await fetch(
+      `http://127.0.0.1:${webPort}/api/experiments/fixture-id`,
+    );
+    const write = await fetch(
+      `http://127.0.0.1:${webPort}/api/experiments/fixture-id`,
+      { method: "POST" },
+    );
+    const unrelated = await fetch(`http://127.0.0.1:${webPort}/api/news`);
+
+    expect(leaderboard.status).toBe(200);
+    expect(experiment.status).toBe(200);
+    expect(write.status).toBe(405);
+    expect(unrelated.status).toBe(404);
+    expect(received).toEqual([
+      {
+        method: "GET",
+        url: "/api/leaderboard?symbol=BTCUSDT&timeframe=5m&start=2026-01-01&end=2026-03-31",
+      },
+      { method: "GET", url: "/api/experiments/fixture-id" },
+    ]);
+  });
+
   it("does not proxy unrelated API routes or write methods", async () => {
     const api = createHttpServer((_request, response) => {
       response.writeHead(200).end("upstream reached");
@@ -70,9 +105,7 @@ describe("same-origin API routing", () => {
     const web = createWebServer(`http://127.0.0.1:${apiPort}`);
     const webPort = await listen(web);
 
-    const unrelated = await fetch(
-      `http://127.0.0.1:${webPort}/api/leaderboard`,
-    );
+    const unrelated = await fetch(`http://127.0.0.1:${webPort}/api/news`);
     const wrongMethod = await fetch(`http://127.0.0.1:${webPort}/api/candles`, {
       method: "POST",
     });

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -300,3 +301,24 @@ async def test_leaderboard_api_default_top_k_drawdown_sort_and_null_exclusion() 
     assert desc_ids == expected_ranked
     assert null_sharpe_id not in desc_ids
     assert zero_trade_id not in desc_ids
+
+
+@pytest.mark.asyncio
+async def test_committed_leaderboard_refresh_notifies_other_processes() -> None:
+    async with await AsyncConnection.connect(
+        os.environ["DATABASE_URL"], autocommit=True
+    ) as listener:
+        await listener.execute("LISTEN leaderboard_updated")
+        start, end, _, _ = await seed_context()
+        async with asyncio.timeout(3):
+            events = listener.notifies(stop_after=1)
+            try:
+                notification = await anext(events)
+            finally:
+                await events.aclose()
+        assert json.loads(notification.payload) == {
+            "symbol": "BTCUSDT",
+            "timeframe": "1m",
+            "start": start.isoformat(),
+            "end": end.isoformat(),
+        }

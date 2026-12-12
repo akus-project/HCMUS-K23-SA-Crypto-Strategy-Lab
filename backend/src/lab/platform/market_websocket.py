@@ -1,21 +1,25 @@
-"""Bounded WebSocket subscriptions for live market data."""
+"""Bounded WebSocket subscriptions for market data and leaderboard updates."""
 
 from __future__ import annotations
 
 import asyncio
 from dataclasses import asdict, dataclass, field
+from datetime import UTC, datetime
 from json import JSONDecodeError
 
 from fastapi import WebSocket, WebSocketDisconnect
 from fastapi.encoders import jsonable_encoder
 
 from lab.market.models import Candle
-from lab.market.scope import SUPPORTED_SYMBOLS, SUPPORTED_TIMEFRAMES
+from lab.market.scope import SUPPORTED_SYMBOLS, SUPPORTED_TIMEFRAMES, validate_market_request
+
+LeaderboardContext = tuple[str, str, datetime, datetime]
 
 
 @dataclass(eq=False)
 class _Subscriber:
     topics: set[tuple[str, str]] = field(default_factory=set)
+    leaderboard: LeaderboardContext | None = None
     events: asyncio.Queue[dict[str, object] | None] = field(
         default_factory=lambda: asyncio.Queue(maxsize=16)
     )
@@ -43,6 +47,19 @@ class MarketHub:
         for subscriber in self._subscribers:
             if context in subscriber.topics:
                 subscriber.offer(event, required=candle.is_final)
+
+    def publish_leaderboard(self, data: dict[str, object]) -> None:
+        context = _leaderboard_context(data)
+        if context is None:
+            return
+        for subscriber in self._subscribers:
+            if subscriber.leaderboard == context:
+                subscriber.offer({"type": "leaderboard_updated"})
+
+    def resync_leaderboards(self) -> None:
+        for subscriber in self._subscribers:
+            if subscriber.leaderboard is not None:
+                subscriber.offer({"type": "leaderboard_updated"})
 
     def report_failure(self, symbol: str) -> None:
         for subscriber in self._subscribers:
@@ -75,6 +92,24 @@ class MarketHub:
             await asyncio.gather(reader, writer, return_exceptions=True)
 
 
+def _leaderboard_context(data: dict[str, object]) -> LeaderboardContext | None:
+    symbol, timeframe = data.get("symbol"), data.get("timeframe")
+    start, end = data.get("start"), data.get("end")
+    if not (
+        isinstance(symbol, str)
+        and isinstance(timeframe, str)
+        and isinstance(start, str)
+        and isinstance(end, str)
+    ):
+        return None
+    try:
+        first, last = datetime.fromisoformat(start), datetime.fromisoformat(end)
+        validate_market_request(symbol, timeframe, first, last)
+        return symbol, timeframe, first.astimezone(UTC), last.astimezone(UTC)
+    except (ValueError, OverflowError):
+        return None
+
+
 async def _read_subscriptions(socket: WebSocket, subscriber: _Subscriber) -> None:
     while True:
         try:
@@ -105,11 +140,21 @@ async def _read_subscriptions(socket: WebSocket, subscriber: _Subscriber) -> Non
                     }
                 )
                 continue
+        if isinstance(message, dict) and message.get("topic") == "leaderboard":
+            context = _leaderboard_context(message)
+            action = message.get("action")
+            if context is not None and action in ("subscribe", "unsubscribe"):
+                if action == "subscribe":
+                    subscriber.leaderboard = context
+                elif context == subscriber.leaderboard:
+                    subscriber.leaderboard = None
+                subscriber.offer({"type": f"{action}d", "topic": "leaderboard"})
+                continue
         subscriber.offer(
             {
                 "type": "error",
                 "code": "invalid_subscription",
-                "message": "Expected a candle action and a supported symbol and timeframe",
+                "message": "Expected a supported candle or leaderboard subscription",
                 "details": {},
             }
         )
