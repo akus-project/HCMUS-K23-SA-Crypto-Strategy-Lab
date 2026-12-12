@@ -1,39 +1,54 @@
 # UI approval record
 
-The UI gate is closed until this file records an explicit user approval.
+The full UI gate is closed until this file records an explicit approval for that scope.
 
-Current status: **changes-requested** — full UI review refinements awaiting approval
+Current status: **changes-requested** — chart-only approval does not open the
+full UI v0.2 implementation gate
 Current implementation target: **UI v0.2**
 
 On 2026-12-10, the owner explicitly requested design-folder cleanup and merging PR #22
-into `main`. This authorizes merging the design artifacts while the separate production
-UI approval gate remains `changes-requested`; it is an exception to the PR-readiness
-approval rule, not approval to implement the revised UI.
+into `main`. This authorized merging the design artifacts while the separate production
+UI approval gate remained `changes-requested`; it was not approval to implement the revised UI.
 
 | Version | Status | Approved by | Date | Mockup | Notes |
 |---|---|---|---|---|---|
 | v0.1 | approved (historical) | Repository owner (in-chat approval) | 2026-11-25 | Removed after v0.2 approval; see Git history | Initial dark direction; implemented realtime slice |
-| v0.2 | changes-requested | Repository owner (original in-chat approval) | 2026-12-08 | `docs/design/mockups/crypto-strategy-lab-v0.2.html` | Originally approved; Discovery, compact-header, and full UI-review refinements await approval |
+| v0.2 | changes-requested (chart-only exception below) | Repository owner (original in-chat approval) | 2026-12-08 | `docs/design/mockups/crypto-strategy-lab-v0.2.html` | Original direction approved; full review set and other UI remain unapproved |
 
-## UI v0.2
+## UI v0.2 — chart-only approval; full gate remains closed
 
-- Status: changes-requested; original v0.2 approval retained below
+- Status: changes-requested for the full review set; chart-only exception recorded below
 - Approved by: Repository owner (in-chat approval)
-- Date: 2026-12-08
+- Date: 2026-12-08 (original direction); 2026-12-12 (chart-only exception)
 - Mockup: `docs/design/mockups/crypto-strategy-lab-v0.2.html`
 - Components and states: `docs/design/mockups/crypto-strategy-lab-v0.2-spec.html`
 - Tokens: `docs/design/mockups/design-tokens-v0.2.json`
 - Screens: realtime, discovery, backtest, news
-- Notes: Approved in chat on 2026-12-08. The approved component rules include light
-  drafting-paper surfaces, neutral tag and badge borders, ink-underlined tabs and segments,
+- Notes: The original v0.2 direction was approved in chat on 2026-12-08. Its component
+  rules include light drafting-paper surfaces, neutral tag and badge borders,
+  ink-underlined tabs and segments,
   no pill badges, no letter icons, borderless/backgroundless icon glyphs, metric tiles with
   metric-specific 30px sparklines and period labels, a 60px command bar with icon mode tabs
   and command search, a 44px context bar with an evidence details popover, and a news
-  sentiment filter with counts and percentages. The shell is fixed; component panes, tables,
-  lists, and compacted control strips scroll instead of the page. The page and active view
-  never scroll. The React implementation remains the v0.1 dark slice until implementation
-  work is authorized. Header heights and metadata treatment were later revised; those
-  revisions are recorded below and await approval.
+  sentiment filter with counts and percentages. Subsequent revisions and implementation
+  remain subject to their own approvals; the chart-only exception below does not approve
+  those revisions or their production implementation.
+
+### Four-chart base in draft PR #30 — approved 2026-12-12
+
+- Approved by: Khoa (repository owner), at 10:50 ICT on 2026-12-12
+  (03:50 UTC), as explicitly reported by the owner.
+- Scope: the light v0.2 four-chart UI as a **partial** implementation in draft
+  PR #30, based on the Figma-importable product mockup
+  `docs/design/mockups/crypto-strategy-lab-v0.2.html` and
+  `docs/design/mockups/design-tokens-v0.2.json`. This applies to four
+  independent charts, candle/volume rendering, live and stale states, and
+  same-page reconnect in the chart PR only.
+- Not approved by this decision: trade markers, indicator/strategy overlays,
+  Discovery, other UI, future refinements, full task 3.3 completion, PR
+  readiness, or merge. The global `x-ui-approval` remains
+  `changes-requested`; it cannot express this narrow exception and is not
+  permission for further UI implementation.
 
 ### Discovery reorganization and shared compact headers — awaiting review
 
@@ -139,7 +154,7 @@ approval rule, not approval to implement the revised UI.
   rejected alternative are in the [handoff](review/implementation-handoff-v0.2.md).
 - No new capability or production frontend changes in this revision. The earlier frontend
   commit already present in PR #22 is separate from these artifacts; it is not UI approval.
-- Approval: pending explicit owner review; the UI implementation gate stays closed.
+- Approval: pending explicit owner review; the full UI implementation gate stays closed.
 - Verification: 36 browser assertions pass at 1440×900, 1280×800, 912×686, 800×686,
   768×1024, and 390×844, including keyboard/focus, fixed table geometry, and both reduced
   motion preferences. No browser console errors. Ubuntu/Docker `make docs` and `make spec`

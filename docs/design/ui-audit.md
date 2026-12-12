@@ -4,7 +4,7 @@ Source: the five demo screens in `crypto_strategy_lab_screens.zip` (realtime,
 discovery, backtest, news, strategy builder). Behavior is owned by the OpenSpec change;
 this document owns the visual direction.
 
-**Current direction (UI v0.2, revision awaiting approval):** the light instrument-ledger
+**Current direction (UI v0.2, original direction approved 2026-12-08):** the light instrument-ledger
 system supersedes the dark v0.1 direction described below. The UI pack lives under
 [`mockups/`](mockups/): the
 [component and state sheet](mockups/crypto-strategy-lab-v0.2-spec.html),
@@ -15,8 +15,9 @@ system supersedes the dark v0.1 direction described below. The UI pack lives und
 is historical.
 
 The latest full UI review is [ui-review-v0.2.md](review/ui-review-v0.2.md). Its legibility,
-metadata, interaction, and responsive refinements are awaiting owner approval; they do
-not authorize changes to the production React app.
+metadata, interaction, and responsive refinements await approval. Only the light
+four-chart base in draft PR #30 was separately approved as a partial implementation
+on 2026-12-12; see [approvals.md](approvals.md).
 
 ## Verdict
 

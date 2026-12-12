@@ -86,7 +86,7 @@ def test_web_service_serves_the_offline_dashboard() -> None:
     script = httpx.get(f"{base_url}{script_path.group(1)}", timeout=3)
     assert script.status_code == 200
     assert script.headers["content-type"].split(";", 1)[0] == "text/javascript"
-    assert "Feed offline" in script.text
+    assert "Feed disconnected" in script.text
     assert "No market data" in script.text
 
 

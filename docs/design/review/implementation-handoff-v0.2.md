@@ -1,9 +1,9 @@
 # UI v0.2 implementation handoff
 
-**Status:** design handoff for review. The UI gate remains `changes-requested`; the React
-app is unchanged. This document turns the approved-direction mockup into implementable
-detail. It does not authorize frontend code until [approvals.md](../approvals.md) records an
-approval.
+**Status:** design handoff for review. The full UI gate remains `changes-requested`;
+only the four-chart base in draft PR #30 has a scoped approval (see
+[approvals.md](../approvals.md)). This document describes v0.2 details but
+does not authorize other frontend implementation.
 
 **Precedence when documents disagree:**
 
