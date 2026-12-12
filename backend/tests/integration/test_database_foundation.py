@@ -61,11 +61,18 @@ def test_api_service_reports_liveness_and_database_readiness() -> None:
     base_url = os.environ["API_BASE_URL"]
     health = httpx.get(f"{base_url}/healthz", timeout=3)
     readiness = httpx.get(f"{base_url}/readyz", timeout=3)
+    metrics = httpx.get(f"{base_url}/metrics", timeout=3)
 
     assert health.status_code == 200
     assert health.json() == {"status": "ok"}
     assert readiness.status_code == 200
     assert readiness.json() == {"status": "ready"}
+    assert metrics.status_code == 200
+    assert metrics.headers["content-type"].startswith("text/plain; version=0.0.4")
+    assert "# HELP csl_queue_jobs" in metrics.text
+    assert 'job_class="candidate_evaluation",state="queued"' in metrics.text
+    assert "run_id" not in metrics.text
+    assert "job_id" not in metrics.text
 
 
 def test_web_service_serves_the_offline_dashboard() -> None:

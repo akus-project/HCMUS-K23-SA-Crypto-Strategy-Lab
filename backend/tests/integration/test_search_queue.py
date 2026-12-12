@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -21,7 +22,7 @@ from lab.leaderboard.persistence import LeaderboardRepository
 from lab.market import Candle
 from lab.market.persistence import CandleRepository
 from lab.search.orchestration import SearchOrchestrator
-from lab.search.queue import PostgresJobQueue
+from lab.search.queue import DurationHistogram, PostgresJobQueue
 from lab.strategy import StrategyDefinition, create_default_registry
 from lab.strategy.persistence import StrategyDefinitionRepository
 from lab.strategy.registry import StrategyRegistry
@@ -155,6 +156,137 @@ async def test_in_flight_candidate_is_saved_before_pause_is_acknowledged() -> No
             assert (await cursor.fetchone())[0] == 0
         finally:
             await connection.commit()
+
+
+@pytest.mark.asyncio
+async def test_queue_metrics_measure_ready_age_and_distinguish_failure_types() -> None:
+    run_id = uuid4()
+    observed_at = datetime.now(UTC) + timedelta(seconds=60)
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
+        queue = PostgresJobQueue(connection)
+        try:
+            before = await queue.metrics(now=observed_at)
+            await create_run(queue, run_id=run_id)
+            await connection.execute(
+                "UPDATE search_runs SET state = 'running' WHERE id = %s", (run_id,)
+            )
+            candidate_failure_id = await queue.enqueue(
+                run_id, "candidate_evaluation", {"members": []}, candidate_index=0
+            )
+            infrastructure_failure_id = await queue.enqueue(
+                run_id, "search_step", {}, candidate_index=None
+            )
+            queued_id = await queue.enqueue(
+                run_id,
+                "candidate_evaluation",
+                {"members": []},
+                candidate_index=1,
+                run_after=observed_at - timedelta(seconds=25),
+            )
+            await connection.execute(
+                """
+                UPDATE jobs SET state = 'succeeded', attempts = 2,
+                    payload = '{"outcome":{"failure":"invalid candidate"}}',
+                    created_at = %s, started_at = %s, completed_at = %s
+                WHERE id = %s
+                """,
+                (
+                    observed_at - timedelta(seconds=30),
+                    observed_at - timedelta(seconds=5),
+                    observed_at - timedelta(seconds=3),
+                    candidate_failure_id,
+                ),
+            )
+            await connection.execute(
+                """
+                UPDATE jobs SET state = 'failed', attempts = 3, last_error = 'worker error',
+                    created_at = %s, started_at = %s, completed_at = %s
+                WHERE id = %s
+                """,
+                (
+                    observed_at - timedelta(seconds=40),
+                    observed_at - timedelta(seconds=10),
+                    observed_at - timedelta(seconds=6),
+                    infrastructure_failure_id,
+                ),
+            )
+            await connection.execute(
+                "UPDATE jobs SET created_at = %s, attempts = 1 WHERE id = %s",
+                (
+                    observed_at
+                    - timedelta(
+                        seconds=max(
+                            120,
+                            before.oldest_ready_seconds.get("candidate_evaluation", 0) + 120,
+                        )
+                    ),
+                    queued_id,
+                ),
+            )
+            await connection.commit()
+
+            metrics = await queue.metrics(now=observed_at)
+
+            assert (
+                metrics.jobs[("candidate_evaluation", "queued")]
+                == before.jobs.get(("candidate_evaluation", "queued"), 0) + 1
+            )
+            assert (
+                metrics.jobs[("candidate_evaluation", "succeeded")]
+                == before.jobs.get(("candidate_evaluation", "succeeded"), 0) + 1
+            )
+            assert (
+                metrics.jobs[("search_step", "failed")]
+                == before.jobs.get(("search_step", "failed"), 0) + 1
+            )
+            assert (
+                metrics.attempts[("candidate_evaluation", "succeeded")]
+                == before.attempts.get(("candidate_evaluation", "succeeded"), 0) + 2
+            )
+            assert (
+                metrics.attempts[("search_step", "failed")]
+                == before.attempts.get(("search_step", "failed"), 0) + 3
+            )
+            assert metrics.oldest_ready_seconds["candidate_evaluation"] == max(
+                120, before.oldest_ready_seconds.get("candidate_evaluation", 0) + 120
+            )
+            assert (
+                metrics.candidate_failures["candidate_evaluation"]
+                == before.candidate_failures.get("candidate_evaluation", 0) + 1
+            )
+            assert (
+                metrics.infrastructure_failures["search_step"]
+                == before.infrastructure_failures.get("search_step", 0) + 1
+            )
+            assert (
+                metrics.durations[("candidate_evaluation", "candidate_failure")].count
+                == before.durations.get(
+                    ("candidate_evaluation", "candidate_failure"), DurationHistogram((), 0, 0)
+                ).count
+                + 1
+            )
+            assert (
+                metrics.durations[("search_step", "infrastructure_failure")].count
+                == before.durations.get(
+                    ("search_step", "infrastructure_failure"), DurationHistogram((), 0, 0)
+                ).count
+                + 1
+            )
+
+            await connection.execute(
+                "UPDATE search_runs SET state = 'pause_requested' WHERE id = %s", (run_id,)
+            )
+            await connection.commit()
+            paused_metrics = await queue.metrics(now=observed_at)
+            assert paused_metrics.oldest_ready_seconds.get("candidate_evaluation") == (
+                before.oldest_ready_seconds.get("candidate_evaluation")
+            )
+            assert (
+                paused_metrics.jobs[("candidate_evaluation", "queued")]
+                == metrics.jobs[("candidate_evaluation", "queued")]
+            )
+        finally:
+            await connection.rollback()
             await delete_run(run_id)
 
 
@@ -853,6 +985,7 @@ async def test_resume_rejects_changed_candles_without_creating_a_misattributed_e
 @pytest.mark.parametrize("outcome", ["success", "failure", "timeout"])
 async def test_reclaimed_candidate_cannot_commit_twice(
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
     outcome: str,
 ) -> None:
     run_id = uuid4()
@@ -967,9 +1100,10 @@ async def test_reclaimed_candidate_cannot_commit_twice(
                 assert (await cursor.fetchone())[0] == 0
                 return
 
-            assert await orchestrator.handle_candidate(
-                recovered, worker_id="replacement", now=recovered_at
-            )
+            with caplog.at_level(logging.INFO, logger="lab.search.orchestration"):
+                assert await orchestrator.handle_candidate(
+                    recovered, worker_id="replacement", now=recovered_at
+                )
             run = await queue.get_run(run_id)
             assert run["tested"] == 1
             assert run["next_candidate_index"] == 1
@@ -983,6 +1117,14 @@ async def test_reclaimed_candidate_cannot_commit_twice(
                 assert "invalid strategy arithmetic" in result["failure"]
             else:
                 experiment_id = UUID(result["experiment_id"])
+                completion = next(
+                    record
+                    for record in caplog.records
+                    if record.name == "lab.search.orchestration"
+                    and record.getMessage() == "candidate_experiment_completed"
+                )
+                assert completion.job_id == str(recovered.id)
+                assert completion.experiment_id == str(experiment_id)
                 inputs, _, _ = await ExperimentRepository(connection).get(experiment_id)
                 assert inputs.seed == 17
                 assert inputs.dataset_hash == dataset_hash(history)

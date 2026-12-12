@@ -28,6 +28,19 @@ async def test_readiness_does_not_report_ready_without_database_configuration(
 
 
 @pytest.mark.asyncio
+async def test_metrics_reports_unavailable_without_database_configuration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/metrics")
+
+    assert response.status_code == 503
+    assert "csl_queue_jobs" not in response.text
+
+
+@pytest.mark.asyncio
 async def test_strategy_catalog_exposes_registered_parameter_schemas() -> None:
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
