@@ -39,6 +39,7 @@ from lab.market.models import Candle
 from lab.market.persistence import CandleRepository
 from lab.market.scope import SUPPORTED_SYMBOLS, SUPPORTED_TIMEFRAMES, validate_market_request
 from lab.market.service import ingest_market
+from lab.metrics import render_queue_metrics
 from lab.observability import configure_logging, correlation_context
 from lab.platform.market_websocket import MarketHub
 from lab.search.bounds import SearchLimits
@@ -445,3 +446,21 @@ async def readiness() -> dict[str, str] | JSONResponse:
     except (ConfigurationError, PsycopgError, OSError):
         return JSONResponse(status_code=503, content={"status": "not_ready"})
     return {"status": "ready"}
+
+
+@app.get("/metrics", include_in_schema=False, response_model=None)
+async def metrics() -> Response:
+    """Expose measured durable-queue state without substituting zeros on database errors."""
+    try:
+        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            snapshot = await PostgresJobQueue(connection).metrics()
+    except (ConfigurationError, PsycopgError, OSError):
+        return Response(
+            content="queue metrics unavailable\n",
+            status_code=503,
+            media_type="text/plain; version=0.0.4",
+        )
+    return Response(
+        content=render_queue_metrics(snapshot),
+        media_type="text/plain; version=0.0.4",
+    )

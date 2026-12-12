@@ -16,7 +16,7 @@ import psycopg
 from psycopg import AsyncConnection
 
 from lab.config import database_url
-from lab.observability import configure_logging
+from lab.observability import configure_logging, correlation_context
 from lab.search.orchestration import SearchOrchestrator
 from lab.search.queue import LEASE_SECONDS, PostgresJobQueue
 from lab.strategy.registry import create_default_registry
@@ -57,24 +57,25 @@ async def run() -> None:
                     break
                 heartbeat_stop = asyncio.Event()
                 heartbeat = asyncio.create_task(_heartbeat(dsn, job.id, worker_id, heartbeat_stop))
-                try:
-                    if job.job_class == "search_step":
-                        await orchestrator.handle_step(job, worker_id=worker_id)
-                    else:
-                        await orchestrator.handle_candidate(job, worker_id=worker_id)
-                except Exception as error:
-                    logger.exception(
-                        "job_failed",
-                        extra={"job_id": str(job.id), "job_class": job.job_class},
-                    )
-                    await queue.retry(
-                        job.id,
-                        worker_id=worker_id,
-                        error=f"{type(error).__name__}: {error}",
-                    )
-                finally:
-                    heartbeat_stop.set()
-                    await heartbeat
+                with correlation_context(job_id=str(job.id)):
+                    try:
+                        if job.job_class == "search_step":
+                            await orchestrator.handle_step(job, worker_id=worker_id)
+                        else:
+                            await orchestrator.handle_candidate(job, worker_id=worker_id)
+                    except Exception as error:
+                        logger.exception(
+                            "job_failed",
+                            extra={"job_id": str(job.id), "job_class": job.job_class},
+                        )
+                        await queue.retry(
+                            job.id,
+                            worker_id=worker_id,
+                            error=f"{type(error).__name__}: {error}",
+                        )
+                    finally:
+                        heartbeat_stop.set()
+                        await heartbeat
     logger.info("worker_stopped", extra={"worker_id": worker_id})
 
 

@@ -36,11 +36,130 @@ class Job:
     completed_at: datetime | None
 
 
+@dataclass(frozen=True, slots=True)
+class DurationHistogram:
+    bucket_counts: tuple[int, ...]
+    total_seconds: float
+    count: int
+
+
+@dataclass(frozen=True, slots=True)
+class QueueMetrics:
+    jobs: Mapping[tuple[str, str], int]
+    oldest_ready_seconds: Mapping[str, float]
+    attempts: Mapping[tuple[str, str], int]
+    candidate_failures: Mapping[str, int]
+    infrastructure_failures: Mapping[str, int]
+    durations: Mapping[tuple[str, str], DurationHistogram]
+
+
 class PostgresJobQueue:
     """Claim jobs with short transactions and an owner-fenced lease."""
 
     def __init__(self, connection: AsyncConnection) -> None:
         self._connection = connection
+
+    async def metrics(self, *, now: datetime | None = None) -> QueueMetrics:
+        observed_at = now or datetime.now(UTC)
+        async with self._connection.transaction():
+            await self._connection.execute(
+                "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
+            )
+            cursor = await self._connection.execute(
+                """
+                SELECT job_class, state, count(*), sum(attempts)
+                FROM jobs
+                GROUP BY job_class, state
+                """
+            )
+            jobs: dict[tuple[str, str], int] = {}
+            attempts: dict[tuple[str, str], int] = {}
+            for job_class, state, count, attempt_count in await cursor.fetchall():
+                jobs[job_class, state] = count
+                attempts[job_class, state] = attempt_count
+
+            cursor = await self._connection.execute(
+                """
+                SELECT jobs.job_class,
+                       GREATEST(0, EXTRACT(EPOCH FROM (%s - min(jobs.created_at))))
+                FROM jobs
+                JOIN search_runs ON search_runs.id = jobs.run_id
+                WHERE jobs.state = 'queued' AND jobs.run_after <= %s
+                  AND (
+                      (jobs.job_class = 'search_step'
+                       AND search_runs.state IN ('queued', 'running'))
+                      OR
+                      (jobs.job_class = 'candidate_evaluation' AND search_runs.state = 'running')
+                  )
+                GROUP BY jobs.job_class
+                """,
+                (observed_at, observed_at),
+            )
+            oldest_ready = {job_class: float(age) for job_class, age in await cursor.fetchall()}
+
+            cursor = await self._connection.execute(
+                """
+                SELECT job_class,
+                       count(*) FILTER (
+                           WHERE state = 'succeeded' AND job_class = 'candidate_evaluation'
+                             AND payload::jsonb #>> '{outcome,failure}' IS NOT NULL
+                       ),
+                       count(*) FILTER (WHERE state = 'failed')
+                FROM jobs
+                GROUP BY job_class
+                """
+            )
+            candidate_failures: dict[str, int] = {}
+            infrastructure_failures: dict[str, int] = {}
+            for job_class, candidate_count, infrastructure_count in await cursor.fetchall():
+                candidate_failures[job_class] = candidate_count
+                infrastructure_failures[job_class] = infrastructure_count
+
+            cursor = await self._connection.execute(
+                """
+                WITH terminal_jobs AS (
+                    SELECT job_class,
+                           CASE
+                               WHEN state = 'failed' THEN 'infrastructure_failure'
+                               WHEN job_class = 'candidate_evaluation'
+                                    AND payload::jsonb #>> '{outcome,failure}' IS NOT NULL
+                                   THEN 'candidate_failure'
+                               ELSE 'success'
+                           END AS outcome,
+                           EXTRACT(EPOCH FROM (completed_at - started_at)) AS duration
+                    FROM jobs
+                    WHERE state IN ('succeeded', 'failed')
+                      AND started_at IS NOT NULL AND completed_at IS NOT NULL
+                )
+                SELECT job_class, outcome,
+                       count(*) FILTER (WHERE duration <= 1),
+                       count(*) FILTER (WHERE duration <= 5),
+                       count(*) FILTER (WHERE duration <= 15),
+                       count(*) FILTER (WHERE duration <= 30),
+                       count(*) FILTER (WHERE duration <= 60),
+                       count(*) FILTER (WHERE duration <= 300),
+                       sum(duration), count(*)
+                FROM terminal_jobs
+                GROUP BY job_class, outcome
+                """
+            )
+            durations: dict[tuple[str, str], DurationHistogram] = {}
+            for row in await cursor.fetchall():
+                job_class, outcome = row[:2]
+                durations[job_class, outcome] = DurationHistogram(
+                    bucket_counts=tuple(row[2:8]),
+                    total_seconds=float(row[8]),
+                    count=row[9],
+                )
+
+        return QueueMetrics(
+            jobs=jobs,
+            oldest_ready_seconds=oldest_ready,
+            attempts=attempts,
+            candidate_failures=candidate_failures,
+            infrastructure_failures=infrastructure_failures,
+            durations=durations,
+        )
 
     async def create_run(
         self,

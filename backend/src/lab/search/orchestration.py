@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from concurrent.futures import Executor
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -36,6 +37,8 @@ from lab.strategy.domain import Strategy
 from lab.strategy.persistence import StrategyDefinitionRepository
 from lab.strategy.registry import StrategyRegistry
 from lab.strategy.resolution import StrategyDefinitionResolver
+
+logger = logging.getLogger("lab.search.orchestration")
 
 
 def candidate_at(
@@ -276,6 +279,11 @@ class SearchOrchestrator:
             )
             if not completed:
                 raise RuntimeError("candidate lease expired before result commit")
+        if experiment_id is not None:
+            logger.info(
+                "candidate_experiment_completed",
+                extra={"job_id": str(job.id), "experiment_id": str(experiment_id)},
+            )
         return True
 
     async def _stop_at_deadline(self, job: Job, *, worker_id: str, now: datetime | None) -> bool:
