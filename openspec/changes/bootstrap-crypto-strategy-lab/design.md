@@ -423,24 +423,41 @@ subscription/account chrome. The audit and screen blueprints live in
 `docs/design/ui-audit.md`; the current tokens live in
 `docs/design/mockups/design-tokens-v0.2.json`.
 
-**UI design gate:** UI v0.2 and its full review set were approved on 2026-12-11. The mockup is
+**UI design gate:** UI v0.2's original direction was approved on 2026-12-08. The mockup is
 `docs/design/mockups/crypto-strategy-lab-v0.2.html`, the component and state sheet is
 `docs/design/mockups/crypto-strategy-lab-v0.2-spec.html`, the approval record is
 `docs/design/approvals.md`, and the change's `.openspec.yaml` carries
-`x-ui-approval: approved` and `x-ui-version: v0.2`. The subsequent Discovery
-full-height workspace, compact headers, and refinements in
-`docs/design/review/ui-review-v0.2.md` are approved as recorded in
+`x-ui-approval: changes-requested` and `x-ui-version: v0.2`. On 2026-12-12
+at 10:50 ICT, the owner approved only the light v0.2 four-chart base in draft
+PR #30 as a partial implementation. This scoped exception is recorded in
+`docs/design/approvals.md`; it does not open the global UI gate, approve
+trade markers or indicator/strategy overlays, or complete task 3.3. The subsequent
+Discovery full-height workspace, compact headers, and refinements in
+`docs/design/review/ui-review-v0.2.md` await approval as recorded in
 `docs/design/approvals.md`; the measured implementation contract is
-`docs/design/review/implementation-handoff-v0.2.md`; frontend
-implementation is authorized against this version. The additional animation reference is
+`docs/design/review/implementation-handoff-v0.2.md`; frontend implementation
+outside the scoped chart base remains gated. The additional animation reference is
 `docs/design/mockups/crypto-strategy-lab-v0.2-motion.html`; its reuse inventory, timing,
 focus, and reduced-motion contracts are in the handoff. The UX research supplement is
 `docs/design/mockups/crypto-strategy-lab-v0.2-ux.html`; the same handoff records its context,
-run-state, Top-K, disclosure, and accessible-feedback contracts. Both supplements are part
-of the approved review set. Any material layout, component, or feature
-change requires a new approval. UI
-v0.1 is historical; the five demo screens are a feature inventory, not the visual source of
-truth.
+run-state, Top-K, disclosure, and accessible-feedback contracts. Both supplements await
+explicit approval. Any material layout, component, or feature change requires a new
+approval. UI v0.1 is historical; the five demo screens are a feature inventory,
+not the visual source of truth.
+
+**Partial chart validation evidence (reported, not rerun here):** At exact chart
+head `1f308348e5bd4fe3a8433fe7037adc12c81c2785`, all four local
+history requests (BTCUSDT 5m/15m, ETHUSDT 1h/4h) returned HTTP 200
+with 20 unique closed rows apiece. During the 03:17–03:20 UTC 2026-12-12
+controlled run, only the isolated chart API was stopped at 03:17 UTC and
+restored; the web and DB containers' `StartedAt` timestamps were unchanged.
+The same Chrome page showed stale candles, then automatically reconnected without
+reload. An independent local same-origin WebSocket delivered the finalized
+BTCUSDT 5m candle opened at 03:15 UTC with close 47,416, which Chrome displayed
+after recovery; all four charts showed live state. Exact old head CI run
+https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/48864612807
+passed all seven checks. This does not validate the later docs-only commit,
+overlay or trade-marker behavior, or full task 3.3 completion.
 
 - **Why:** the chart ecosystem and realtime interaction are the frontend’s real job; a
   server-rendered UI would fight the four live charts.
@@ -738,4 +755,4 @@ uses the repository copy and records the course brief's explicit MVP scope.
 
 ## Issue #13 Operations implementation notes
 
-PR implementation reuses the scaffold's FastAPI process and database readiness routes, worker role, Docker Compose health checks, and existing Make commands. The API now emits JSON request completion logs with a validated or generated request ID, method, route template, status, and duration; query strings and request bodies are excluded. The standard-library context fields support request, job, and experiment IDs without introducing a logging dependency. Job and experiment IDs remain unset until their owning handlers exist. The API Compose health check uses `/readyz`; `/healthz` remains process liveness. The worker health check remains a PostgreSQL connectivity probe. Durable-queue depth, age, duration, retry, and failure metrics are gated on implementation of the PostgreSQL job queue and handlers; no zero-valued placeholder metrics are emitted. Azure deployment remains behind the existing topology decision gate.
+PR implementation reuses the scaffold's FastAPI process and database readiness routes, worker role, Docker Compose health checks, and existing Make commands. The API emits JSON request completion logs with a validated or generated request ID, method, route template, status, and duration; query strings and request bodies are excluded. Worker logs carry job IDs, and candidate completion logs carry job and experiment IDs. The API Compose health check uses `/readyz`; `/healthz` remains process liveness. `/metrics` reports PostgreSQL queue depth, ready-job age, attempts, terminal execution durations, and separate candidate-outcome and infrastructure-failure counts using bounded labels. It returns 503 rather than placeholder zeros when PostgreSQL is unavailable. The worker health check remains a PostgreSQL connectivity probe. Azure deployment remains behind the existing topology decision gate.
