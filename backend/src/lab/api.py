@@ -15,6 +15,8 @@ from uuid import UUID, uuid4
 
 import httpx
 from fastapi import FastAPI, HTTPException, Query, Request, WebSocket
+from fastapi import Path as ApiPath
+from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse, Response
 from fastapi.routing import APIRoute
 from psycopg import AsyncConnection, connect
@@ -50,6 +52,7 @@ from lab.strategy.definitions import thaw
 from lab.strategy.persistence import StrategyDefinitionRepository
 from lab.strategy.registry import create_default_registry
 from lab.strategy.resolution import StrategyDefinitionResolver
+from lab.trace.persistence import PostgresTraceRepository, TraceSlotBusy, TraceStorageFull
 
 configure_logging()
 logger = logging.getLogger("lab.api.request")
@@ -267,6 +270,51 @@ async def read_experiment_trades(experiment_id: UUID) -> list[dict[str, object]]
         raise HTTPException(status_code=404, detail=str(error)) from error
     except (ConfigurationError, PsycopgError, OSError) as error:
         raise HTTPException(status_code=503, detail="experiment service unavailable") from error
+
+
+@app.post("/api/experiments/{experiment_id}/trace", response_model=None)
+async def request_experiment_trace(experiment_id: UUID) -> JSONResponse:
+    try:
+        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            status_code, payload = await PostgresTraceRepository(connection).request(experiment_id)
+        return JSONResponse(status_code=status_code, content=jsonable_encoder(payload))
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="experiment not found") from error
+    except TraceSlotBusy as error:
+        raise HTTPException(status_code=503, detail={"code": "trace_slot_busy"}) from error
+    except TraceStorageFull as error:
+        raise HTTPException(status_code=503, detail={"code": "trace_storage_full"}) from error
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="trace service unavailable") from error
+
+
+@app.get("/api/experiments/{experiment_id}/trace")
+async def read_experiment_trace(experiment_id: UUID) -> JSONResponse:
+    try:
+        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            payload = await PostgresTraceRepository(connection).get_status(experiment_id)
+        status_code = 202 if payload["status"] == "pending" else 200
+        return JSONResponse(status_code=status_code, content=jsonable_encoder(payload))
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="experiment not found") from error
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="trace service unavailable") from error
+
+
+@app.get("/api/experiments/{experiment_id}/trace/pages/{page_index}", response_model=None)
+async def read_experiment_trace_page(
+    experiment_id: UUID, page_index: int = ApiPath(ge=0)
+) -> JSONResponse:
+    try:
+        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            status_code, payload = await PostgresTraceRepository(connection).get_page(
+                experiment_id, page_index
+            )
+        return JSONResponse(status_code=status_code, content=jsonable_encoder(payload))
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="experiment not found") from error
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="trace service unavailable") from error
 
 
 @app.get("/api/symbols")

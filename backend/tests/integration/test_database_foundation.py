@@ -40,6 +40,20 @@ def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
             "SELECT tableowner FROM pg_tables "
             "WHERE schemaname = 'public' AND tablename = 'strategy_definitions'"
         ).fetchone()[0]
+        trace_grants = connection.execute(
+            """
+            SELECT
+                has_table_privilege(current_user, 'trace_jobs', 'SELECT'),
+                has_table_privilege(current_user, 'trace_jobs', 'INSERT'),
+                has_table_privilege(current_user, 'trace_jobs', 'UPDATE'),
+                has_table_privilege(current_user, 'trace_artifacts', 'SELECT'),
+                has_table_privilege(current_user, 'trace_artifacts', 'INSERT'),
+                has_table_privilege(current_user, 'trace_artifacts', 'UPDATE'),
+                has_table_privilege(current_user, 'trace_staging_pages', 'DELETE'),
+                has_table_privilege(current_user, 'trace_storage_budget', 'UPDATE'),
+                has_table_privilege(current_user, 'queue_dispatch_state', 'UPDATE')
+            """
+        ).fetchone()
 
     assert {table[0] for table in tables} == {
         "strategy_definitions",
@@ -50,11 +64,18 @@ def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
         "search_runs",
         "jobs",
         "queue_dispatch_state",
+        "trace_jobs",
+        "trace_artifacts",
+        "trace_candle_pages",
+        "trace_point_pages",
+        "trace_staging_pages",
+        "trace_storage_budget",
     }
-    assert applied_revisions == [("0006_durable_search_queue",)]
+    assert applied_revisions == [("0007_historical_trace",)]
     assert is_superuser is False
     assert can_create_public_objects is False
     assert table_owner == "lab_migrator"
+    assert trace_grants == (True, True, True, True, True, False, True, True, True)
 
 
 def test_api_service_reports_liveness_and_database_readiness() -> None:

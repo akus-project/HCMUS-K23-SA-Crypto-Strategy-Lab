@@ -10,15 +10,41 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "./App";
 
+type ChartTimeScaleMock = {
+  fitContent: () => void;
+  getVisibleRange: () => { from: number; to: number } | null;
+  setVisibleRange: (range: { from: number; to: number }) => void;
+};
+
+const chartTimeScales = vi.hoisted(() => [] as ChartTimeScaleMock[]);
+
 vi.mock("lightweight-charts", () => ({
   CandlestickSeries: {},
   ColorType: { Solid: "solid" },
   HistogramSeries: {},
   createSeriesMarkers: () => ({ setMarkers: () => {}, detach: () => {} }),
   createChart: () => ({
-    addSeries: () => ({ setData: () => {}, update: () => {} }),
+    addSeries: () => ({
+      applyOptions: () => {},
+      setData: () => {},
+      update: () => {},
+    }),
     priceScale: () => ({ applyOptions: () => {} }),
-    timeScale: () => ({ applyOptions: () => {} }),
+    timeScale: () => {
+      let visibleRange: { from: number; to: number } | null = null;
+      const scale = {
+        applyOptions: () => {},
+        fitContent: vi.fn(() => {
+          visibleRange = null;
+        }),
+        getVisibleRange: vi.fn(() => visibleRange),
+        setVisibleRange: vi.fn((range: { from: number; to: number }) => {
+          visibleRange = range;
+        }),
+      };
+      chartTimeScales.push(scale);
+      return scale;
+    },
     remove: () => {},
   }),
 }));
@@ -34,6 +60,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  chartTimeScales.length = 0;
   window.history.replaceState(null, "", "/");
   vi.stubGlobal(
     "fetch",
@@ -185,6 +212,307 @@ describe("realtime dashboard", () => {
     expect(
       screen.queryByRole("button", { name: "Clear selected trade" }),
     ).toBeNull();
+  });
+
+  it("requests a selected trace and initially loads only its newest two verified pages", async () => {
+    const id = "11111111-1111-4111-8111-111111111142";
+    const start = Date.parse("2026-01-01T00:00:00Z");
+    const pageSize = 1024;
+    const pageCount = 26;
+    const inputIdentity = {
+      symbol: "BTCUSDT",
+      timeframe: "5m",
+      dataset_start: "2026-01-01T00:00:00Z",
+      dataset_end: "2026-03-31T23:55:00Z",
+      dataset_hash: "verified-90-day-data",
+      strategy_definition_id: "strategy",
+      strategy_version: 1,
+      parameters: { window: 9 },
+      initial_equity: 10_000,
+      fees_bps: 10,
+      slippage_bps: 5,
+      seed: 1,
+      engine_version: "1",
+      code_revision: "verified-revision",
+    };
+    const received: Array<{ method: string; path: string }> = [];
+    const candlesForPage = (pageIndex: number) => {
+      const offset = pageIndex * pageSize;
+      const length = Math.min(pageSize, 25_920 - offset);
+      return Array.from({ length }, (_, index) => ({
+        ...inputIdentity,
+        open_time: new Date(start + (offset + index) * 300_000).toISOString(),
+        open: 67_000,
+        high: 67_100,
+        low: 66_900,
+        close: 67_050,
+        volume: "1",
+        is_final: true,
+      }));
+    };
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = new URL(String(input), "http://localhost");
+      const method = init?.method ?? "GET";
+      received.push({ method, path: url.pathname });
+      if (url.pathname === "/api/leaderboard") {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([
+              {
+                rank: 1,
+                experiment_id: id,
+                symbol: "BTCUSDT",
+                timeframe: "5m",
+                dataset_start: inputIdentity.dataset_start,
+                dataset_end: inputIdentity.dataset_end,
+                dataset_hash: inputIdentity.dataset_hash,
+                strategy_definition_id: inputIdentity.strategy_definition_id,
+                strategy_version: 1,
+                parameters: inputIdentity.parameters,
+                completed_at: "2026-04-01T00:00:00Z",
+                score: 1,
+                metrics: {
+                  total_return: 0.1,
+                  net_pnl: 100,
+                  win_rate: 1,
+                  max_drawdown: 0,
+                  trade_count: 1,
+                  profit_factor: 1,
+                  sharpe_ratio: 1,
+                },
+              },
+            ]),
+          ),
+        );
+      }
+      if (url.pathname === `/api/experiments/${id}`) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ id, inputs: inputIdentity })),
+        );
+      }
+      if (url.pathname.endsWith("/trades")) {
+        return Promise.resolve(new Response("[]"));
+      }
+      if (url.pathname === `/api/experiments/${id}/trace`) {
+        if (method === "POST") {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({
+                id,
+                status: "pending",
+                inputs: inputIdentity,
+                job_id: "trace-job",
+                status_url: `/api/experiments/${id}/trace`,
+              }),
+              { status: 202 },
+            ),
+          );
+        }
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id,
+              status: "available",
+              inputs: inputIdentity,
+              dataset_hash: inputIdentity.dataset_hash,
+              page_size: pageSize,
+              page_count: pageCount,
+              point_count: 25_919,
+              candle_start: inputIdentity.dataset_start,
+              candle_end: inputIdentity.dataset_end,
+            }),
+          ),
+        );
+      }
+      const pageMatch = url.pathname.match(/\/trace\/pages\/(\d+)$/);
+      if (pageMatch) {
+        const pageIndex = Number(pageMatch[1]);
+        const latestSignalTime = new Date(start + 25_918 * 300_000);
+        const latestSignalClose = new Date(
+          latestSignalTime.getTime() + 300_000,
+        );
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              id,
+              status: "available",
+              inputs: inputIdentity,
+              dataset_hash: inputIdentity.dataset_hash,
+              page_index: pageIndex,
+              page_count: pageCount,
+              page_size: pageSize,
+              candles: candlesForPage(pageIndex),
+              points:
+                pageIndex === 25
+                  ? [
+                      {
+                        candle_open_time: latestSignalTime.toISOString(),
+                        signal_close_time: latestSignalClose.toISOString(),
+                        next_open_time: latestSignalClose.toISOString(),
+                        signal: "BUY",
+                        indicators: { sma_9: 67_025 },
+                        position: "long",
+                      },
+                    ]
+                  : [],
+            }),
+          ),
+        );
+      }
+      return Promise.resolve(new Response("[]"));
+    });
+    window.history.replaceState(null, "", "#discovery/leaderboard");
+    render(<App />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: `Select experiment ${id}` }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Build and view historical trace",
+      }),
+    );
+
+    expect(await screen.findByText("Historical")).toBeVisible();
+    expect(received).toContainEqual({
+      method: "POST",
+      path: `/api/experiments/${id}/trace`,
+    });
+    expect(
+      received.filter((item) => item.path.includes("/trace/pages/")),
+    ).toEqual([
+      { method: "GET", path: `/api/experiments/${id}/trace/pages/24` },
+      { method: "GET", path: `/api/experiments/${id}/trace/pages/25` },
+    ]);
+    const panels = screen.getAllByRole("article");
+    const traceTimeScale = chartTimeScales[0];
+    expect(panels[0]).toHaveTextContent("Historical");
+    expect(
+      panels
+        .slice(1)
+        .every((panel) => !panel.textContent?.includes("Historical")),
+    ).toBe(true);
+    expect(await screen.findByText("Engine indicators")).toBeVisible();
+    expect(await screen.findByText("sma_9")).toBeVisible();
+
+    const userViewport = { from: 1_774_982_400, to: 1_775_068_800 };
+    traceTimeScale.setVisibleRange(userViewport);
+    fireEvent.click(
+      within(panels[0]).getByRole("button", {
+        name: "Load older historical page",
+      }),
+    );
+    await waitFor(() => {
+      expect(received).toContainEqual({
+        method: "GET",
+        path: `/api/experiments/${id}/trace/pages/23`,
+      });
+    });
+    await waitFor(() => {
+      expect(
+        within(panels[0]).getByText("Loaded candles").parentElement,
+      ).toHaveTextContent("2026-03-23 18:40 UTC");
+    });
+    expect(traceTimeScale.getVisibleRange()).toEqual(userViewport);
+
+    fireEvent.click(
+      within(panels[0]).getByRole("button", {
+        name: "Clear historical trace",
+      }),
+    );
+    await waitFor(() => {
+      expect(
+        within(panels[0]).queryByRole("region", {
+          name: "Historical trace window",
+        }),
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.getByText("No strategy selected")).toBeVisible();
+  });
+
+  it("shows a chart-context mismatch without requesting a trace or reading pages", async () => {
+    const id = "11111111-1111-4111-8111-111111111142";
+    const inputIdentity = {
+      symbol: "BTCUSDT",
+      timeframe: "5m",
+      dataset_start: "2026-01-01T00:00:00Z",
+      dataset_end: "2026-03-31T23:55:00Z",
+      dataset_hash: "stored",
+      strategy_definition_id: "strategy",
+      strategy_version: 1,
+      parameters: {},
+      initial_equity: 10_000,
+      fees_bps: 10,
+      slippage_bps: 5,
+      seed: 1,
+      engine_version: "1",
+      code_revision: "test",
+    };
+    const requests: string[] = [];
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = new URL(String(input), "http://localhost");
+      requests.push(url.pathname);
+      if (url.pathname === "/api/leaderboard") {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify([
+              {
+                rank: 1,
+                experiment_id: id,
+                symbol: "BTCUSDT",
+                timeframe: "5m",
+                dataset_start: inputIdentity.dataset_start,
+                dataset_end: inputIdentity.dataset_end,
+                dataset_hash: inputIdentity.dataset_hash,
+                strategy_definition_id: "strategy",
+                strategy_version: 1,
+                parameters: {},
+                completed_at: "2026-04-01T00:00:00Z",
+                score: 1,
+                metrics: {
+                  total_return: 0,
+                  net_pnl: 0,
+                  win_rate: 0,
+                  max_drawdown: 0,
+                  trade_count: 0,
+                  profit_factor: 1,
+                  sharpe_ratio: 1,
+                },
+              },
+            ]),
+          ),
+        );
+      }
+      if (url.pathname === `/api/experiments/${id}`) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ id, inputs: inputIdentity })),
+        );
+      }
+      return Promise.resolve(new Response("[]"));
+    });
+    window.history.replaceState(null, "", "#discovery/leaderboard");
+    render(<App />);
+
+    fireEvent.click(await screen.findByRole("button", { name: /Realtime 4/ }));
+    fireEvent.click(screen.getByLabelText("Chart 1 timeframe 1h"));
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Workspace" })).getByRole(
+        "button",
+        { name: "Discovery" },
+      ),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: `Select experiment ${id}` }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Build and view historical trace",
+      }),
+    );
+
+    expect(await screen.findByText(/Context mismatch/)).toBeVisible();
+    expect(requests.some((path) => path.endsWith("/trace"))).toBe(false);
+    expect(requests.some((path) => path.includes("/trace/pages/"))).toBe(false);
   });
 
   it("opens the Discovery leaderboard without reloading the page", async () => {

@@ -1,0 +1,230 @@
+"""Fail-closed, in-memory traces for provenance-verified experiments."""
+
+from __future__ import annotations
+
+import hashlib
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from enum import StrEnum
+from pathlib import Path
+from types import MappingProxyType
+from uuid import UUID
+
+from lab.backtest.engine import SignalObserver, simulate
+from lab.backtest.experiments import (
+    ENGINE_VERSION,
+    ExperimentInput,
+    dataset_hash,
+    source_revision,
+)
+from lab.market.history import select_complete_range
+from lab.market.models import Candle
+from lab.market.scope import TIMEFRAME_MINUTES, validate_market_request
+from lab.strategy.definitions import StrategyDefinition, thaw
+from lab.strategy.domain import Signal, Strategy, StrategyContext
+from lab.strategy.registry import StrategyRegistry
+from lab.strategy.resolution import DefinitionReader, StrategyDefinitionResolver
+
+_BASELINE_CODE_REVISION = "50fea9f209063f8b55abef41c36b22985e50ff16818ad595d10bad627354bda0"
+_REPLAY_COMPATIBLE_FINGERPRINT = "1a100d2a66376482f94621d3bad831375e06fbc2aeb89d6156e0001a38661507"
+_REPLAY_COMPATIBLE_FILES = (
+    "backtest/engine.py",
+    "backtest/indicators.py",
+    "backtest/experiments.py",
+    "market/history.py",
+    "market/models.py",
+    "market/scope.py",
+    "strategy/builtins.py",
+    "strategy/composite.py",
+    "strategy/definitions.py",
+    "strategy/domain.py",
+    "strategy/registry.py",
+    "strategy/resolution.py",
+)
+
+
+class TraceUnavailableReason(StrEnum):
+    DATASET_MISMATCH = "dataset_mismatch"
+    INCOMPLETE_HISTORY = "incomplete_history"
+    ENGINE_PROVENANCE_MISMATCH = "engine_provenance_mismatch"
+    STRATEGY_IDENTITY_MISMATCH = "strategy_identity_mismatch"
+    TRACE_ARTIFACT_TOO_LARGE = "trace_artifact_too_large"
+
+
+class TraceUnavailable(ValueError):
+    def __init__(self, reason: TraceUnavailableReason) -> None:
+        super().__init__(reason.value)
+        self.reason = reason
+
+
+@dataclass(frozen=True, slots=True)
+class TracePoint:
+    candle_open_time: datetime
+    signal_close_time: datetime
+    next_open_time: datetime
+    signal: Signal
+    indicators: Mapping[str, float]
+    position: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class HistoricalTrace:
+    symbol: str
+    timeframe: str
+    dataset_start: datetime
+    dataset_end: datetime
+    dataset_hash: str
+    points: tuple[TracePoint, ...]
+
+
+class _PinnedDefinitionReader:
+    def __init__(self, definitions: DefinitionReader, root_definition: StrategyDefinition) -> None:
+        self._definitions = definitions
+        self._root_definition = root_definition
+
+    async def get(self, strategy_id: UUID, version: int) -> StrategyDefinition:
+        if (
+            strategy_id == self._root_definition.strategy_id
+            and version == self._root_definition.version
+        ):
+            return self._root_definition
+        return await self._definitions.get(strategy_id, version)
+
+
+def _replay_compatibility_fingerprint() -> str:
+    root = Path(__file__).resolve().parents[1]
+    digest = hashlib.sha256()
+    for name in _REPLAY_COMPATIBLE_FILES:
+        digest.update(name.encode("utf-8"))
+        digest.update(b"\0")
+        digest.update((root / name).read_bytes())
+    return digest.hexdigest()
+
+
+def _verify_engine_provenance(inputs: ExperimentInput) -> None:
+    if inputs.engine_version != ENGINE_VERSION:
+        raise TraceUnavailable(TraceUnavailableReason.ENGINE_PROVENANCE_MISMATCH)
+
+    try:
+        current_revision = source_revision()
+    except OSError as error:
+        raise TraceUnavailable(TraceUnavailableReason.ENGINE_PROVENANCE_MISMATCH) from error
+    if inputs.code_revision == current_revision:
+        return
+    if inputs.code_revision != _BASELINE_CODE_REVISION:
+        raise TraceUnavailable(TraceUnavailableReason.ENGINE_PROVENANCE_MISMATCH)
+
+    try:
+        compatible = _replay_compatibility_fingerprint() == _REPLAY_COMPATIBLE_FINGERPRINT
+    except OSError:
+        compatible = False
+    if not compatible:
+        raise TraceUnavailable(TraceUnavailableReason.ENGINE_PROVENANCE_MISMATCH)
+
+
+def _verify_dataset(inputs: ExperimentInput, candles: Sequence[Candle]) -> None:
+    try:
+        validate_market_request(
+            inputs.symbol,
+            inputs.timeframe,
+            inputs.dataset_start,
+            inputs.dataset_end,
+        )
+        complete = select_complete_range(
+            candles,
+            inputs.timeframe,
+            inputs.dataset_start,
+            inputs.dataset_end,
+        )
+    except (KeyError, TypeError, ValueError) as error:
+        raise TraceUnavailable(TraceUnavailableReason.INCOMPLETE_HISTORY) from error
+
+    if list(candles) != complete:
+        raise TraceUnavailable(TraceUnavailableReason.INCOMPLETE_HISTORY)
+    if any(
+        candle.symbol != inputs.symbol or candle.timeframe != inputs.timeframe for candle in candles
+    ):
+        raise TraceUnavailable(TraceUnavailableReason.DATASET_MISMATCH)
+    try:
+        actual_hash = dataset_hash(candles)
+    except (TypeError, ValueError) as error:
+        raise TraceUnavailable(TraceUnavailableReason.INCOMPLETE_HISTORY) from error
+    if actual_hash != inputs.dataset_hash:
+        raise TraceUnavailable(TraceUnavailableReason.DATASET_MISMATCH)
+
+
+async def _resolve_strategy(
+    inputs: ExperimentInput,
+    definitions: DefinitionReader,
+    registry: StrategyRegistry,
+) -> Strategy:
+    try:
+        definition = await definitions.get(inputs.strategy_definition_id, inputs.strategy_version)
+    except (KeyError, ValueError) as error:
+        raise TraceUnavailable(TraceUnavailableReason.STRATEGY_IDENTITY_MISMATCH) from error
+
+    if (
+        definition.strategy_id != inputs.strategy_definition_id
+        or definition.version != inputs.strategy_version
+        or thaw(definition.parameters) != thaw(inputs.parameters)
+    ):
+        raise TraceUnavailable(TraceUnavailableReason.STRATEGY_IDENTITY_MISMATCH)
+
+    try:
+        return await StrategyDefinitionResolver(
+            _PinnedDefinitionReader(definitions, definition), registry
+        ).resolve(inputs.strategy_definition_id, inputs.strategy_version)
+    except (KeyError, ValueError) as error:
+        raise TraceUnavailable(TraceUnavailableReason.STRATEGY_IDENTITY_MISMATCH) from error
+
+
+async def trace_experiment(
+    inputs: ExperimentInput,
+    candles: Sequence[Candle],
+    definitions: DefinitionReader,
+    registry: StrategyRegistry,
+) -> HistoricalTrace:
+    """Replay signals only when the stored experiment identity still matches."""
+    _verify_engine_provenance(inputs)
+    _verify_dataset(inputs, candles)
+    strategy = await _resolve_strategy(inputs, definitions, registry)
+    points: list[TracePoint] = []
+    interval = timedelta(minutes=TIMEFRAME_MINUTES[inputs.timeframe])
+
+    def record_signal(index: int, context: StrategyContext, signal: Signal) -> None:
+        candle = candles[index]
+        next_candle = candles[index + 1]
+        open_time = candle.open_time.astimezone(UTC)
+        points.append(
+            TracePoint(
+                candle_open_time=open_time,
+                signal_close_time=open_time + interval,
+                next_open_time=next_candle.open_time.astimezone(UTC),
+                signal=signal,
+                indicators=MappingProxyType(dict(context.indicators or {})),
+                position=context.position,
+            )
+        )
+
+    observer: SignalObserver = record_signal
+    try:
+        simulate(
+            list(candles),
+            strategy,
+            initial_equity=inputs.initial_equity,
+            fees_bps=inputs.fees_bps,
+            slippage_bps=inputs.slippage_bps,
+            on_signal=observer,
+        )
+    except (KeyError, ValueError) as error:
+        raise TraceUnavailable(TraceUnavailableReason.INCOMPLETE_HISTORY) from error
+
+    return HistoricalTrace(
+        symbol=inputs.symbol,
+        timeframe=inputs.timeframe,
+        dataset_start=inputs.dataset_start.astimezone(UTC),
+        dataset_end=inputs.dataset_end.astimezone(UTC),
+        dataset_hash=inputs.dataset_hash,
+        points=tuple(points),
+    )

@@ -107,6 +107,47 @@ describe("same-origin API routing", () => {
     ]);
   });
 
+  it("forwards only the selected trace request, status, and page routes", async () => {
+    const received = [];
+    const api = createHttpServer((request, response) => {
+      received.push({ method: request.method, url: request.url });
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end('{"status":"available"}');
+    });
+    const apiPort = await listen(api);
+    const web = createWebServer(`http://127.0.0.1:${apiPort}`);
+    const webPort = await listen(web);
+    const trace = `/api/experiments/11111111-1111-4111-8111-111111111142/trace`;
+
+    const requested = await fetch(`http://127.0.0.1:${webPort}${trace}`, {
+      method: "POST",
+    });
+    const status = await fetch(`http://127.0.0.1:${webPort}${trace}`);
+    const page = await fetch(`http://127.0.0.1:${webPort}${trace}/pages/25`);
+    const writePage = await fetch(
+      `http://127.0.0.1:${webPort}${trace}/pages/25`,
+      { method: "POST" },
+    );
+    const malformedPage = await fetch(
+      `http://127.0.0.1:${webPort}${trace}/pages/-1`,
+    );
+    const unrelated = await fetch(
+      `http://127.0.0.1:${webPort}${trace}/pages/1/extra`,
+    );
+
+    expect(requested.status).toBe(200);
+    expect(status.status).toBe(200);
+    expect(page.status).toBe(200);
+    expect(writePage.status).toBe(405);
+    expect(malformedPage.status).toBe(404);
+    expect(unrelated.status).toBe(404);
+    expect(received).toEqual([
+      { method: "POST", url: `${trace}` },
+      { method: "GET", url: `${trace}` },
+      { method: "GET", url: `${trace}/pages/25` },
+    ]);
+  });
+
   it("does not proxy unrelated API routes or write methods", async () => {
     const api = createHttpServer((_request, response) => {
       response.writeHead(200).end("upstream reached");

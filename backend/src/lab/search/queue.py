@@ -6,13 +6,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from math import isfinite
-from typing import cast
+from typing import TYPE_CHECKING, cast
 from uuid import UUID, uuid4
 
 from psycopg import AsyncConnection
 from psycopg.types.json import Json
 
-JOB_CLASSES = ("search_step", "candidate_evaluation")
+if TYPE_CHECKING:
+    from lab.trace.queue import TraceBuildJob
+
+JOB_CLASSES = ("search_step", "candidate_evaluation", "trace_build")
 LEASE_SECONDS = 30
 MAX_ATTEMPTS = 3
 RETRY_DELAYS_SECONDS = {1: 5, 2: 30}
@@ -314,12 +317,18 @@ class PostgresJobQueue:
         *,
         now: datetime | None = None,
         run_id: UUID | None = None,
-    ) -> Job | None:
+    ) -> Job | TraceBuildJob | None:
         if not worker_id or len(worker_id) > 128:
             raise ValueError("worker_id must contain 1 to 128 characters")
         claimed_at = now or datetime.now(UTC)
         async with self._connection.transaction():
             await self._reclaim_expired(claimed_at, run_id=run_id)
+            if run_id is None:
+                from lab.trace.queue import PostgresTraceQueue
+
+                await PostgresTraceQueue(self._connection).reclaim_expired_in_transaction(
+                    now=claimed_at
+                )
             cursor = await self._connection.execute(
                 "SELECT last_job_class FROM queue_dispatch_state WHERE id = 1 FOR UPDATE"
             )
@@ -333,6 +342,21 @@ class PostgresJobQueue:
                 classes = JOB_CLASSES[index + 1 :] + JOB_CLASSES[: index + 1]
 
             for job_class in classes:
+                if job_class == "trace_build":
+                    if run_id is not None:
+                        continue
+                    from lab.trace.queue import PostgresTraceQueue
+
+                    trace_job = await PostgresTraceQueue(self._connection).claim_in_transaction(
+                        worker_id, now=claimed_at
+                    )
+                    if trace_job is None:
+                        continue
+                    await self._connection.execute(
+                        "UPDATE queue_dispatch_state SET last_job_class = %s WHERE id = 1",
+                        (job_class,),
+                    )
+                    return trace_job
                 cursor = await self._connection.execute(
                     """
                     SELECT job.id, job.run_id, job.job_class, job.candidate_index, job.payload,
