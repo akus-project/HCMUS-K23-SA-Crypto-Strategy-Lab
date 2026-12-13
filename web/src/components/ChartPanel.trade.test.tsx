@@ -14,9 +14,16 @@ vi.mock("lightweight-charts", () => ({
   HistogramSeries: {},
   createSeriesMarkers: () => ({ setMarkers, detach: vi.fn() }),
   createChart: () => ({
-    addSeries: () => ({ setData: vi.fn(), update: vi.fn() }),
+    addSeries: () => ({
+      applyOptions: vi.fn(),
+      setData: vi.fn(),
+      update: vi.fn(),
+    }),
     priceScale: () => ({ applyOptions: vi.fn() }),
-    timeScale: () => ({ applyOptions: applyTimeOptions }),
+    timeScale: () => ({
+      applyOptions: applyTimeOptions,
+      fitContent: vi.fn(),
+    }),
     remove: vi.fn(),
   }),
 }));
