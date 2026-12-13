@@ -180,8 +180,8 @@ services:
         condition: service_completed_successfully
       api:
         condition: service_healthy
-      worker:
-        condition: service_healthy
+      # Integration tests drive worker lifecycle themselves; a background
+      # worker would claim their queue fixtures.
       web:
         condition: service_healthy
     read_only: true

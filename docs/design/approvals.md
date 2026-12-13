@@ -78,6 +78,55 @@ UI approval gate remained `changes-requested`; it was not approval to implement 
   changes-requested` gate. Unmapped trades must not be placed on unrelated
   candles.
 
+### Historical experiment overlays — chart-only approval
+
+- Approved by: Khoa (repository owner), explicitly selected “Approve overlay
+  design” on 2026-12-12 at 14:50 ICT.
+- Review captures shown for this decision: `realtime-overlays-matching.png`,
+  `realtime-overlays-context-mismatch.png`, and
+  `realtime-overlays-series-unavailable.png` from the offline
+  `issue12-overlays-preview/preview/exports/` set.
+- Scope: chart overlays and inspector, including matching, context-mismatch,
+  and unavailable states.
+- Not approved: demo controls, illustrative overlays on unrelated charts,
+  broader UI work, task 3.3 completion, or global UI approval. The global
+  `x-ui-approval` remains `changes-requested`. A public trace API requires its
+  own contract review and approval.
+
+#### Historical trace data scope — 90 days selected
+
+- On 2026-12-12 at 16:31 ICT, Khoa selected “Support 90 days before shipping”
+  for issue 12 / task 3.3.
+- Scope decision: replace the rejected one-day proposal with the complete
+  default BTCUSDT 5m range, 2026-01-01T00:00:00Z through
+  2026-03-31T23:55:00Z inclusive: exactly 25,920 final candles, only when
+  the full stored sequence and its recorded dataset hash are verified.
+- This is a data-range decision only. It does not approve the proposed API
+  contract, any endpoint, worker/queue change, schema or migration, proxy
+  change, or production UI implementation. The later local implementation
+  approval below is separate. The chart-only visual approval above and global
+  `x-ui-approval: changes-requested` status remain unchanged.
+
+### Selected historical trace — isolated local implementation
+
+- Approved by: Khoa (repository owner), explicitly at 19:43 ICT on 2026-12-12.
+  No approval ID was supplied.
+- Scope: implement and verify the selected-experiment trace for the exact
+  25,920-candle BTCUSDT/5m range above, using the bounded worker, immutable
+  paged storage/API, provenance checks, and viewport-first chart behavior in
+  `docs/design/review/historical-overlay-trace-api-contract.md`. This includes
+  isolated real-Binance-data and browser acceptance.
+- UI reference: the existing Figma-importable
+  `docs/design/mockups/crypto-strategy-lab-v0.2.html`, component/state sheet
+  `docs/design/mockups/crypto-strategy-lab-v0.2-spec.html`, and
+  `docs/design/mockups/design-tokens-v0.2.json`; the historical overlay
+  matching, mismatch, and unavailable captures are listed above.
+- Limits: approval is for this isolated local implementation and acceptance
+  only. It does not authorize production/shared databases or volumes, live
+  deployment, merge, unrelated UI work, completion of task 3.3, or changing
+  the global `x-ui-approval: changes-requested` status. Do not commit the
+  downloaded market-data fixture.
+
 ### Discovery reorganization and shared compact headers — awaiting review
 
 - Owner feedback: the spacing-only revision still made each component too small to read
