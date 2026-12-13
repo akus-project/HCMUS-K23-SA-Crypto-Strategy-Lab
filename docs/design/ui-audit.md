@@ -15,9 +15,9 @@ system supersedes the dark v0.1 direction described below. The UI pack lives und
 is historical.
 
 The latest full UI review is [ui-review-v0.2.md](review/ui-review-v0.2.md). Its legibility,
-metadata, interaction, and responsive refinements await approval. Only the light
-four-chart base in draft PR #30 was separately approved as a partial implementation
-on 2026-12-12; see [approvals.md](approvals.md).
+metadata, interaction, and responsive refinements were approved on 2026-12-13;
+see the current record in [approvals.md](approvals.md). Earlier scoped approvals
+remain documented there as history.
 
 ## Verdict
 

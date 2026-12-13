@@ -83,6 +83,51 @@ export function App() {
   const [charts, setCharts] = useState<ChartContext[]>(() =>
     DEFAULT_CHART_CONTEXTS.map((chart) => ({ ...chart })),
   );
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const [commandFilter, setCommandFilter] = useState("");
+  const commandDialog = useRef<HTMLDialogElement>(null);
+  const commandInput = useRef<HTMLInputElement>(null);
+  const commandTrigger = useRef<HTMLButtonElement>(null);
+  const detailsDialog = useRef<HTMLDialogElement>(null);
+  const detailsTrigger = useRef<HTMLButtonElement>(null);
+  const contextTrigger = useRef<HTMLButtonElement>(null);
+  const contextClose = useRef<HTMLButtonElement>(null);
+  const openCommand = useCallback(() => {
+    setCommandFilter("");
+    if (!commandDialog.current?.open) commandDialog.current?.showModal();
+    commandInput.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        openCommand();
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [openCommand]);
+
+  useEffect(() => {
+    if (inspectorOpen && activeView === "realtime")
+      contextClose.current?.focus();
+  }, [inspectorOpen, activeView]);
+
+  function closeContext() {
+    setInspectorOpen(false);
+    contextTrigger.current?.focus();
+  }
+
+  function closeCommand() {
+    commandDialog.current?.close();
+    commandTrigger.current?.focus();
+  }
+
+  function closeDetails() {
+    detailsDialog.current?.close();
+    detailsTrigger.current?.focus();
+  }
   const [feedConnected, setFeedConnected] = useState(false);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
   const [liveCandles, setLiveCandles] = useState<Record<number, Candle | null>>(
@@ -178,6 +223,7 @@ export function App() {
     clearTrade();
     setTraceSnapshot(null);
     navigateTo("realtime");
+    setInspectorOpen(true);
     if (!matchingChart) {
       setActiveTrace({
         chartId: targetChart.id,
@@ -445,94 +491,67 @@ export function App() {
 
   return (
     <div className="app">
-      <aside className="rail" aria-label="Primary navigation">
-        <div className="brand" aria-hidden="true">
-          <Icon name="bars" />
-        </div>
-        <button
-          className={`rail-item${activeView === "realtime" ? " active" : ""}`}
-          type="button"
-          aria-current={activeView === "realtime" ? "page" : undefined}
-          onClick={() => navigateTo("realtime")}
-        >
-          <Icon name="candles" />
-          <span>Realtime</span>
-        </button>
-        <button
-          className={`rail-item${activeView === "discovery" ? " active" : ""}`}
-          type="button"
-          aria-current={activeView === "discovery" ? "page" : undefined}
-          onClick={() => navigateTo("discovery")}
-        >
-          <Icon name="spark" />
-          <span>Discovery</span>
-        </button>
-        <button className="rail-item" type="button" disabled>
-          <Icon name="bars" />
-          <span>Backtest</span>
-        </button>
-        <button className="rail-item" type="button" disabled>
-          <Icon name="news" />
-          <span>News</span>
-        </button>
-        <div className="rail-spacer" />
-        <button className="rail-item" type="button" disabled>
-          <Icon name="settings" />
-          <span>Settings</span>
-        </button>
-      </aside>
-
       <div className="shell">
-        <header className="topbar">
-          <div className="crumb">
+        <header className="command-bar">
+          <div className="brand">
+            <Icon name="bars" />
             <span>Crypto Strategy Lab</span>
-            <span className="sep" aria-hidden="true">
-              /
-            </span>
-            <strong>
-              {activeView === "discovery" ? "Discovery" : "Realtime"}
-            </strong>
           </div>
-          <div className="top-meta">
-            {activeView === "realtime" && (
-              <>
-                <span className="status">
-                  <span
-                    className={`dot${feedConnected ? " live" : " offline"}`}
-                    aria-hidden="true"
-                  />
-                  {feedConnected ? "Feed connected" : "Feed disconnected"}
-                </span>
-                <span className="clock">{charts.length} charts</span>
-              </>
-            )}
-          </div>
+          <nav className="mode-tabs" aria-label="Workspace">
+            <button
+              className={`mode${activeView === "realtime" ? " active" : ""}`}
+              type="button"
+              aria-current={activeView === "realtime" ? "page" : undefined}
+              onClick={() => navigateTo("realtime")}
+            >
+              <Icon name="candles" /> Realtime <span className="count">4</span>
+            </button>
+            <button
+              className={`mode${activeView === "discovery" ? " active" : ""}`}
+              type="button"
+              aria-current={activeView === "discovery" ? "page" : undefined}
+              onClick={() => navigateTo("discovery")}
+            >
+              <Icon name="spark" /> Discovery
+            </button>
+            <button className="mode" type="button" disabled>
+              <Icon name="bars" /> Backtest
+            </button>
+            <button className="mode" type="button" disabled>
+              <Icon name="news" /> News
+            </button>
+          </nav>
+          <button
+            className="command-search"
+            type="button"
+            ref={commandTrigger}
+            aria-haspopup="dialog"
+            onClick={openCommand}
+          >
+            Go to workspace <kbd aria-hidden="true">Ctrl / ⌘ K</kbd>
+          </button>
+          <span className="feed-state">
+            {feedConnected ? "Feed connected" : "Feed disconnected"}
+          </span>
         </header>
-
-        <nav className="tabs" aria-label="Workspace">
+        <div className="context-bar" aria-label="Active research context">
+          <strong>
+            {activeView === "realtime" ? "Realtime" : "Discovery"}
+          </strong>
+          <span>
+            {activeView === "realtime"
+              ? "Four independent market contexts"
+              : "Completed experiments · context filters below"}
+          </span>
           <button
-            className={`tab${activeView === "realtime" ? " active" : ""}`}
             type="button"
-            aria-current={activeView === "realtime" ? "page" : undefined}
-            onClick={() => navigateTo("realtime")}
+            ref={detailsTrigger}
+            aria-haspopup="dialog"
+            onClick={() => detailsDialog.current?.showModal()}
           >
-            Realtime <span className="count">4</span>
+            Details
           </button>
-          <button
-            className={`tab${activeView === "discovery" ? " active" : ""}`}
-            type="button"
-            aria-current={activeView === "discovery" ? "page" : undefined}
-            onClick={() => navigateTo("discovery")}
-          >
-            Discovery
-          </button>
-          <button className="tab" type="button" disabled>
-            Backtest
-          </button>
-          <button className="tab" type="button" disabled>
-            News
-          </button>
-        </nav>
+        </div>
 
         {activeView === "discovery" ? (
           <Discovery
@@ -548,7 +567,22 @@ export function App() {
         ) : (
           <main className="content">
             <h1 className="sr-only">Crypto Strategy Lab realtime dashboard</h1>
-            <section className="workspace" aria-label="Realtime charts">
+            <section
+              className={`workspace${inspectorOpen ? " with-inspector" : ""}`}
+              aria-label="Realtime charts"
+            >
+              <div className="view-heading">
+                <h2>Realtime</h2>
+                <button
+                  type="button"
+                  ref={contextTrigger}
+                  aria-expanded={inspectorOpen}
+                  aria-controls="context-drawer"
+                  onClick={() => setInspectorOpen(!inspectorOpen)}
+                >
+                  Context
+                </button>
+              </div>
               <div className="chart-grid">
                 {charts.map((chart) => (
                   <ChartPanel
@@ -574,7 +608,23 @@ export function App() {
                 ))}
               </div>
 
-              <aside className="inspector" aria-label="Inspector">
+              <aside
+                hidden={!inspectorOpen}
+                id="context-drawer"
+                className="inspector"
+                aria-label="Inspector"
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") closeContext();
+                }}
+              >
+                <button
+                  className="text-button context-close"
+                  type="button"
+                  ref={contextClose}
+                  onClick={closeContext}
+                >
+                  Close context
+                </button>
                 {activeTrace ? (
                   <>
                     <div className="inspector-head">
@@ -800,6 +850,88 @@ export function App() {
           </main>
         )}
       </div>
+      <dialog
+        ref={commandDialog}
+        className="workspace-dialog"
+        aria-labelledby="command-title"
+        onCancel={(event) => {
+          event.preventDefault();
+          closeCommand();
+        }}
+      >
+        <div className="dialog-heading">
+          <h2 id="command-title">Go to workspace</h2>
+          <button type="button" onClick={closeCommand}>
+            Close commands
+          </button>
+        </div>
+        <input
+          type="search"
+          aria-label="Find workspace"
+          ref={commandInput}
+          value={commandFilter}
+          onChange={(event) => setCommandFilter(event.target.value)}
+        />
+        {(["Realtime", "Discovery"] as const)
+          .filter((view) =>
+            view.toLowerCase().includes(commandFilter.toLowerCase()),
+          )
+          .map((view) => (
+            <button
+              className="command-destination"
+              type="button"
+              key={view}
+              onClick={() => {
+                closeCommand();
+                navigateTo(view === "Realtime" ? "realtime" : "discovery");
+              }}
+            >
+              {view}
+            </button>
+          ))}
+        {!["realtime", "discovery"].some((view) =>
+          view.includes(commandFilter.toLowerCase()),
+        ) && <p role="status">No matching workspace.</p>}
+      </dialog>
+      <dialog
+        ref={detailsDialog}
+        className="workspace-dialog"
+        aria-labelledby="context-title"
+        onCancel={(event) => {
+          event.preventDefault();
+          closeDetails();
+        }}
+      >
+        <div className="dialog-heading">
+          <h2 id="context-title">Research context</h2>
+          <button type="button" onClick={closeDetails}>
+            Close details
+          </button>
+        </div>
+        {activeView === "realtime" ? (
+          <>
+            <p>Charts keep independent symbol and timeframe selections.</p>
+            <ul>
+              {charts.map((chart) => (
+                <li key={chart.id}>
+                  Chart {chart.id} · {chart.symbol} · {chart.timeframe}
+                </li>
+              ))}
+            </ul>
+            <p>
+              Source: Binance spot.{" "}
+              {feedConnected ? "Feed connected" : "Feed disconnected"}. Chart
+              labels report stale or unavailable data.
+            </p>
+          </>
+        ) : (
+          <p>
+            The leaderboard context filters define its symbol, timeframe, and
+            dataset window. Select a result to inspect its recorded inputs,
+            metrics, trades, and historical trace.
+          </p>
+        )}
+      </dialog>
     </div>
   );
 }

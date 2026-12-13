@@ -1,10 +1,32 @@
 # UI approval record
 
-The full UI gate is closed until this file records an explicit approval for that scope.
+The full UI gate is open for the version and revisions recorded below.
 
-Current status: **changes-requested** — chart-only approval does not open the
-full UI v0.2 implementation gate
+Current status: **approved** — UI v0.2 and its listed revisions approved on 2026-12-13
 Current implementation target: **UI v0.2**
+
+## Approval on 2026-12-13
+
+- Approved by: Repository owner (in-chat response: "approve").
+- Scope: UI v0.2, including the Discovery and compact-header refinements, full UI
+  review, interaction flows, motion studies, UX revision, and consistency fixes below.
+- Mockup: [UI v0.2](mockups/crypto-strategy-lab-v0.2.html).
+- Components: [component/state sheet](mockups/crypto-strategy-lab-v0.2-spec.html).
+- Supplements: [flows](mockups/crypto-strategy-lab-v0.2-flows.html),
+  [motion](mockups/crypto-strategy-lab-v0.2-motion.html), and
+  [UX revision](mockups/crypto-strategy-lab-v0.2-ux.html).
+- Tokens: [design tokens](mockups/design-tokens-v0.2.json).
+- This supersedes the earlier pending visual-review statuses below. Capability specs
+  still own behavior; approval does not complete implementation tasks or CI gates.
+- The owner also approved an experiment-overlay response extension in chat. After
+  discovering the independently merged historical trace implementation, the owner
+  explicitly selected "Port the remaining UI changes onto main, using its existing
+  trace API". That later decision supersedes the alternative response extension:
+  retain the bounded, immutable trace contract in
+  [the trace API design](review/historical-overlay-trace-api-contract.md).
+  No second overlay API or replay in the experiment-detail handler is introduced.
+
+The dated decisions below are historical records of their original approval scope.
 
 On 2026-12-10, the owner explicitly requested design-folder cleanup and merging PR #22
 into `main`. This authorized merging the design artifacts while the separate production
@@ -13,7 +35,7 @@ UI approval gate remained `changes-requested`; it was not approval to implement 
 | Version | Status | Approved by | Date | Mockup | Notes |
 |---|---|---|---|---|---|
 | v0.1 | approved (historical) | Repository owner (in-chat approval) | 2026-11-25 | Removed after v0.2 approval; see Git history | Initial dark direction; implemented realtime slice |
-| v0.2 | changes-requested (chart-only exception below) | Repository owner (original in-chat approval) | 2026-12-08 | `docs/design/mockups/crypto-strategy-lab-v0.2.html` | Original direction approved; full review set and other UI remain unapproved |
+| v0.2 | approved | Repository owner (in-chat approval) | 2026-12-13 | `docs/design/mockups/crypto-strategy-lab-v0.2.html` | Current mockup and listed revisions approved; narrower earlier decisions retained below |
 
 ## UI v0.2 — chart-only approval; full gate remains closed
 

@@ -7,6 +7,33 @@ with indicators and strategy signals overlaid.
 
 ## ADDED Requirements
 
+### Requirement: Workspace navigation and context disclosure
+
+The system SHALL provide keyboard-accessible navigation between available workspaces
+and disclose each chart's independent market context. Inspecting or closing context
+details SHALL NOT reset chart selections or the selected historical experiment.
+
+#### Scenario: Find an available workspace
+
+- **GIVEN** a workspace is open
+- **WHEN** the user opens workspace commands and filters by a workspace name
+- **THEN** matching available destinations are shown, or an explicit empty result is shown
+- **AND** selecting a destination changes the workspace without a page reload
+
+#### Scenario: Inspect independent contexts
+
+- **GIVEN** the four charts have different symbol or timeframe selections
+- **WHEN** the user opens context details
+- **THEN** all four actual selections are disclosed without changing any chart
+- **AND** dismissing the disclosure returns keyboard focus to its trigger
+
+#### Scenario: Close the context inspector
+
+- **GIVEN** the context inspector is open
+- **WHEN** the user closes it or presses Escape within it
+- **THEN** the inspector is hidden and keyboard focus returns to its trigger
+- **AND** chart selections and the selected historical experiment are preserved
+
 ### Requirement: Four independent charts
 
 The system SHALL display up to four charts at the same time, and each chart SHALL have an
