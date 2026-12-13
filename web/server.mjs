@@ -29,18 +29,30 @@ export function createWebServer(
     }
     const pathname = incomingUrl.pathname;
 
+    const traceRequest = /^\/api\/experiments\/[A-Za-z0-9-]+\/trace$/.test(
+      pathname,
+    );
+    const traceRead =
+      /^\/api\/experiments\/[A-Za-z0-9-]+\/trace(?:\/pages\/\d+)?$/.test(
+        pathname,
+      );
     const allowedApiRead =
       pathname === "/api/candles" ||
       pathname === "/api/leaderboard" ||
-      /^\/api\/experiments\/[A-Za-z0-9-]+(?:\/trades)?$/.test(pathname);
+      /^\/api\/experiments\/[A-Za-z0-9-]+(?:\/trades)?$/.test(pathname) ||
+      traceRead;
     if (pathname.startsWith("/api/") && allowedApiRead) {
-      if (request.method !== "GET") {
-        response.writeHead(405, { Allow: "GET" }).end();
+      const allowedMethods = traceRequest ? ["GET", "POST"] : ["GET"];
+      if (!allowedMethods.includes(request.method)) {
+        response.writeHead(405, { Allow: allowedMethods.join(", ") }).end();
         return;
       }
       const upstream = proxyRequest(
         new URL(`${incomingUrl.pathname}${incomingUrl.search}`, api),
-        { method: "GET", headers: { accept: request.headers.accept ?? "*/*" } },
+        {
+          method: request.method,
+          headers: { accept: request.headers.accept ?? "*/*" },
+        },
         (upstreamResponse) => {
           response.writeHead(
             upstreamResponse.statusCode ?? 502,
