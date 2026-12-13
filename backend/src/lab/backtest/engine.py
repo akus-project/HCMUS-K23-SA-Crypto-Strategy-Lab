@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from math import isfinite
@@ -10,7 +11,15 @@ from lab.backtest.indicators import indicator_snapshots
 from lab.market.history import select_complete_range
 from lab.market.models import Candle
 from lab.market.scope import TIMEFRAME_MINUTES, validate_market_request
-from lab.strategy.domain import MarketCandle, Signal, Strategy, StrategyContext
+from lab.strategy.domain import (
+    MarketCandle,
+    Signal,
+    Strategy,
+    StrategyContext,
+    _CandleHistoryView,
+)
+
+SignalObserver = Callable[[int, StrategyContext, Signal], None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +59,7 @@ def simulate(
     initial_equity: float,
     fees_bps: float,
     slippage_bps: float,
+    on_signal: SignalObserver | None = None,
 ) -> Simulation:
     if len(candles) < 2:
         raise ValueError("backtest requires at least two candles")
@@ -147,15 +157,18 @@ def simulate(
             )
         equity_curve.append(equity_at_close)
         if index < len(candles) - 1:
-            pending = strategy.analyze(
-                StrategyContext(
-                    first.symbol,
-                    first.timeframe,
-                    tuple(context_candles),
-                    indicators=indicators[index],
-                    position=position.side if position is not None else None,
-                )
+            context = StrategyContext(
+                first.symbol,
+                first.timeframe,
+                _CandleHistoryView(context_candles, len(context_candles))
+                if on_signal is not None
+                else tuple(context_candles),
+                indicators=indicators[index],
+                position=position.side if position is not None else None,
             )
+            pending = strategy.analyze(context)
             if not isinstance(pending, Signal):
                 raise ValueError("strategy must produce a valid signal")
+            if on_signal is not None:
+                on_signal(index, context, pending)
     return Simulation(tuple(trades), tuple(equity_curve), initial_equity)
