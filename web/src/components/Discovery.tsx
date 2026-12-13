@@ -5,6 +5,7 @@ import {
   isSupportedTimeframe,
 } from "../market/chartContext";
 import type { SelectedTrade, StoredTrade } from "../market/marketData";
+import type { TraceIdentity } from "../market/traceData";
 
 type SortMetric =
   "score" | "total_return" | "win_rate" | "max_drawdown" | "sharpe_ratio";
@@ -42,6 +43,9 @@ type ExperimentDetails = {
     strategy_definition_id: string;
     strategy_version: number;
     parameters: Record<string, unknown>;
+    initial_equity: number;
+    fees_bps: number;
+    slippage_bps: number;
     seed: number | null;
     engine_version: string;
     code_revision: string;
@@ -116,9 +120,16 @@ async function readJson<T>(response: Response): Promise<T> {
 interface DiscoveryProps {
   onViewTrade?: (trade: SelectedTrade) => void;
   onClearTrade?: () => void;
+  onClearTrace?: () => void;
+  onViewTrace?: (identity: TraceIdentity) => void;
 }
 
-export function Discovery({ onViewTrade, onClearTrade }: DiscoveryProps) {
+export function Discovery({
+  onViewTrade,
+  onClearTrade,
+  onClearTrace,
+  onViewTrace,
+}: DiscoveryProps) {
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState("5m");
   const [start, setStart] = useState(DEFAULT_START);
@@ -182,6 +193,7 @@ export function Discovery({ onViewTrade, onClearTrade }: DiscoveryProps) {
           setStoredTrades(null);
           setSelectedTradeIndex(null);
           onClearTrade?.();
+          onClearTrace?.();
         }
         setError(null);
       } catch (cause) {
@@ -189,6 +201,7 @@ export function Discovery({ onViewTrade, onClearTrade }: DiscoveryProps) {
         setStoredTrades(null);
         setSelectedTradeIndex(null);
         onClearTrade?.();
+        onClearTrace?.();
         setError(
           cause instanceof Error ? cause.message : "Unable to load leaderboard",
         );
@@ -196,7 +209,7 @@ export function Discovery({ onViewTrade, onClearTrade }: DiscoveryProps) {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [onClearTrade],
+    [onClearTrade, onClearTrace],
   );
 
   useEffect(() => {
@@ -355,6 +368,7 @@ export function Discovery({ onViewTrade, onClearTrade }: DiscoveryProps) {
   function selectExperiment(id: string | null) {
     if (id !== selectedId || id === null) {
       onClearTrade?.();
+      onClearTrace?.();
       setStoredTrades(null);
       setSelectedTradeIndex(null);
       setDetails(null);
@@ -392,6 +406,18 @@ export function Discovery({ onViewTrade, onClearTrade }: DiscoveryProps) {
     if (rightValue === null) return -1;
     return (sortBy === "max_drawdown" ? 1 : -1) * (leftValue - rightValue);
   });
+  const traceIdentity: TraceIdentity | null =
+    details &&
+    details.id === selectedId &&
+    isSupportedSymbol(details.inputs.symbol) &&
+    isSupportedTimeframe(details.inputs.timeframe)
+      ? {
+          ...details.inputs,
+          id: details.id,
+          symbol: details.inputs.symbol,
+          timeframe: details.inputs.timeframe,
+        }
+      : null;
 
   return (
     <main className="content discovery-content">
@@ -644,6 +670,21 @@ export function Discovery({ onViewTrade, onClearTrade }: DiscoveryProps) {
                 <dd>{details.inputs.code_revision}</dd>
               </div>
             </dl>
+          )}
+          {traceIdentity && (
+            <div className="trace-action">
+              <button
+                className="button"
+                type="button"
+                onClick={() => onViewTrace?.(traceIdentity)}
+              >
+                Build and view historical trace
+              </button>
+              <span>
+                Requests this experiment only; its stored dataset and strategy
+                inputs are unchanged.
+              </span>
+            </div>
           )}
           {details && tradeError && <p role="alert">{tradeError}</p>}
           {detailLoading && <p role="status">Loading stored trades…</p>}
