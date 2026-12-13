@@ -54,6 +54,12 @@ def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
                 has_table_privilege(current_user, 'queue_dispatch_state', 'UPDATE')
             """
         ).fetchone()
+        news_grants = connection.execute(
+            "SELECT has_table_privilege(current_user, 'news_items', 'SELECT'), "
+            "has_table_privilege(current_user, 'news_items', 'INSERT'), "
+            "has_table_privilege(current_user, 'news_items', 'UPDATE'), "
+            "has_table_privilege(current_user, 'news_items', 'DELETE')"
+        ).fetchone()
 
     assert {table[0] for table in tables} == {
         "strategy_definitions",
@@ -70,12 +76,14 @@ def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
         "trace_point_pages",
         "trace_staging_pages",
         "trace_storage_budget",
+        "news_items",
     }
-    assert applied_revisions == [("0007_historical_trace",)]
+    assert applied_revisions == [("0008_news_metadata",)]
     assert is_superuser is False
     assert can_create_public_objects is False
     assert table_owner == "lab_migrator"
     assert trace_grants == (True, True, True, True, True, False, True, True, True)
+    assert news_grants == (True, True, False, False)
 
 
 def test_api_service_reports_liveness_and_database_readiness() -> None:

@@ -52,13 +52,13 @@ format:
 	@$(WEB) sh -c 'npm ci && npm run format'
 
 lint:
-	@$(TOOLS) /app/.venv/bin/ruff check --cache-dir /tmp/ruff-cache /workspace/backend/src /workspace/backend/tests /workspace/scripts
-	@$(TOOLS) /app/.venv/bin/ruff format --check --cache-dir /tmp/ruff-cache /workspace/backend/src /workspace/backend/tests /workspace/scripts
+	@$(TOOLS) /app/.venv/bin/ruff check --cache-dir /tmp/ruff-cache /workspace/backend/src /workspace/backend/sec_news /workspace/backend/tests /workspace/scripts
+	@$(TOOLS) /app/.venv/bin/ruff format --check --cache-dir /tmp/ruff-cache /workspace/backend/src /workspace/backend/sec_news /workspace/backend/tests /workspace/scripts
 	@$(TOOLS) /app/.venv/bin/lint-imports --cache-dir /tmp/import-linter-cache
 	@$(COMPOSE) build web
 
 typecheck:
-	@$(TOOLS) /app/.venv/bin/mypy --cache-dir /tmp/mypy-cache /workspace/backend/src /workspace/scripts
+	@$(TOOLS) /app/.venv/bin/mypy --cache-dir /tmp/mypy-cache /workspace/backend/src /workspace/backend/sec_news /workspace/scripts
 	@$(COMPOSE) build web
 
 security:
