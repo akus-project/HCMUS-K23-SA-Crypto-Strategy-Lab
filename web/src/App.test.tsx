@@ -61,6 +61,12 @@ afterEach(() => {
 
 beforeEach(() => {
   chartTimeScales.length = 0;
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute("open");
+  };
   window.history.replaceState(null, "", "/");
   vi.stubGlobal(
     "fetch",
@@ -86,6 +92,79 @@ beforeEach(() => {
 });
 
 describe("realtime dashboard", () => {
+  it("uses one workspace navigation and opens a filtered command dialog by keyboard", () => {
+    render(<App />);
+
+    expect(screen.getAllByRole("navigation")).toHaveLength(1);
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    const dialog = screen.getByRole("dialog", { name: "Go to workspace" });
+    const filter = within(dialog).getByRole("searchbox", {
+      name: "Find workspace",
+    });
+    expect(filter).toHaveFocus();
+    fireEvent.change(filter, { target: { value: "disc" } });
+    expect(
+      within(dialog).queryByRole("button", { name: /Realtime/ }),
+    ).toBeNull();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Discovery" }));
+
+    expect(dialog).not.toBeVisible();
+    expect(window.location.hash).toBe("#discovery/leaderboard");
+    expect(
+      screen.getByRole("button", { name: "Go to workspace" }),
+    ).toHaveFocus();
+    fireEvent.keyDown(window, { key: "k", metaKey: true });
+    expect(filter).toHaveValue("");
+    fireEvent.change(filter, { target: { value: "unavailable" } });
+    expect(within(dialog).getByRole("status")).toHaveTextContent(
+      "No matching workspace.",
+    );
+    fireEvent(dialog, new Event("cancel", { bubbles: true, cancelable: true }));
+    expect(dialog).not.toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Go to workspace" }),
+    ).toHaveFocus();
+  });
+
+  it("discloses actual independent contexts without changing any chart", () => {
+    render(<App />);
+    fireEvent.change(getSymbolSelect(1), { target: { value: "ETHUSDT" } });
+    const trigger = screen.getByRole("button", { name: "Details" });
+    fireEvent.click(trigger);
+    const dialog = screen.getByRole("dialog", { name: "Research context" });
+
+    expect(within(dialog).getByText("Chart 1 · ETHUSDT · 5m")).toBeVisible();
+    expect(within(dialog).getByText("Chart 2 · BTCUSDT · 15m")).toBeVisible();
+    expect(within(dialog).getByText("Chart 3 · ETHUSDT · 1h")).toBeVisible();
+    expect(within(dialog).getByText("Chart 4 · ETHUSDT · 4h")).toBeVisible();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Close details" }),
+    );
+    expect(trigger).toHaveFocus();
+    expect(getSymbolSelect(2)).toHaveValue("BTCUSDT");
+    fireEvent.click(trigger);
+    fireEvent(dialog, new Event("cancel", { bubbles: true, cancelable: true }));
+    expect(dialog).not.toBeVisible();
+    expect(trigger).toHaveFocus();
+  });
+
+  it("collapses the inspector and returns keyboard focus without resetting charts", () => {
+    render(<App />);
+    const trigger = screen.getByRole("button", { name: "Context" });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(
+      screen.queryByRole("complementary", { name: "Inspector" }),
+    ).toBeNull();
+    fireEvent.click(trigger);
+    const inspector = screen.getByRole("complementary", { name: "Inspector" });
+    expect(screen.getByRole("button", { name: "Close context" })).toHaveFocus();
+    fireEvent.keyDown(inspector, { key: "Escape" });
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getAllByRole("article")).toHaveLength(4);
+    expect(getSymbolSelect(1)).toHaveValue("BTCUSDT");
+  });
+
   it("navigates from an actual stored trade and clears only the matching chart selection", async () => {
     const id = "11111111-1111-4111-8111-111111111142";
     const trade = {
@@ -394,6 +473,16 @@ describe("realtime dashboard", () => {
     ).toBe(true);
     expect(await screen.findByText("Engine indicators")).toBeVisible();
     expect(await screen.findByText("sma_9")).toBeVisible();
+    const traceRequests = received.filter((item) =>
+      item.path.includes("/trace"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close context" }));
+    expect(panels[0]).toHaveTextContent("Historical");
+    fireEvent.click(screen.getByRole("button", { name: "Context" }));
+    expect(await screen.findByText("sma_9")).toBeVisible();
+    expect(received.filter((item) => item.path.includes("/trace"))).toEqual(
+      traceRequests,
+    );
 
     const userViewport = { from: 1_774_982_400, to: 1_775_068_800 };
     traceTimeScale.setVisibleRange(userViewport);
@@ -518,7 +607,12 @@ describe("realtime dashboard", () => {
   it("opens the Discovery leaderboard without reloading the page", async () => {
     render(<App />);
 
-    fireEvent.click(screen.getAllByRole("button", { name: /discovery/i })[1]);
+    fireEvent.click(
+      within(screen.getByRole("navigation", { name: "Workspace" })).getByRole(
+        "button",
+        { name: "Discovery" },
+      ),
+    );
 
     expect(
       await screen.findByRole("heading", { name: "Discovery" }),

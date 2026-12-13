@@ -427,23 +427,52 @@ subscription/account chrome. The audit and screen blueprints live in
 `docs/design/mockups/crypto-strategy-lab-v0.2.html`, the component and state sheet is
 `docs/design/mockups/crypto-strategy-lab-v0.2-spec.html`, the approval record is
 `docs/design/approvals.md`, and the change's `.openspec.yaml` carries
-`x-ui-approval: changes-requested` and `x-ui-version: v0.2`. On 2026-12-12
+`x-ui-approval: approved` and `x-ui-version: v0.2`. The owner approved the current
+mockup and its listed revisions on 2026-12-13. The dated narrow approvals below
+describe their historical scope. On 2026-12-12
 at 10:50 ICT, the owner approved only the light v0.2 four-chart base in draft
 PR #30 as a partial implementation. This scoped exception is recorded in
 `docs/design/approvals.md`; it does not open the global UI gate, approve
 trade markers or indicator/strategy overlays, or complete task 3.3. The subsequent
 Discovery full-height workspace, compact headers, and refinements in
-`docs/design/review/ui-review-v0.2.md` await approval as recorded in
+`docs/design/review/ui-review-v0.2.md` are approved as recorded in
 `docs/design/approvals.md`; the measured implementation contract is
 `docs/design/review/implementation-handoff-v0.2.md`; frontend implementation
-outside the scoped chart base remains gated. The additional animation reference is
+follows that approved version. The additional animation reference is
 `docs/design/mockups/crypto-strategy-lab-v0.2-motion.html`; its reuse inventory, timing,
 focus, and reduced-motion contracts are in the handoff. The UX research supplement is
 `docs/design/mockups/crypto-strategy-lab-v0.2-ux.html`; the same handoff records its context,
-run-state, Top-K, disclosure, and accessible-feedback contracts. Both supplements await
-explicit approval. Any material layout, component, or feature change requires a new
+run-state, Top-K, disclosure, and accessible-feedback contracts. Both supplements are
+included in the 2026-12-13 approval. Any material layout, component, or feature change requires a new
 approval. UI v0.1 is historical; the five demo screens are a feature inventory,
 not the visual source of truth.
+
+**UI reconciliation onto current main (2026-12-13):** The owner selected porting the
+remaining UI changes while retaining main's existing trace API after PRs #30–#34
+independently supplied charts, Discovery, trades, and historical overlays.
+
+- Reuse inventory: `web/src/App.tsx` owns navigation, chart contexts, selected trades,
+  trace launch/status, and inspector evidence; `web/src/components/Discovery.tsx`
+  owns leaderboard polling and result inspection; `web/src/components/ChartPanel.tsx`
+  and `web/src/market/traceData.ts` own immutable trace pages and chart lifecycle.
+  Reuse their existing regression tests and `web/src/components/Icon.tsx` glyphs.
+- Port the approved 48px command bar, 36px context bar, workspace command dialog,
+  evidence disclosure, and collapsible 300px inspector. Keep chart contexts independent;
+  the context disclosure lists their actual selections rather than implying one shared
+  market range. Opening a trace reveals the existing inspector automatically.
+- Replace the duplicated rail/tab navigation and permanently reserved inspector space.
+  At 1280px and below, the open inspector overlays the workspace; it remains reachable
+  by keyboard and its close/Escape action returns focus to the Context control.
+  Narrow and short layouts retain reachable controls and local chart scrollers.
+- Reject replacing the merged components with the earlier parallel implementation:
+  that would discard the paged 90-day trace lifecycle and its tests. In particular,
+  retain the approved bounded worker and `/trace` routes from
+  `docs/design/review/historical-overlay-trace-api-contract.md`; do not add synchronous
+  replay or an `overlays` field to experiment-detail responses.
+- No new dependencies, public APIs, migrations, configuration options, or files are
+  required. Search execution, a standalone backtest workbench, news/sentiment, and
+  invented run-ledger data are outside this reconciliation. Existing unimplemented
+  destinations remain disabled; this does not complete tasks 3.3, 3.11, or 3.14.
 
 **Partial chart validation evidence (reported, not rerun here):** At exact chart
 head `1f308348e5bd4fe3a8433fe7037adc12c81c2785`, all four local

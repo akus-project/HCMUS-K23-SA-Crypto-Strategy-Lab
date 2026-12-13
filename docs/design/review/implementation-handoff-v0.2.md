@@ -1,9 +1,8 @@
 # UI v0.2 implementation handoff
 
-**Status:** design handoff for review. The full UI gate remains `changes-requested`;
-only the four-chart base in draft PR #30 has a scoped approval (see
-[approvals.md](../approvals.md)). This document describes v0.2 details but
-does not authorize other frontend implementation.
+**Status:** approved UI v0.2 handoff, including its listed revisions, on 2026-12-13
+(see [approvals.md](../approvals.md)). Implementation still follows capability specs,
+the selected API contracts, and the acceptance checks below.
 
 **Precedence when documents disagree:**
 
