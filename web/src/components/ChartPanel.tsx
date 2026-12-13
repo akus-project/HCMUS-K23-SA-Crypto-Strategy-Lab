@@ -6,7 +6,10 @@ import {
   createChart,
   createSeriesMarkers,
   HistogramSeries,
+  LineSeries,
+  LineStyle,
   type HistogramData,
+  type IChartApi,
   type ITimeScaleApi,
   type ISeriesApi,
   type ISeriesMarkersPluginApi,
@@ -196,7 +199,19 @@ export function ChartPanel({
   onTimeframeChange,
 }: ChartPanelProps) {
   const titleId = `chart-${chart.id}-title`;
+  const [narrowHistory, setNarrowHistory] = useState(
+    () => window.matchMedia?.("(max-width: 820px)").matches ?? false,
+  );
+  const [historyExpanded, setHistoryExpanded] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia?.("(max-width: 820px)");
+    if (!media) return;
+    const update = () => setNarrowHistory(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const containerRef = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
   const candleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const volumeSeriesRef = useRef<ISeriesApi<"Histogram"> | null>(null);
   const traceCandleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -258,6 +273,23 @@ export function ChartPanel({
     [currentTraceView?.phase, traceContextMatches, tracePages],
   );
   const historicalActive = traceCandles.length > 0;
+  const indicatorKeys = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          tracePoints.flatMap((point) =>
+            Object.keys(point.indicators).filter((key) =>
+              Number.isFinite(point.indicators[key]),
+            ),
+          ),
+        ),
+      ).filter((key) =>
+        /^(sma:\d+|bollinger_bands:\d+:[\d.]+:(lower|upper)|support_resistance:\d+:(support|resistance))$/.test(
+          key,
+        ),
+      ),
+    [tracePoints],
+  );
   const latestTracePoint: TracePoint | null = tracePoints.at(-1) ?? null;
   const traceSnapshot = useMemo<TraceChartSnapshot | null>(() => {
     if (selectedTrace === null || tracePhase === null) return null;
@@ -581,6 +613,7 @@ export function ChartPanel({
         horzLine: { color: "#AEB6AE" },
       },
     });
+    chartRef.current = instance;
     const candles = instance.addSeries(CandlestickSeries, {
       upColor: "#1E7A52",
       downColor: "#B23A48",
@@ -628,6 +661,7 @@ export function ChartPanel({
       markersRef.current?.detach();
       traceMarkersRef.current?.detach();
       instance.remove();
+      chartRef.current = null;
       candleSeriesRef.current = null;
       volumeSeriesRef.current = null;
       traceCandleSeriesRef.current = null;
@@ -704,6 +738,36 @@ export function ChartPanel({
     traceCandles,
     traceContextMatches,
   ]);
+
+  useEffect(() => {
+    const instance = chartRef.current;
+    if (instance === null || !historicalActive || !traceContextMatches) return;
+    const lines = indicatorKeys.map((key) => {
+      const series = instance.addSeries(LineSeries, {
+        color: key.startsWith("sma:") ? "#285E61" : "#5C666B",
+        lineWidth: key.startsWith("sma:") ? 2 : 1,
+        lineStyle: key.startsWith("sma:")
+          ? LineStyle.Solid
+          : key.startsWith("bollinger_bands:")
+            ? LineStyle.Dashed
+            : LineStyle.Dotted,
+        priceLineVisible: false,
+        lastValueVisible: false,
+      });
+      series.setData(
+        tracePoints.map((point) => {
+          const time = (Date.parse(point.candle_open_time) /
+            1000) as UTCTimestamp;
+          const value = point.indicators[key];
+          return Number.isFinite(value) ? { time, value } : { time };
+        }),
+      );
+      return series;
+    });
+    return () => {
+      for (const series of lines) instance.removeSeries(series);
+    };
+  }, [historicalActive, traceContextMatches, tracePoints, indicatorKeys]);
 
   useEffect(() => {
     const markers: SeriesMarker<Time>[] = tracePoints
@@ -1239,6 +1303,17 @@ export function ChartPanel({
                 {traceStatus.point_count.toLocaleString()} engine points
               </span>
               <span className="spacer" />
+              {narrowHistory && (
+                <button
+                  className="text-button"
+                  type="button"
+                  aria-expanded={historyExpanded}
+                  aria-controls={`chart-${chart.id}-history-details`}
+                  onClick={() => setHistoryExpanded((expanded) => !expanded)}
+                >
+                  History details
+                </button>
+              )}
               <button
                 className="text-button"
                 type="button"
@@ -1247,75 +1322,100 @@ export function ChartPanel({
                 Clear trace
               </button>
             </div>
-            <div className="trace-bounds">
-              <div>
-                <span>Loaded candles</span>
-                <strong>
-                  {formatTraceTime(traceCandles[0].open_time)} —{" "}
-                  {formatTraceTime(traceCandles.at(-1)!.open_time)}
-                </strong>
-              </div>
-              <div>
-                <span>Complete dataset</span>
-                <strong>
-                  {formatTraceTime(traceStatus.candle_start)} —{" "}
-                  {formatTraceTime(traceStatus.candle_end)}
-                </strong>
-              </div>
-            </div>
-            <div className="trace-window-navigation">
-              <span>
-                {olderPageIndex !== null
-                  ? "Older pages are not yet loaded."
-                  : "Earliest page loaded."}
-                {newerPageIndex !== null && " Newer pages are not yet loaded."}
-              </span>
-              <div role="group" aria-label="Historical page navigation">
-                <button
-                  className="button trace-page-button"
-                  type="button"
-                  disabled={
-                    olderPageIndex === null ||
-                    currentTraceView?.pageLoading !== null
-                  }
-                  onClick={() => void loadAdjacentTracePage("older")}
-                >
-                  {olderPageIndex !== null &&
-                  currentTraceView?.pageLoading === olderPageIndex
-                    ? "Loading older…"
-                    : "Load older historical page"}
-                </button>
-                <button
-                  className="button trace-page-button"
-                  type="button"
-                  disabled={
-                    newerPageIndex === null ||
-                    currentTraceView?.pageLoading !== null
-                  }
-                  onClick={() => void loadAdjacentTracePage("newer")}
-                >
-                  {newerPageIndex !== null &&
-                  currentTraceView?.pageLoading === newerPageIndex
-                    ? "Loading newer…"
-                    : "Load newer historical page"}
-                </button>
-              </div>
-            </div>
-            {currentTraceView?.pageError && (
-              <p className="trace-page-error" role="alert">
-                {currentTraceView.pageError}{" "}
-                <button
-                  className="text-button"
-                  type="button"
-                  onClick={() => void retryNewestTracePages()}
-                >
-                  Retry page
-                  {currentTraceView.pageErrorIndex === null
-                    ? "s"
-                    : ` ${currentTraceView.pageErrorIndex}`}
-                </button>
-              </p>
+            {indicatorKeys.length > 0 && (
+              <ul
+                className="chart-indicator-legend"
+                aria-label="Chart indicators"
+              >
+                {indicatorKeys.some((key) => key.startsWith("sma:")) && (
+                  <li className="indicator-sma">SMA</li>
+                )}
+                {indicatorKeys.some((key) =>
+                  key.startsWith("bollinger_bands:"),
+                ) && <li className="indicator-bollinger">Bollinger</li>}
+                {indicatorKeys.some((key) =>
+                  key.startsWith("support_resistance:"),
+                ) && (
+                  <li className="indicator-support">Support / Resistance</li>
+                )}
+              </ul>
             )}
+            <div
+              id={`chart-${chart.id}-history-details`}
+              className="trace-details"
+              hidden={narrowHistory && !historyExpanded}
+            >
+              <div className="trace-bounds">
+                <div>
+                  <span>Loaded candles</span>
+                  <strong>
+                    {formatTraceTime(traceCandles[0].open_time)} —{" "}
+                    {formatTraceTime(traceCandles.at(-1)!.open_time)}
+                  </strong>
+                </div>
+                <div>
+                  <span>Complete dataset</span>
+                  <strong>
+                    {formatTraceTime(traceStatus.candle_start)} —{" "}
+                    {formatTraceTime(traceStatus.candle_end)}
+                  </strong>
+                </div>
+              </div>
+              <div className="trace-window-navigation">
+                <span>
+                  {olderPageIndex !== null
+                    ? "Older pages are not yet loaded."
+                    : "Earliest page loaded."}
+                  {newerPageIndex !== null &&
+                    " Newer pages are not yet loaded."}
+                </span>
+                <div role="group" aria-label="Historical page navigation">
+                  <button
+                    className="button trace-page-button"
+                    type="button"
+                    disabled={
+                      olderPageIndex === null ||
+                      currentTraceView?.pageLoading !== null
+                    }
+                    onClick={() => void loadAdjacentTracePage("older")}
+                  >
+                    {olderPageIndex !== null &&
+                    currentTraceView?.pageLoading === olderPageIndex
+                      ? "Loading older…"
+                      : "Load older historical page"}
+                  </button>
+                  <button
+                    className="button trace-page-button"
+                    type="button"
+                    disabled={
+                      newerPageIndex === null ||
+                      currentTraceView?.pageLoading !== null
+                    }
+                    onClick={() => void loadAdjacentTracePage("newer")}
+                  >
+                    {newerPageIndex !== null &&
+                    currentTraceView?.pageLoading === newerPageIndex
+                      ? "Loading newer…"
+                      : "Load newer historical page"}
+                  </button>
+                </div>
+              </div>
+              {currentTraceView?.pageError && (
+                <p className="trace-page-error" role="alert">
+                  {currentTraceView.pageError}{" "}
+                  <button
+                    className="text-button"
+                    type="button"
+                    onClick={() => void retryNewestTracePages()}
+                  >
+                    Retry page
+                    {currentTraceView.pageErrorIndex === null
+                      ? "s"
+                      : ` ${currentTraceView.pageErrorIndex}`}
+                  </button>
+                </p>
+              )}
+            </div>
           </section>
         )}
       </div>
