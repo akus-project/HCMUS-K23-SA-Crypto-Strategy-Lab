@@ -460,6 +460,39 @@ kbd {
   gap: 10px;
 }
 
+.chart-indicator-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+  color: #5c666b;
+  font-size: 12px;
+}
+.chart-indicator-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.chart-indicator-legend li::before {
+  content: "";
+  width: 18px;
+  border-top: 2px solid #285e61;
+}
+.chart-indicator-legend .indicator-bollinger::before {
+  border-top: 1px dashed #5c666b;
+}
+.chart-indicator-legend .indicator-support::before {
+  border-top: 1px dotted #5c666b;
+}
+.trace-details {
+  display: contents;
+}
+.trace-details[hidden] {
+  display: none;
+}
+
 .trace-window-heading strong {
   color: var(--text);
   font-size: 14px;
