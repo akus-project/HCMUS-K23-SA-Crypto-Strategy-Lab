@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { ChartPanel } from "./ChartPanel";
@@ -14,6 +14,8 @@ vi.mock("lightweight-charts", () => ({
   CandlestickSeries: {},
   ColorType: { Solid: "solid" },
   HistogramSeries: {},
+  LineSeries: {},
+  LineStyle: { Solid: 0, Dotted: 1, Dashed: 2 },
   createSeriesMarkers: () => ({ setMarkers: vi.fn(), detach: vi.fn() }),
   createChart: () => ({
     addSeries: () => ({
@@ -26,6 +28,7 @@ vi.mock("lightweight-charts", () => ({
       applyOptions: vi.fn(),
       fitContent: vi.fn(),
     }),
+    removeSeries: vi.fn(),
     remove: vi.fn(),
   }),
 }));
@@ -189,6 +192,27 @@ it("shows the verified loaded window separately from the complete dataset", asyn
       }),
     );
   });
+});
+
+it("starts narrow history details collapsed and toggles them", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }));
+  vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify(String(input).includes("/trace/pages/") ? page : []),
+      ),
+    ),
+  );
+  renderChart(selection(available));
+  const toggle = await screen.findByRole("button", { name: "History details" });
+  expect(toggle).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByText("Loaded candles")).toBeVisible();
 });
 
 it("renders a pending trace state without presenting live candles as historical", async () => {
