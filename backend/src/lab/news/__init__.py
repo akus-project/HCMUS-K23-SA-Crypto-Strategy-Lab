@@ -34,6 +34,7 @@ from lab.news.service import (
     SentimentBatchResult,
     SentimentService,
 )
+from lab.news.strategy import SentimentStrategy, register_sentiment_strategy
 
 __all__ = [
     "FINBERT_COMMIT",
@@ -60,6 +61,7 @@ __all__ = [
     "SentimentService",
     "SentimentSnapshot",
     "SentimentStore",
+    "SentimentStrategy",
     "build_sentiment_snapshot",
     "canonicalize_url",
     "compute_snapshot_input_hash",
@@ -67,4 +69,5 @@ __all__ = [
     "extract_related_coins",
     "map_probabilities_v1",
     "parse_rss_feed",
+    "register_sentiment_strategy",
 ]
