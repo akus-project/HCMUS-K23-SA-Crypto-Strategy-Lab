@@ -78,7 +78,7 @@ def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
         "trace_storage_budget",
         "news_items",
     }
-    assert applied_revisions == [("0008_news_metadata",)]
+    assert applied_revisions == [("0009_news_collection",)]
     assert is_superuser is False
     assert can_create_public_objects is False
     assert table_owner == "lab_migrator"
