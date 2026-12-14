@@ -6,7 +6,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from lab.news.ports import NewsProvider, NewsStore
+from lab.news.models import require_utc
+from lab.news.ports import NewsProvider, NewsStore, SentimentAnalyzer, SentimentStore
+from lab.news.sentiment import (
+    SentimentClassification,
+    SentimentSnapshot,
+    build_sentiment_snapshot,
+    map_probabilities_v1,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -57,3 +64,98 @@ class NewsCollectionService:
                     )
                 )
         return results
+
+
+@dataclass(frozen=True, slots=True)
+class SentimentBatchResult:
+    """Outcome summary for classifying a batch of stored news items."""
+
+    attempted: int
+    classified: int
+    failed: int
+    errors: tuple[str, ...] = ()
+
+
+class SentimentService:
+    """Classify stored news items and build point-in-time sentiment snapshots."""
+
+    def __init__(
+        self,
+        *,
+        analyzer: SentimentAnalyzer,
+        store: SentimentStore,
+    ) -> None:
+        self._analyzer = analyzer
+        self._store = store
+
+    async def classify_pending(
+        self,
+        *,
+        limit: int = 100,
+        now: datetime | None = None,
+    ) -> SentimentBatchResult:
+        run_time = require_utc(now or datetime.now(UTC), field_name="now")
+        pending = await self._store.list_unclassified_items(
+            model_version=self._analyzer.model_version,
+            score_mapping_version=self._analyzer.score_mapping_version,
+            limit=limit,
+        )
+        classified = 0
+        errors: list[str] = []
+        for item in pending:
+            text = f"{item.title}\n{item.content}".strip()
+            try:
+                probs = self._analyzer.analyze(text)
+                label, confidence, score = map_probabilities_v1(probs)
+                saved = await self._store.save_classification(
+                    SentimentClassification(
+                        news_id=item.id,
+                        label=label,
+                        confidence=confidence,
+                        score=score,
+                        model_version=self._analyzer.model_version,
+                        score_mapping_version=self._analyzer.score_mapping_version,
+                        created_at=run_time,
+                    )
+                )
+                if saved:
+                    classified += 1
+            except Exception as error:
+                errors.append(str(error) or error.__class__.__name__)
+        return SentimentBatchResult(
+            attempted=len(pending),
+            classified=classified,
+            failed=len(errors),
+            errors=tuple(errors),
+        )
+
+    async def compute_as_of_snapshot(
+        self,
+        *,
+        coin: str,
+        as_of_time: datetime,
+        window_seconds: int = 3600,
+        persist: bool = True,
+        now: datetime | None = None,
+    ) -> SentimentSnapshot:
+        as_of_utc = require_utc(as_of_time, field_name="as_of_time")
+        created_utc = require_utc(now or datetime.now(UTC), field_name="now")
+        eligible = await self._store.list_eligible_classifications(
+            coin=coin,
+            as_of_time=as_of_utc,
+            window_seconds=window_seconds,
+            model_version=self._analyzer.model_version,
+            score_mapping_version=self._analyzer.score_mapping_version,
+        )
+        snapshot = build_sentiment_snapshot(
+            coin=coin,
+            as_of_time=as_of_utc,
+            window_seconds=window_seconds,
+            model_version=self._analyzer.model_version,
+            score_mapping_version=self._analyzer.score_mapping_version,
+            classifications=eligible,
+            created_at=created_utc,
+        )
+        if persist:
+            await self._store.save_snapshot(snapshot)
+        return snapshot
