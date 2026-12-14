@@ -376,23 +376,35 @@ implementation is deleted.
 
 ### 10. RSS news and pretrained sentiment
 
-HTTPX fetches one configured English RSS feed; feedparser normalizes it behind the
-`NewsProvider` port. Items are deduplicated by canonical URL. A `SentimentAnalyzer`
-adapter uses Hugging Face Transformers and PyTorch with `ProsusAI/finbert`. Runtime
-training and an offline training command are unnecessary. Package a pinned model and
-tokenizer revision and check availability before the demo rather than downloading on
-an article request.
+HTTPX fetches SEC Press Releases RSS (`https://www.sec.gov/news/pressreleases.rss`,
+public domain, requester-identifying `User-Agent`, one bounded HTTP GET <= 2 MB, 10s
+timeout) and normalizes metadata and summary (`title` + `description`/summary, never full
+HTML scraping) behind the `NewsProvider` port. `related_coins` is tagged deterministically
+via keyword/ticker matching (`BTC`/`Bitcoin` -> `BTCUSDT`, `ETH`/`Ethereum` -> `ETHUSDT`;
+empty list if neither matches). Items are append-only and deduplicated by `(source, canonical_url)`;
+duplicates keep the original stored item without mutating history.
 
-Map model labels by name. Keep confidence in [0,1] separate from the signed score,
-defined as P(positive) - P(negative), in [-1,1]. A neutral classification returns zero
-for the strategy-facing score. Record model revision and score-mapping version.
-Confidence is not a direction or a signed sentiment score.
+A `SentimentAnalyzer` adapter uses Hugging Face Transformers and PyTorch with `ProsusAI/finbert`
+pinned to Hugging Face commit `4556d13015211d73dccd3fdd39d39232506f3e43` (Apache-2.0;
+`transformers` Apache-2.0; `torch` BSD-3-Clause). Model weights are not committed to Git;
+the pinned revision is cached locally for demo runs, while CI (`CI / unit`, `CI / integration`)
+uses a deterministic fixed-output stub/replay `SentimentAnalyzer` implementing the same port.
+Runtime training and an offline training command are unnecessary.
 
-Sentiment snapshots aggregate item scores per coin over a configurable window (default
-1h), use published time rather than crawl time, and carry a generation timestamp. The same
-snapshot reports positive, neutral, and negative counts and percentages so the demo can
-show the news distribution. A sentiment strategy reads the snapshot from strategy context;
-it never calls the model.
+With `score_mapping_version = "v1"`, `label = argmax(POSITIVE, NEUTRAL, NEGATIVE)`,
+`confidence = max probability` in `[0, 1]`, and `score = 0.0` if `NEUTRAL` else
+`P(POSITIVE) - P(NEGATIVE)` in `[-1, 1]`. Model revision and score-mapping version are
+recorded on every result. Confidence is not a direction or a signed sentiment score.
+
+Sentiment snapshots aggregate item scores per coin over a configurable window `W` (default
+1h) at decision time `T` using point-in-time eligibility: an item is eligible iff
+`published_at > T - W`, `published_at <= T`, and `crawled_at <= T`. Each persisted
+`sentiment_snapshot` records `(coin, as_of_time, window_duration, model_version,
+score_mapping_version, item_count, score, label, input_hash, created_at)` where
+`input_hash` is SHA-256 over the sorted `(news_id, model_version, score_mapping_version)`
+tuples. The same snapshot reports positive, neutral, and negative counts and percentages so
+the demo can show the news distribution. A sentiment strategy reads the snapshot from strategy
+context; it never calls the model.
 
 Inference runs outside the API event loop with separately bounded execution capacity,
 so slow news/model work cannot consume all backtest slots. Model failure leaves the
