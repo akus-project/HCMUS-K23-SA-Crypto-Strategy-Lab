@@ -142,3 +142,21 @@ SHALL NOT include items published outside the configured window.
 
 - **WHEN** an item published outside the window is crawled late
 - **THEN** it does not enter the current sentiment snapshot
+
+### Requirement: Point-in-time provenance
+
+Historical as-of sentiment snapshots SHALL include only items whose published time and
+crawl time are at or before the decision time `T` and within `(T - W, T]`, and SHALL record
+an immutable provenance identity for the inputs used.
+
+#### Scenario: Future or post-decision crawl excluded
+
+- **GIVEN** a decision time `T` and lookback window `W`
+- **WHEN** an item has `published_at > T` or `crawled_at > T`
+- **THEN** it is excluded from the as-of snapshot at `T`
+
+#### Scenario: Immutable snapshot provenance
+
+- **GIVEN** a set of eligible classified items, a model version, and a score-mapping version for `(coin, T, W)`
+- **WHEN** a sentiment snapshot is generated
+- **THEN** the snapshot records the model version, score-mapping version, and a deterministic `input_hash` that repeats identically for identical inputs and changes when the inputs change

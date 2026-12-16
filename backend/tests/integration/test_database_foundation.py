@@ -60,6 +60,14 @@ def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
             "has_table_privilege(current_user, 'news_items', 'UPDATE'), "
             "has_table_privilege(current_user, 'news_items', 'DELETE')"
         ).fetchone()
+        sentiment_grants = connection.execute(
+            "SELECT has_table_privilege(current_user, 'sentiment_results', 'SELECT'), "
+            "has_table_privilege(current_user, 'sentiment_results', 'INSERT'), "
+            "has_table_privilege(current_user, 'sentiment_results', 'UPDATE'), "
+            "has_table_privilege(current_user, 'sentiment_snapshots', 'SELECT'), "
+            "has_table_privilege(current_user, 'sentiment_snapshots', 'INSERT'), "
+            "has_table_privilege(current_user, 'sentiment_snapshots', 'UPDATE')"
+        ).fetchone()
 
     assert {table[0] for table in tables} == {
         "strategy_definitions",
@@ -77,13 +85,16 @@ def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
         "trace_staging_pages",
         "trace_storage_budget",
         "news_items",
+        "sentiment_results",
+        "sentiment_snapshots",
     }
-    assert applied_revisions == [("0008_news_metadata",)]
+    assert applied_revisions == [("0010_news_sentiment",)]
     assert is_superuser is False
     assert can_create_public_objects is False
     assert table_owner == "lab_migrator"
     assert trace_grants == (True, True, True, True, True, False, True, True, True)
     assert news_grants == (True, True, False, False)
+    assert sentiment_grants == (True, True, False, True, True, False)
 
 
 def test_api_service_reports_liveness_and_database_readiness() -> None:
