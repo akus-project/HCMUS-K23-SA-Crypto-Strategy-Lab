@@ -22,6 +22,55 @@ class NewsRepository:
     def __init__(self, connection: AsyncConnection) -> None:
         self._connection = connection
 
+    async def read_window(
+        self,
+        *,
+        coin: str,
+        as_of_time: datetime,
+        window_seconds: int,
+        model_version: str,
+        score_mapping_version: str,
+        limit: int,
+    ) -> tuple[
+        list[tuple[NormalizedNewsItem, SentimentClassification | None]], int, int, datetime | None
+    ]:
+        as_of_utc = require_utc(as_of_time, field_name="as_of_time")
+        cursor = await self._connection.execute(
+            """
+            SELECT ni.id, ni.source, ni.url, ni.title, ni.content, ni.published_at,
+                   ni.first_seen_at, ni.related_coins,
+                   sr.news_id, sr.label, sr.confidence, sr.score,
+                   sr.model_version, sr.score_mapping_version, sr.created_at,
+                   count(*) OVER (),
+                   count(*) FILTER (WHERE sr.news_id IS NULL) OVER (),
+                   max(ni.first_seen_at) OVER ()
+            FROM news_items ni
+            LEFT JOIN sentiment_results sr
+              ON sr.news_id = ni.id AND sr.model_version = %s AND sr.score_mapping_version = %s
+            WHERE %s = ANY(ni.related_coins)
+              AND ni.published_at > %s AND ni.published_at <= %s AND ni.first_seen_at <= %s
+            ORDER BY ni.published_at DESC, ni.url ASC, ni.source ASC
+            LIMIT %s
+            """,
+            (
+                model_version,
+                score_mapping_version,
+                coin,
+                as_of_utc - timedelta(seconds=window_seconds),
+                as_of_utc,
+                as_of_utc,
+                limit,
+            ),
+        )
+        rows = await cursor.fetchall()
+        items = [
+            (_row_to_item(row[:8]), None if row[8] is None else _row_to_classification(row[8:15]))
+            for row in rows
+        ]
+        return (
+            (items, int(rows[0][15]), int(rows[0][16]), rows[0][17]) if rows else ([], 0, 0, None)
+        )
+
     async def save_items(self, items: Sequence[NormalizedNewsItem]) -> int:
         inserted = 0
         for item in items:

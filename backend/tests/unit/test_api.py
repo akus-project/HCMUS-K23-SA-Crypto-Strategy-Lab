@@ -5,6 +5,41 @@ from lab.api import app
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/api/news", "/api/sentiment", "/api/sentiment/distribution"])
+async def test_news_reads_report_database_failure_without_fabricated_data(
+    monkeypatch: pytest.MonkeyPatch, path: str
+) -> None:
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get(path, params={"coin": "BTCUSDT"})
+    assert response.status_code == 503
+    assert response.json() == {"detail": "news service unavailable"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("path", "params"),
+    [
+        ("/api/news", {"coin": "XRPUSDT"}),
+        ("/api/news", {"limit": 0}),
+        ("/api/news", {"limit": 101}),
+        ("/api/sentiment", {"window": 0}),
+        ("/api/sentiment/distribution", {"window": -1}),
+    ],
+)
+async def test_news_reads_validate_the_requested_context_before_database_access(
+    path: str, params: dict[str, object]
+) -> None:
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.get(path, params=params)
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
 async def test_health_endpoint_reports_process_liveness() -> None:
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:

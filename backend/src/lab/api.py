@@ -10,7 +10,8 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict, fields
-from datetime import datetime
+from datetime import UTC, datetime
+from typing import Literal
 from uuid import UUID, uuid4
 
 import httpx
@@ -43,6 +44,13 @@ from lab.market.persistence import CandleRepository
 from lab.market.scope import SUPPORTED_SYMBOLS, SUPPORTED_TIMEFRAMES, validate_market_request
 from lab.market.service import ingest_market
 from lab.metrics import render_queue_metrics
+from lab.news.persistence import NewsRepository, SentimentRepository
+from lab.news.sentiment import (
+    FINBERT_MODEL_VERSION,
+    SCORE_MAPPING_VERSION,
+    SentimentSnapshot,
+    build_sentiment_snapshot,
+)
 from lab.observability import configure_logging, correlation_context
 from lab.platform.market_websocket import MarketHub
 from lab.search.bounds import SearchLimits
@@ -119,6 +127,89 @@ class ExperimentRequest(BaseModel):
     fees_bps: float = Field(ge=0)
     slippage_bps: float = Field(ge=0, lt=10000)
     seed: int | None
+
+
+@app.get("/api/news")
+async def news(
+    coin: Literal["BTCUSDT", "ETHUSDT"] = "BTCUSDT",
+    limit: int = Query(default=50, ge=1, le=100),
+) -> dict[str, object]:
+    now = datetime.now(UTC)
+    try:
+        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            items, total, unclassified, last_crawl = await NewsRepository(connection).read_window(
+                coin=coin,
+                as_of_time=now,
+                window_seconds=3600,
+                limit=limit,
+                model_version=FINBERT_MODEL_VERSION,
+                score_mapping_version=SCORE_MAPPING_VERSION,
+            )
+        return {
+            "coin": coin,
+            "window_seconds": 3600,
+            "as_of_time": now,
+            "total_count": total,
+            "unclassified_count": unclassified,
+            "last_crawl_time": last_crawl,
+            "items": [
+                dict(asdict(item), sentiment=asdict(result) if result else None)
+                for item, result in items
+            ],
+        }
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="news service unavailable") from error
+
+
+async def _sentiment_snapshot(coin: str, window: int) -> SentimentSnapshot:
+    now = datetime.now(UTC)
+    try:
+        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            classifications = await SentimentRepository(connection).list_eligible_classifications(
+                coin=coin,
+                as_of_time=now,
+                window_seconds=window,
+                model_version=FINBERT_MODEL_VERSION,
+                score_mapping_version=SCORE_MAPPING_VERSION,
+            )
+        return build_sentiment_snapshot(
+            coin=coin,
+            as_of_time=now,
+            window_seconds=window,
+            model_version=FINBERT_MODEL_VERSION,
+            score_mapping_version=SCORE_MAPPING_VERSION,
+            classifications=classifications,
+            created_at=now,
+        )
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="news service unavailable") from error
+    except (ValueError, OverflowError) as error:
+        raise HTTPException(status_code=400, detail="invalid sentiment window") from error
+
+
+@app.get("/api/sentiment")
+async def sentiment(
+    coin: Literal["BTCUSDT", "ETHUSDT"] = "BTCUSDT",
+    window: int = Query(default=3600, gt=0),
+) -> dict[str, object]:
+    return asdict(await _sentiment_snapshot(coin, window))
+
+
+@app.get("/api/sentiment/distribution")
+async def sentiment_distribution(
+    coin: Literal["BTCUSDT", "ETHUSDT"] = "BTCUSDT",
+    window: int = Query(default=3600, gt=0),
+) -> dict[str, object]:
+    snapshot = await _sentiment_snapshot(coin, window)
+    return {
+        "coin": coin,
+        "as_of_time": snapshot.as_of_time,
+        "window_seconds": window,
+        "model_version": snapshot.model_version,
+        "score_mapping_version": snapshot.score_mapping_version,
+        "item_count": snapshot.item_count,
+        **asdict(snapshot.distribution),
+    }
 
 
 class StrategyVersionRequest(BaseModel):
