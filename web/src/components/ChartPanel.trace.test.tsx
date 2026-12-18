@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ChartPanel } from "./ChartPanel";
 import type {
@@ -10,28 +10,44 @@ import type {
 } from "../market/traceData";
 import type { Candle } from "../market/marketData";
 
+const { addSeries, removeSeries, lineDefinition, traceMarkers } = vi.hoisted(
+  () => ({
+    addSeries: vi.fn((definition: unknown, options?: { title?: string }) => ({
+      definition,
+      options,
+      applyOptions: vi.fn(),
+      setData: vi.fn(),
+      update: vi.fn(),
+    })),
+    removeSeries: vi.fn(),
+    lineDefinition: { type: "Line" },
+    traceMarkers: vi.fn(),
+  }),
+);
+
 vi.mock("lightweight-charts", () => ({
   CandlestickSeries: {},
   ColorType: { Solid: "solid" },
   HistogramSeries: {},
-  LineSeries: {},
   LineStyle: { Solid: 0, Dotted: 1, Dashed: 2 },
-  createSeriesMarkers: () => ({ setMarkers: vi.fn(), detach: vi.fn() }),
+  LineSeries: lineDefinition,
+  createSeriesMarkers: (series: { options?: { visible?: boolean } }) => ({
+    setMarkers: series.options?.visible === false ? traceMarkers : vi.fn(),
+    detach: vi.fn(),
+  }),
   createChart: () => ({
-    addSeries: () => ({
-      applyOptions: vi.fn(),
-      setData: vi.fn(),
-      update: vi.fn(),
-    }),
+    addSeries,
+    removeSeries,
     priceScale: () => ({ applyOptions: vi.fn() }),
     timeScale: () => ({
       applyOptions: vi.fn(),
       fitContent: vi.fn(),
     }),
-    removeSeries: vi.fn(),
     remove: vi.fn(),
   }),
 }));
+
+beforeEach(() => vi.clearAllMocks());
 
 const identity: TraceIdentity = {
   id: "11111111-1111-4111-8111-111111111143",
@@ -153,6 +169,153 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("draws engine-provided price indicators with warmup gaps and removes them on context mismatch", async () => {
+  const indicators = {
+    "sma:9": 100.5,
+    "bollinger_bands:20:2.0:lower": 99,
+    "bollinger_bands:20:2.0:upper": 102,
+    "support_resistance:10:support": 98,
+    "support_resistance:10:resistance": 103,
+    "rsi:14": 60,
+  };
+  const indicatorPage = {
+    ...page,
+    points: page.points.map((point, index) => ({
+      ...point,
+      indicators: index === 0 ? {} : indicators,
+    })),
+  };
+  vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+    Promise.resolve(
+      new Response(
+        String(input).includes("/trace/pages/")
+          ? JSON.stringify(indicatorPage)
+          : "[]",
+      ),
+    ),
+  );
+  const view = renderChart(selection(available));
+  await screen.findByRole("region", { name: "Historical trace window" });
+  await waitFor(() =>
+    expect(
+      addSeries.mock.calls.filter(
+        ([definition]) => definition === lineDefinition,
+      ),
+    ).toHaveLength(5),
+  );
+  const lines = addSeries.mock.calls.flatMap((args, index) =>
+    args[0] === lineDefinition
+      ? [{ args, series: addSeries.mock.results[index].value }]
+      : [],
+  );
+  expect(lines).toHaveLength(5);
+  for (const { args, series } of lines) {
+    const key = args[1]?.title as keyof typeof indicators;
+    expect(series.setData).toHaveBeenLastCalledWith([
+      { time: Date.parse(candles[0].open_time) / 1000 },
+      { time: Date.parse(candles[1].open_time) / 1000, value: indicators[key] },
+      { time: Date.parse(candles[2].open_time) / 1000 },
+    ]);
+  }
+
+  view.rerender(
+    <ChartPanel
+      chart={{ id: 1, symbol: "ETHUSDT", timeframe: "5m" }}
+      connected={false}
+      liveCandle={null}
+      historyRefreshKey={0}
+      selectedTrace={selection(available)}
+      onSymbolChange={vi.fn()}
+      onTimeframeChange={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("Context mismatch")).toBeVisible();
+  for (const { series } of lines)
+    expect(removeSeries).toHaveBeenCalledWith(series);
+});
+
+it("places stored execution markers on verified historical candles without live history", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+    Promise.resolve(
+      new Response(
+        String(input).includes("/trace/pages/") ? JSON.stringify(page) : "[]",
+      ),
+    ),
+  );
+  const historicalSelection: TraceChartSelection = {
+    ...selection(available),
+    trades: [
+      {
+        side: "long",
+        entry_time: candles[1].open_time,
+        entry_price: 100,
+        exit_time: "2026-01-01T00:15:00Z",
+        exit_price: 101,
+        quantity: 1,
+        pnl: 1,
+        fees: 0,
+        exit_reason: "end_of_data",
+      },
+    ],
+  };
+  const view = renderChart(historicalSelection);
+  await screen.findByRole("region", { name: "Historical trace window" });
+  expect(traceMarkers).toHaveBeenLastCalledWith(
+    expect.arrayContaining([
+      expect.objectContaining({
+        text: "",
+        shape: "arrowUp",
+        color: "#1E7A52",
+        time: Date.parse(candles[0].open_time) / 1000,
+      }),
+      expect.objectContaining({
+        id: `entry:${historicalSelection.trades![0].entry_time}`,
+        text: "",
+        position: "belowBar",
+        time: Date.parse(candles[1].open_time) / 1000,
+      }),
+      expect.objectContaining({
+        id: `exit:${historicalSelection.trades![0].exit_time}`,
+        text: "",
+        position: "aboveBar",
+        time: Date.parse(candles[2].open_time) / 1000,
+      }),
+    ]),
+  );
+  view.rerender(
+    <ChartPanel
+      chart={{ id: 1, symbol: "BTCUSDT", timeframe: "5m" }}
+      connected={false}
+      liveCandle={null}
+      historyRefreshKey={0}
+      selectedTrace={historicalSelection}
+      selectedTrade={{
+        experimentId: identity.id,
+        symbol: "BTCUSDT",
+        timeframe: "5m",
+        trade: { ...historicalSelection.trades![0] },
+      }}
+      onSymbolChange={vi.fn()}
+      onTimeframeChange={vi.fn()}
+    />,
+  );
+  await waitFor(() =>
+    expect(traceMarkers).toHaveBeenLastCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: expect.stringContaining("Entry"),
+          color: "#1F6B66",
+        }),
+        expect.objectContaining({
+          text: expect.stringContaining("Exit"),
+          color: "#1F6B66",
+        }),
+      ]),
+    ),
+  );
+  view.unmount();
+});
+
 it("shows the verified loaded window separately from the complete dataset", async () => {
   const onTraceSnapshotChange = vi.fn();
   const fetch = vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
@@ -194,26 +357,31 @@ it("shows the verified loaded window separately from the complete dataset", asyn
   });
 });
 
-it("starts narrow history details collapsed and toggles them", async () => {
-  vi.stubGlobal("matchMedia", () => ({
-    matches: true,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  }));
-  vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
-    Promise.resolve(
-      new Response(
-        JSON.stringify(String(input).includes("/trace/pages/") ? page : []),
+it.each([false, true])(
+  "starts history details collapsed at narrow=%s and toggles them",
+  async (matches) => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }));
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify(String(input).includes("/trace/pages/") ? page : []),
+        ),
       ),
-    ),
-  );
-  renderChart(selection(available));
-  const toggle = await screen.findByRole("button", { name: "History details" });
-  expect(toggle).toHaveAttribute("aria-expanded", "false");
-  fireEvent.click(toggle);
-  expect(toggle).toHaveAttribute("aria-expanded", "true");
-  expect(screen.getByText("Loaded candles")).toBeVisible();
-});
+    );
+    renderChart(selection(available));
+    const toggle = await screen.findByRole("button", {
+      name: "History details",
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Loaded candles")).toBeVisible();
+  },
+);
 
 it("renders a pending trace state without presenting live candles as historical", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation((input) => {

@@ -419,6 +419,40 @@ article unclassified; it must not be replaced with an invented neutral result.
 
 ### 11. Thin frontend
 
+**News integration (issue #12, 2026-12-16):** Reuse the merged issue #11
+`lab.news` repositories, pinned model/mapping identities, snapshot aggregation, and
+the issue #12 pure sentiment strategy; do not duplicate collection or inference.
+Implement the already planned read routes `/api/news`, `/api/sentiment`, and
+`/api/sentiment/distribution` in `backend/src/lab/api.py`, with database reads in
+`backend/src/lab/news/persistence.py`. Reads never fetch a provider or load a model.
+News returns the latest stored items with their pinned classification or null,
+publication/crawl times, and total/unclassified counts for the default 1h window.
+Use the approved publication/first-seen cutoff. Order by publication descending,
+then URL and source ascending; default to the existing repository limit of 50
+and cap the HTTP list at 100 (the existing classification batch size). Snapshot
+and distribution reads accept the planned positive window duration in seconds,
+default 3600, and return their UTC as-of boundary and pinned provenance. Database
+failures return generic 503 errors; they never become an empty or neutral result.
+
+Reuse the approved v0.2 News composition and tokens in
+`docs/design/mockups/crypto-strategy-lab-v0.2.html` and its 2026-12-13 approval
+in `docs/design/approvals.md`: BTCUSDT/1h context, sentiment filter with counts,
+article list/reader, classification disclosure, and Pipeline drawer. The list
+may be capped; disclose that the distribution covers the whole window. Unclassified
+articles retain null sentiment. Pipeline evidence reports stored/classified counts
+and observed crawl times, not invented collection attempts, queue health, or retry times.
+Move Discovery's existing `readJson` function to `web/src/api.ts` for both consumers,
+deleting the private duplicate. Add `web/src/components/News.tsx` and its behavior test,
+plus `backend/tests/integration/test_news_api.py`; extend the existing web proxy allowlist and tests, App navigation,
+and stylesheet. Reuse existing request cancellation and native dialog/focus patterns.
+Reject inference in a GET handler or React, and reject fabricated production articles.
+No new dependency, configuration option, migration, model asset, or UI control is added.
+
+**History disclosure reconciliation (2026-12-18):** The merged trace evidence panel covered
+desktop candles and execution labels. Reuse its existing History details button at every width,
+initially collapsed, and remove the viewport-only match-media state. This preserves the existing
+evidence and paging controls while leaving the chart visible until the user requests details.
+
 React + TypeScript + Vite with Lightweight Charts. The dashboard consumes REST for initial
 state and one WebSocket for live updates. It renders four charts, strategy controls,
 leaderboard, trades, news, and search progress. It performs no strategy, backtest, or
@@ -485,6 +519,30 @@ independently supplied charts, Discovery, trades, and historical overlays.
   required. Search execution, a standalone backtest workbench, news/sentiment, and
   invented run-ledger data are outside this reconciliation. Existing unimplemented
   destinations remain disabled; this does not complete tasks 3.3, 3.11, or 3.14.
+
+**Chart lifecycle and trace completion (issue #12, 2026-12-16):** Reuse
+`web/src/components/ChartPanel.tsx`, `web/src/market/marketData.ts`, the immutable
+trace consumer, and the existing chart/Discovery/App tests. Retain the existing
+20-candle live window in React as well as the chart, use incremental chart updates
+for an ordered last-bar change, and replace the snapshot when the window rolls or
+history changes. Aborted history responses cannot commit. Missing volume uses a
+whitespace bar, preserving candle alignment and the visible gap until it leaves
+the retained window. Historical pages remain separate and retain their existing limits.
+
+Draw engine-provided `sma:`, `bollinger_bands:`, and `support_resistance:` price
+series at verified candle times; missing indicator values remain whitespace. RSI
+is not plotted on the price scale. Reuse the approved petrol/signal colors. Each
+series belongs to the chart instance and is removed when its trace/context changes.
+Discovery passes the already-read stored executions with an explicitly requested
+trace. Execution markers use exact historical candle opens and the existing
+final-close exit rule; selecting a trade from that same experiment preserves its
+trace without another build request. Signals use directional arrows and unselected
+executions use neutral circles; only the selected trade displays execution time/price
+labels, avoiding overlapping labels across the full historical window.
+Reject recomputing indicators or executions
+in React and reject merging historical pages with live candles. This replaces
+the single-live-candle state and duplicated execution-marker mapping; no new files,
+dependencies, public endpoints, configuration, migrations, or design tokens are added.
 
 **Partial chart validation evidence (reported, not rerun here):** At exact chart
 head `1f308348e5bd4fe3a8433fe7037adc12c81c2785`, all four local

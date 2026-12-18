@@ -354,27 +354,39 @@ describe("Discovery leaderboard", () => {
 
     fireEvent.click(viewTrace);
 
-    expect(onViewTrace).toHaveBeenCalledWith({
-      id,
-      symbol: "BTCUSDT",
-      timeframe: "5m",
-      dataset_start: "2026-01-01T00:00:00Z",
-      dataset_end: "2026-03-31T23:55:00Z",
-      dataset_hash: "fixture-dataset-9f2ca71e",
-      strategy_definition_id: "fixture-strategy-ma-rsi",
-      strategy_version: 3,
-      parameters: {
-        fast_window: 20,
-        slow_window: 50,
-        rsi_period: 14,
+    expect(onViewTrace).toHaveBeenCalledWith(
+      {
+        id,
+        symbol: "BTCUSDT",
+        timeframe: "5m",
+        dataset_start: "2026-01-01T00:00:00Z",
+        dataset_end: "2026-03-31T23:55:00Z",
+        dataset_hash: "fixture-dataset-9f2ca71e",
+        strategy_definition_id: "fixture-strategy-ma-rsi",
+        strategy_version: 3,
+        parameters: {
+          fast_window: 20,
+          slow_window: 50,
+          rsi_period: 14,
+        },
+        initial_equity: 10_000,
+        fees_bps: 10,
+        slippage_bps: 5,
+        seed: 42,
+        engine_version: "1",
+        code_revision: "fixture-revision",
       },
-      initial_equity: 10_000,
-      fees_bps: 10,
-      slippage_bps: 5,
-      seed: 42,
-      engine_version: "1",
-      code_revision: "fixture-revision",
-    });
+      expect.arrayContaining([
+        expect.objectContaining({
+          entry_time: "2026-03-31T22:30:00Z",
+          exit_reason: "reversal",
+        }),
+        expect.objectContaining({
+          entry_time: "2026-03-31T23:40:00Z",
+          exit_reason: "end_of_data",
+        }),
+      ]),
+    );
   });
 
   it("selects a stored trade with keyboard and views its experiment context on Realtime", async () => {

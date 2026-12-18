@@ -3,6 +3,7 @@ import {
   normalizeCandle,
   TIMEFRAME_MILLISECONDS,
   type Candle,
+  type StoredTrade,
 } from "./marketData";
 
 export const TRACE_PAGE_SIZE = 1024;
@@ -96,6 +97,7 @@ export type TraceLaunchState =
 
 export interface TraceChartSelection {
   identity: TraceIdentity;
+  trades?: readonly StoredTrade[];
   launchState: TraceLaunchState;
   status?: TraceStatus;
   error?: string;

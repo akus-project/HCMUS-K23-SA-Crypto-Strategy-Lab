@@ -38,13 +38,80 @@ smallest implementation that passes; do not weaken or skip the tests.
 - [x] 3.9 Implement durable search orchestration, fair bounded scheduling, candidate failure isolation, progress, pause/resume, and recovery. Refs: `strategy-search` requirements Progress reporting, Pause and resume, Candidate failure isolation, Fair job scheduling; ADR-002; approved backend pause, recovery, and traceability contract. Depends on: 1.2, 2.2, 3.8. Acceptance: pause stops new claims and is acknowledged after claims finish or expire, resume preserves progress without retesting committed candidates, expired claims cannot commit, failures are isolated, and other eligible job kinds receive dispatch opportunities. Verify: queue concurrency, restart/recovery, and fairness integration tests. Required Actions check: `CI / integration`.
 - [x] 3.10 Implement context-scoped leaderboard scoring, tie-breaking, Top-K, metric sorting, null eligibility rules, and traceability response fields. Refs: all `leaderboard` requirements; resolved Null metric eligibility and sorting in rankings. Depends on: 3.7. Acceptance: contexts remain isolated, score/ties/Top-K/sort/null and re-ranking rules match the approved scenarios, invalid or failed experiments are excluded, and each row identifies its experiment, strategy version, parameters, and dataset. Verify: ranking unit tests and database integration tests. Required Actions checks: `CI / unit`, `CI / integration`.
 - [ ] 3.11 Implement leaderboard updates and experiment/strategy/dataset inspection in the UI. Refs: `leaderboard` requirements Live leaderboard updates, Entry traceability; `realtime-dashboard`; approved UI v0.2 and UI change gate. Depends on: 3.3, 3.7, 3.10. Acceptance: a completed experiment updates the view without reload and selecting an entry displays its experiment, version, parameters, and dataset. Verify: frontend tests and browser acceptance against approved UI. Required Actions checks: `CI / web`, `CI / integration`.
-- [ ] 3.12 Implement RSS collection, normalized storage, deduplication, and provider failure isolation. Refs: `news-sentiment` requirements News collection, Provider abstraction, Failure isolation; ADR-005; decision gate: Initial RSS source and content availability. Depends on: 1.2, 2.2; source/content decision resolved. Acceptance: selected feed items normalize to required fields, canonical duplicates collapse, and unavailable feed does not block charts or backtests. Verify: provider contract tests and integration tests using recorded fixtures. Required Actions check: `CI / integration`.
-- [ ] 3.13 Implement licensed pinned sentiment inference, signed score mapping, snapshots, distribution, and point-in-time provenance. Refs: `news-sentiment` requirements Sentiment classification, Sentiment snapshot, Sentiment distribution, Published-time ordering, Failure isolation; ADR-005; decision gates: Point-in-time sentiment inputs and provenance; Sentiment model license and packaged artifact. Depends on: 3.12; model/license and as-of rules resolved. Acceptance: labels, confidence, signed score, model/mapping identity, snapshot window, distribution, and historical as-of inputs match approved scenarios; inference failure leaves an item unclassified. Verify: fixed model-output unit fixtures and point-in-time/provider integration tests. Required Actions checks: `CI / unit`, `CI / integration`.
+- [x] 3.12 Implement RSS collection, normalized storage, deduplication, and provider failure isolation. Refs: `news-sentiment` requirements News collection, Provider abstraction, Failure isolation; ADR-005; decision gate: Initial RSS source and content availability. Depends on: 1.2, 2.2; source/content decision resolved. Acceptance: selected feed items normalize to required fields, canonical duplicates collapse, and unavailable feed does not block charts or backtests. Verify: provider contract tests and integration tests using recorded fixtures. Required Actions check: `CI / integration`.
+- [x] 3.13 Implement licensed pinned sentiment inference, signed score mapping, snapshots, distribution, and point-in-time provenance. Refs: `news-sentiment` requirements Sentiment classification, Sentiment snapshot, Sentiment distribution, Published-time ordering, Failure isolation; ADR-005; decision gates: Point-in-time sentiment inputs and provenance; Sentiment model license and packaged artifact. Depends on: 3.12; model/license and as-of rules resolved. Acceptance: labels, confidence, signed score, model/mapping identity, snapshot window, distribution, and historical as-of inputs match approved scenarios; inference failure leaves an item unclassified. Verify: fixed model-output unit fixtures and point-in-time/provider integration tests. Required Actions checks: `CI / unit`, `CI / integration`.
 - [ ] 3.14 Implement the sentiment strategy and approved UI display for news, snapshots, and distributions. Refs: `news-sentiment` requirement Sentiment strategy; `realtime-dashboard`; approved UI v0.2 and UI change gate. Depends on: 3.3, 3.13. Acceptance: threshold behavior returns BUY/SELL/HOLD as specified and the UI displays current snapshot/distribution without adding unapproved controls. Verify: strategy unit tests and frontend/browser acceptance. Required Actions checks: `CI / unit`, `CI / web`.
 - [ ] 3.15 Implement health/readiness, structured operational logs/metrics, deployment packaging, and run/rollback documentation. Refs: design decisions 1, 3, 4, 8, 12; deployment view; decision gate: Azure deployment topology. Depends on: 1.2, 2.1-2.3, relevant capability tasks; Azure-specific deployment waits for its approval gate. Acceptance: local demo services expose separate health/readiness, logs include request/job/experiment identifiers, bounded queues expose the specified metrics, and documented local startup/rollback is reproducible. Verify: local Compose operational checks, documentation validation, and deployment review. Required Actions checks: `CI / integration`, `CI / docs`.
 > Issue #13 progress (2026-12-01): scaffold liveness/readiness, JSON request correlation, Compose readiness, and local run/rollback documentation are implemented in the Issue #13 branch. Task 3.15 remains unchecked: durable queue/job handlers and their measured bounded-queue metrics are not yet implemented, and Azure deployment remains approval-gated.
 
 ## Task-to-requirement coverage
+
+### Issue #12 integration — 2026-12-18
+
+The owner authorized the non-fast-forward merge of main and preservation of local fixes.
+Merge commit `db2f2ad` incorporates main `4bb1b64`, including PR #37 overlays, PR #38
+news/sentiment prerequisites, and PR #39's pure sentiment strategy. Chart conflicts were
+reconciled with bounded live history, volume gaps, canceled-response protection, recorded
+indicator gaps and executions, and preservation of an explicitly requested trace when its
+trade is selected. The existing History details disclosure now starts collapsed at every
+width so its evidence panel does not cover desktop candles; its regression failed before
+this fix. The pre-merge regression backup stash remains available.
+
+The remaining issue #12 work reads stored news and sentiment through the planned API routes,
+with nullable pinned classifications, window counts and provenance, bounded article limits,
+validated contexts, and explicit storage errors. The approved News workspace provides filters,
+reader, snapshot/distribution evidence, Pipeline disclosure, and loading/error/retry states.
+No provider fetch or inference runs in these reads. No dependency, lockfile, migration,
+configuration, or CI workflow was changed by the local feature diff.
+
+Tasks 3.12/3.13 are reconciled with issue #11 after reviewing the merged implementation,
+its provider/model fixtures and point-in-time tests, the passing integrated local suite,
+and PR #38's passing seven-check [Actions run 49212431843](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/49212431843)
+on `c2752fa822758fe59fdea42037d8af5fa7742bbc`. PR #39's strategy head
+`1f6b1c3ec5761c4873ea094bd5e87d40dc8d99bf` passed all seven checks in
+[run 49214244531](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/49214244531).
+These upstream runs validate those prerequisites, not the new UI/API diff. Tasks 3.3,
+3.11, and 3.14 remain unchecked pending their new Actions evidence. No feature commit,
+push, PR, archive, or issue closure has been performed; only the authorized merge is committed.
+
+Local Ubuntu/WSL and Docker evidence uses the isolated `csl-issue12-verify-20261216`
+Compose project and ignored disposable credentials; the older database volumes are preserved.
+From the repository root:
+
+- `docker compose -p csl-issue12-verify-20261216 build api worker migrate web` passed
+  on 2026-12-16. After the final frontend disclosure fix, `docker compose -p
+  csl-issue12-verify-20261216 build web` and `make COMPOSE="docker compose -p
+  csl-issue12-verify-20261216" web docs` passed on 2026-12-18: ESLint, Prettier,
+  TypeScript, all 80 frontend tests, Vite, serving smoke, and 83 Markdown files.
+- `make COMPOSE="docker compose -p csl-issue12-verify-20261216" integration` passed
+  on 2026-12-16: 71 tests, one optional real-data acceptance skipped. The two new
+  PostgreSQL news tests verify HTTP reads, limits, ordering, cutoffs, null classification,
+  pinned model identity, distributions, and invalid/empty windows.
+- Ruff checks/formatting and Import Linter passed; mypy passed for 57 source files.
+  `openspec validate bootstrap-crypto-strategy-lab --type change` and `git diff --check`
+  passed. OpenSpec retains an existing Queue telemetry length warning.
+- The integrated backend unit run on 2026-12-16 had 168 passes and one failure in the
+  unchanged `test_worker_shutdown_kills_and_reaps_the_child_before_returning` child-readiness
+  helper (`test_trace_worker.py`). Earlier pre-merge full runs hit that same helper.
+  No test was weakened or skipped, and the failure remains an open verification gate.
+- Trivy security verification could not finish on 2026-12-16: its database mirror timed
+  out and the alternate GHCR database repository denied access. No clean security result
+  is claimed for this diff. A fresh bounded `make security` attempt on 2026-12-18 also timed out.
+
+Browser acceptance on 2026-12-16 against the production Docker build verified News counts, filtering and
+reader agreement, unclassified content without invented numbers, Pipeline focus/Escape,
+API-outage errors and retry recovery, and no page-width overflow at 1440x900, 1280x800,
+768x1024, 390x844, and 320x240. Fixtures were explicitly synthetic local stored results;
+this does not claim live model inference. Real market candles and the actual 90-day stored
+trace were also exercised after reconciliation, including SMA overlays, dataset identity,
+and retaining the trace when selecting its final stored execution. On 2026-12-18, the final production build also verified collapsed desktop history details, expansion/paging availability, and collapse without clearing the trace; no uncaught JavaScript errors were observed.
+
+Earlier pinned-data acceptance passed separately with 25,920 candles, 26 immutable pages,
+25,919 points, and dataset hash
+`60f7de055e3440c0bb8c422ce4a50040128b91ab662e7b2246a329e6bb0a216b`.
+The earlier leaderboard check observed one to two verified experiment records without reload.
+A separate 90-day experiment POST blocked the existing API event loop; it was canceled by
+restarting the isolated API. That unrelated endpoint limitation is not fixed by these reads.
 
 - `market-data`: 3.1–3.2.
 - `realtime-dashboard`: 3.3, 3.11, 3.14.
