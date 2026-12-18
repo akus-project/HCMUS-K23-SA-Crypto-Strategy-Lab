@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readJson } from "../api";
 
 import {
   isSupportedSymbol,
@@ -96,32 +97,14 @@ function parametersText(parameters: Record<string, unknown>) {
     .join(", ");
 }
 
-async function readJson<T>(response: Response): Promise<T> {
-  if (!response.ok) {
-    let message = response.statusText || `HTTP ${response.status}`;
-    try {
-      const body: unknown = await response.json();
-      if (
-        typeof body === "object" &&
-        body !== null &&
-        "detail" in body &&
-        typeof body.detail === "string"
-      ) {
-        message = body.detail;
-      }
-    } catch {
-      // Keep the HTTP status when the response has no JSON body.
-    }
-    throw new Error(message);
-  }
-  return (await response.json()) as T;
-}
-
 interface DiscoveryProps {
   onViewTrade?: (trade: SelectedTrade) => void;
   onClearTrade?: () => void;
-  onClearTrace?: () => void;
-  onViewTrace?: (identity: TraceIdentity) => void;
+  onClearTrace?: (nextExperimentId?: string | null) => void;
+  onViewTrace?: (
+    identity: TraceIdentity,
+    trades: readonly StoredTrade[],
+  ) => void;
 }
 
 export function Discovery({
@@ -368,7 +351,7 @@ export function Discovery({
   function selectExperiment(id: string | null) {
     if (id !== selectedId || id === null) {
       onClearTrade?.();
-      onClearTrace?.();
+      onClearTrace?.(id);
       setStoredTrades(null);
       setSelectedTradeIndex(null);
       setDetails(null);
@@ -676,7 +659,14 @@ export function Discovery({
               <button
                 className="button"
                 type="button"
-                onClick={() => onViewTrace?.(traceIdentity)}
+                onClick={() =>
+                  onViewTrace?.(
+                    traceIdentity,
+                    storedTrades?.id === traceIdentity.id
+                      ? storedTrades.rows
+                      : [],
+                  )
+                }
               >
                 Build and view historical trace
               </button>

@@ -28,12 +28,14 @@ import {
 } from "../market/chartContext";
 import {
   historyUrl,
+  HISTORY_CANDLE_COUNT,
   contextCandles,
   mergeCandles,
   normalizeCandle,
   TIMEFRAME_MILLISECONDS,
   type Candle,
   type SelectedTrade,
+  type StoredTrade,
 } from "../market/marketData";
 import {
   adjacentTracePageIndex,
@@ -131,6 +133,46 @@ function volumeData(candle: Candle): HistogramData<Time> | null {
   };
 }
 
+function executionMarkers(
+  trade: StoredTrade,
+  byOpenTime: ReadonlyMap<number, Candle>,
+  timeframe: SupportedTimeframe,
+  selected = true,
+): SeriesMarker<Time>[] {
+  const color = selected ? "#1F6B66" : "#5C666B";
+  const markers: SeriesMarker<Time>[] = [];
+  const entry = byOpenTime.get(Date.parse(trade.entry_time));
+  const exitTime = Date.parse(trade.exit_time);
+  const exit = byOpenTime.get(
+    trade.exit_reason === "end_of_data"
+      ? exitTime - TIMEFRAME_MILLISECONDS[timeframe]
+      : exitTime,
+  );
+  if (entry)
+    markers.push({
+      time: timestamp(entry),
+      id: `entry:${trade.entry_time}`,
+      position: "belowBar",
+      color,
+      shape: selected ? "arrowUp" : "circle",
+      text: selected
+        ? `Entry · ${new Date(trade.entry_time).toISOString().slice(11, 16)} UTC · ${numeric(trade.entry_price).toLocaleString("en-US")}`
+        : "",
+    });
+  if (exit)
+    markers.push({
+      time: timestamp(exit),
+      id: `exit:${trade.exit_time}`,
+      position: "aboveBar",
+      color,
+      shape: selected ? "arrowDown" : "circle",
+      text: selected
+        ? `Exit · ${new Date(trade.exit_time).toISOString().slice(11, 16)} UTC · ${numeric(trade.exit_price).toLocaleString("en-US")}`
+        : "",
+    });
+  return markers.sort((left, right) => Number(left.time) - Number(right.time));
+}
+
 async function readTraceJson(response: Response): Promise<unknown> {
   let body: unknown;
   try {
@@ -199,17 +241,7 @@ export function ChartPanel({
   onTimeframeChange,
 }: ChartPanelProps) {
   const titleId = `chart-${chart.id}-title`;
-  const [narrowHistory, setNarrowHistory] = useState(
-    () => window.matchMedia?.("(max-width: 820px)").matches ?? false,
-  );
   const [historyExpanded, setHistoryExpanded] = useState(false);
-  useEffect(() => {
-    const media = window.matchMedia?.("(max-width: 820px)");
-    if (!media) return;
-    const update = () => setNarrowHistory(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
   const containerRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const candleSeriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -221,23 +253,25 @@ export function ChartPanel({
   const timeScaleRef = useRef<ITimeScaleApi<Time> | null>(null);
   const traceControllerRef = useRef<AbortController | null>(null);
   const traceViewportExperimentRef = useRef<string | null>(null);
-  const lastRenderedTimeRef = useRef<number | null>(null);
+  const renderedCandlesRef = useRef<Candle[]>([]);
   const [market, setMarket] = useState<MarketState>({
     candles: [],
     loading: true,
     error: null,
   });
-  const [latestLiveCandle, setLatestLiveCandle] = useState<Candle | null>(null);
+  const [liveCandles, setLiveCandles] = useState<Candle[]>([]);
   const [traceView, setTraceView] = useState<TraceViewState>(emptyTraceView);
   const contextMarketCandles = useMemo(
     () => contextCandles(market.candles, chart.symbol, chart.timeframe),
     [chart.symbol, chart.timeframe, market.candles],
   );
-  const contextLiveCandle =
-    latestLiveCandle?.symbol === chart.symbol &&
-    latestLiveCandle.timeframe === chart.timeframe
-      ? latestLiveCandle
-      : null;
+  const candles = useMemo(
+    () =>
+      contextCandles(liveCandles, chart.symbol, chart.timeframe)
+        .reduce(mergeCandles, contextMarketCandles)
+        .slice(-HISTORY_CANDLE_COUNT),
+    [chart.symbol, chart.timeframe, contextMarketCandles, liveCandles],
+  );
   const traceContextMatches =
     selectedTrace?.identity.symbol === chart.symbol &&
     selectedTrace.identity.timeframe === chart.timeframe;
@@ -366,6 +400,7 @@ export function ChartPanel({
         ) {
           throw new Error("The candle response did not match this chart.");
         }
+        if (controller.signal.aborted) return;
         setMarket({
           candles: candles as Candle[],
           loading: false,
@@ -395,7 +430,7 @@ export function ChartPanel({
   }, [chart.symbol, chart.timeframe, historyRefreshKey]);
 
   useEffect(() => {
-    setLatestLiveCandle(null);
+    setLiveCandles([]);
   }, [chart.symbol, chart.timeframe]);
 
   useEffect(() => {
@@ -406,7 +441,9 @@ export function ChartPanel({
     ) {
       return;
     }
-    setLatestLiveCandle(liveCandle);
+    setLiveCandles((current) =>
+      mergeCandles(current, liveCandle).slice(-HISTORY_CANDLE_COUNT),
+    );
   }, [chart.symbol, chart.timeframe, liveCandle]);
 
   useEffect(() => {
@@ -669,7 +706,7 @@ export function ChartPanel({
       markersRef.current = null;
       traceMarkersRef.current = null;
       timeScaleRef.current = null;
-      lastRenderedTimeRef.current = null;
+      renderedCandlesRef.current = [];
     };
   }, []);
 
@@ -679,19 +716,31 @@ export function ChartPanel({
     if (candleSeries === null || volumeSeries === null) {
       return;
     }
-    candleSeries.setData(contextMarketCandles.map(candleData));
-    volumeSeries.setData(
-      contextMarketCandles
-        .map(volumeData)
-        .filter((candle): candle is HistogramData<Time> => candle !== null),
-    );
-    lastRenderedTimeRef.current =
-      contextMarketCandles.length > 0
-        ? Date.parse(
-            contextMarketCandles[contextMarketCandles.length - 1].open_time,
-          )
-        : null;
-  }, [contextMarketCandles]);
+    const previous = renderedCandlesRef.current;
+    const previousLatest = previous.at(-1);
+    const latest = candles.at(-1);
+    const canUpdate =
+      latest !== undefined &&
+      previousLatest !== undefined &&
+      previousLatest.symbol === latest.symbol &&
+      previousLatest.timeframe === latest.timeframe &&
+      Date.parse(latest.open_time) >= Date.parse(previousLatest.open_time) &&
+      (previous.length === candles.length ||
+        previous.length === candles.length - 1) &&
+      candles.slice(0, -1).every((candle, index) => candle === previous[index]);
+    if (canUpdate) {
+      candleSeries.update(candleData(latest));
+      volumeSeries.update(volumeData(latest) ?? { time: timestamp(latest) });
+    } else {
+      candleSeries.setData(candles.map(candleData));
+      volumeSeries.setData(
+        candles.map(
+          (candle) => volumeData(candle) ?? { time: timestamp(candle) },
+        ),
+      );
+    }
+    renderedCandlesRef.current = candles;
+  }, [candles]);
 
   useEffect(() => {
     const candleSeries = candleSeriesRef.current;
@@ -742,8 +791,12 @@ export function ChartPanel({
   useEffect(() => {
     const instance = chartRef.current;
     if (instance === null || !historicalActive || !traceContextMatches) return;
+    const pointsByTime = new Map(
+      tracePoints.map((point) => [Date.parse(point.candle_open_time), point]),
+    );
     const lines = indicatorKeys.map((key) => {
       const series = instance.addSeries(LineSeries, {
+        title: key,
         color: key.startsWith("sma:") ? "#285E61" : "#5C666B",
         lineWidth: key.startsWith("sma:") ? 2 : 1,
         lineStyle: key.startsWith("sma:")
@@ -755,19 +808,26 @@ export function ChartPanel({
         lastValueVisible: false,
       });
       series.setData(
-        tracePoints.map((point) => {
-          const time = (Date.parse(point.candle_open_time) /
-            1000) as UTCTimestamp;
-          const value = point.indicators[key];
+        traceCandles.map((candle) => {
+          const time = timestamp(candle);
+          const value = pointsByTime.get(Date.parse(candle.open_time))
+            ?.indicators[key];
           return Number.isFinite(value) ? { time, value } : { time };
         }),
       );
       return series;
     });
     return () => {
-      for (const series of lines) instance.removeSeries(series);
+      if (chartRef.current === instance)
+        for (const series of lines) instance.removeSeries(series);
     };
-  }, [historicalActive, traceContextMatches, tracePoints, indicatorKeys]);
+  }, [
+    historicalActive,
+    traceContextMatches,
+    tracePoints,
+    traceCandles,
+    indicatorKeys,
+  ]);
 
   useEffect(() => {
     const markers: SeriesMarker<Time>[] = tracePoints
@@ -781,7 +841,7 @@ export function ChartPanel({
             position: "belowBar",
             color: "#1E7A52",
             shape: "arrowUp",
-            text: "BUY",
+            text: "",
           };
         }
         if (point.signal === "SELL") {
@@ -792,7 +852,7 @@ export function ChartPanel({
             position: "aboveBar",
             color: "#B23A48",
             shape: "arrowDown",
-            text: "SELL",
+            text: "",
           };
         }
         return {
@@ -805,42 +865,35 @@ export function ChartPanel({
           text: "",
         };
       });
-    traceMarkersRef.current?.setMarkers(markers);
-  }, [tracePoints]);
-
-  useEffect(() => {
-    const candleSeries = candleSeriesRef.current;
-    const volumeSeries = volumeSeriesRef.current;
-    if (
-      contextLiveCandle === null ||
-      candleSeries === null ||
-      volumeSeries === null ||
-      contextLiveCandle.symbol !== chart.symbol ||
-      contextLiveCandle.timeframe !== chart.timeframe
-    ) {
-      return;
-    }
-    const liveTime = Date.parse(contextLiveCandle.open_time);
-    if (
-      lastRenderedTimeRef.current !== null &&
-      liveTime < lastRenderedTimeRef.current
-    ) {
-      return;
-    }
-    candleSeries.update(candleData(contextLiveCandle));
-    const volumePoint = volumeData(contextLiveCandle);
-    if (volumePoint === null) {
-      volumeSeries.setData(
-        contextMarketCandles
-          .filter((candle) => candle.open_time !== contextLiveCandle.open_time)
-          .map(volumeData)
-          .filter((candle): candle is HistogramData<Time> => candle !== null),
-      );
-    } else {
-      volumeSeries.update(volumePoint);
-    }
-    lastRenderedTimeRef.current = liveTime;
-  }, [chart.symbol, chart.timeframe, contextLiveCandle, contextMarketCandles]);
+    const byOpenTime = new Map(
+      traceCandles.map((candle) => [Date.parse(candle.open_time), candle]),
+    );
+    const executions = (selectedTrace?.trades ?? []).flatMap((trade) =>
+      executionMarkers(
+        trade,
+        byOpenTime,
+        chart.timeframe,
+        selectedTrade?.experimentId === selectedTrace?.identity.id &&
+          selectedTrade?.trade.side === trade.side &&
+          Date.parse(selectedTrade.trade.entry_time) ===
+            Date.parse(trade.entry_time) &&
+          Date.parse(selectedTrade.trade.exit_time) ===
+            Date.parse(trade.exit_time),
+      ),
+    );
+    traceMarkersRef.current?.setMarkers(
+      [...markers, ...executions].sort(
+        (left, right) => Number(left.time) - Number(right.time),
+      ),
+    );
+  }, [
+    chart.timeframe,
+    selectedTrace?.trades,
+    selectedTrace?.identity.id,
+    selectedTrade,
+    traceCandles,
+    tracePoints,
+  ]);
 
   function handleSymbolChange(event: ChangeEvent<HTMLSelectElement>) {
     const symbol = event.target.value;
@@ -849,10 +902,6 @@ export function ChartPanel({
     }
   }
 
-  const candles =
-    contextLiveCandle === null
-      ? contextMarketCandles
-      : mergeCandles(contextMarketCandles, contextLiveCandle);
   const displayedCandles = traceOwnsChart ? traceCandles : candles;
   const latest = displayedCandles.at(-1) ?? null;
   const hasVolumeGap = displayedCandles.some(
@@ -861,43 +910,27 @@ export function ChartPanel({
   const stale = !traceOwnsChart && latest !== null && !connected;
   const matchingTrade =
     selectedTrade?.symbol === chart.symbol &&
-    selectedTrade.timeframe === chart.timeframe
+    selectedTrade.timeframe === chart.timeframe &&
+    (!traceOwnsChart ||
+      selectedTrade.experimentId === selectedTrace.identity.id)
       ? selectedTrade.trade
       : null;
-  const loaded = !market.loading && market.error === null;
-  const tradeMarkers: SeriesMarker<Time>[] = [];
-  if (matchingTrade && loaded) {
-    const entry = candles.find(
-      (candle) =>
-        Date.parse(candle.open_time) === Date.parse(matchingTrade.entry_time),
-    );
-    const exitTime = Date.parse(matchingTrade.exit_time);
-    const interval = TIMEFRAME_MILLISECONDS[chart.timeframe];
-    const exit = candles.find(
-      (candle) =>
-        Date.parse(candle.open_time) ===
-        (matchingTrade.exit_reason === "end_of_data"
-          ? exitTime - interval
-          : exitTime),
-    );
-    if (entry)
-      tradeMarkers.push({
-        time: timestamp(entry),
-        position: "belowBar",
-        color: "#1F6B66",
-        shape: "arrowUp",
-        text: `Entry · ${new Date(matchingTrade.entry_time).toISOString().slice(11, 16)} UTC · ${numeric(matchingTrade.entry_price).toLocaleString("en-US")}`,
-      });
-    if (exit)
-      tradeMarkers.push({
-        time: timestamp(exit),
-        position: "aboveBar",
-        color: "#1F6B66",
-        shape: "arrowDown",
-        text: `Exit · ${new Date(matchingTrade.exit_time).toISOString().slice(11, 16)} UTC · ${numeric(matchingTrade.exit_price).toLocaleString("en-US")}`,
-      });
-    tradeMarkers.sort((a, b) => Number(a.time) - Number(b.time));
-  }
+  const loaded = traceOwnsChart
+    ? historicalActive
+    : !market.loading && market.error === null;
+  const tradeMarkers =
+    matchingTrade && loaded
+      ? executionMarkers(
+          matchingTrade,
+          new Map(
+            displayedCandles.map((candle) => [
+              Date.parse(candle.open_time),
+              candle,
+            ]),
+          ),
+          chart.timeframe,
+        )
+      : [];
   const hasTradeMarkers = tradeMarkers.length > 0;
   useEffect(() => {
     // Leave room for centered marker labels near the newest candle.
@@ -1141,8 +1174,15 @@ export function ChartPanel({
   }
 
   useEffect(() => {
-    markersRef.current?.setMarkers(tradeMarkers);
-  }, [chart.symbol, chart.timeframe, market, contextLiveCandle, selectedTrade]);
+    markersRef.current?.setMarkers(traceOwnsChart ? [] : tradeMarkers);
+  }, [
+    chart.symbol,
+    chart.timeframe,
+    market,
+    candles,
+    selectedTrade,
+    traceOwnsChart,
+  ]);
 
   return (
     <article
@@ -1303,17 +1343,15 @@ export function ChartPanel({
                 {traceStatus.point_count.toLocaleString()} engine points
               </span>
               <span className="spacer" />
-              {narrowHistory && (
-                <button
-                  className="text-button"
-                  type="button"
-                  aria-expanded={historyExpanded}
-                  aria-controls={`chart-${chart.id}-history-details`}
-                  onClick={() => setHistoryExpanded((expanded) => !expanded)}
-                >
-                  History details
-                </button>
-              )}
+              <button
+                className="text-button"
+                type="button"
+                aria-expanded={historyExpanded}
+                aria-controls={`chart-${chart.id}-history-details`}
+                onClick={() => setHistoryExpanded((expanded) => !expanded)}
+              >
+                History details
+              </button>
               <button
                 className="text-button"
                 type="button"
@@ -1343,7 +1381,7 @@ export function ChartPanel({
             <div
               id={`chart-${chart.id}-history-details`}
               className="trace-details"
-              hidden={narrowHistory && !historyExpanded}
+              hidden={!historyExpanded}
             >
               <div className="trace-bounds">
                 <div>

@@ -39,6 +39,9 @@ export function createWebServer(
     const allowedApiRead =
       pathname === "/api/candles" ||
       pathname === "/api/leaderboard" ||
+      pathname === "/api/news" ||
+      pathname === "/api/sentiment" ||
+      pathname === "/api/sentiment/distribution" ||
       /^\/api\/experiments\/[A-Za-z0-9-]+(?:\/trades)?$/.test(pathname) ||
       traceRead;
     if (pathname.startsWith("/api/") && allowedApiRead) {

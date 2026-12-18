@@ -39,6 +39,33 @@ afterEach(async () => {
 });
 
 describe("same-origin API routing", () => {
+  it("forwards news and sentiment reads while rejecting their write methods", async () => {
+    const received = [];
+    const api = createHttpServer((request, response) => {
+      received.push(request.url);
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end('{"stored":true}');
+    });
+    const apiPort = await listen(api);
+    const webPort = await listen(
+      createWebServer(`http://127.0.0.1:${apiPort}`),
+    );
+    for (const path of [
+      "/api/news?coin=BTCUSDT&limit=50",
+      "/api/sentiment?coin=BTCUSDT&window=3600",
+      "/api/sentiment/distribution?coin=BTCUSDT&window=3600",
+    ]) {
+      expect(
+        await (await fetch(`http://127.0.0.1:${webPort}${path}`)).json(),
+      ).toEqual({ stored: true });
+      expect(
+        (await fetch(`http://127.0.0.1:${webPort}${path}`, { method: "POST" }))
+          .status,
+      ).toBe(405);
+    }
+    expect(received).toHaveLength(3);
+  });
+
   it("forwards candle history through the API service", async () => {
     let received;
     const api = createHttpServer((request, response) => {
@@ -89,7 +116,7 @@ describe("same-origin API routing", () => {
       `http://127.0.0.1:${webPort}/api/experiments/fixture-id`,
       { method: "POST" },
     );
-    const unrelated = await fetch(`http://127.0.0.1:${webPort}/api/news`);
+    const unrelated = await fetch(`http://127.0.0.1:${webPort}/api/unapproved`);
 
     expect(leaderboard.status).toBe(200);
     expect(experiment.status).toBe(200);
@@ -156,7 +183,7 @@ describe("same-origin API routing", () => {
     const web = createWebServer(`http://127.0.0.1:${apiPort}`);
     const webPort = await listen(web);
 
-    const unrelated = await fetch(`http://127.0.0.1:${webPort}/api/news`);
+    const unrelated = await fetch(`http://127.0.0.1:${webPort}/api/unapproved`);
     const wrongMethod = await fetch(`http://127.0.0.1:${webPort}/api/candles`, {
       method: "POST",
     });

@@ -133,6 +133,83 @@ or backtests.
 - **WHEN** sentiment classification fails for an item
 - **THEN** the item remains stored without a sentiment result and the rest of the pipeline continues
 
+### Requirement: Stored news reads
+
+The system SHALL expose stored news for BTCUSDT or ETHUSDT without invoking collection or
+inference, defaulting to BTCUSDT over the most recent hour. The response SHALL include full-window
+article and unclassified counts and the latest eligible crawl time. Classification SHALL be
+absent explicitly when no result exists for the pinned model and mapping.
+
+#### Scenario: Bounded list retains full-window counts
+
+- **GIVEN** three eligible articles, one unclassified, and a requested limit of one
+- **WHEN** the stored news list is read
+- **THEN** it returns the newest article, a total count of three, and an unclassified count of one
+
+#### Scenario: List limits and deterministic ordering
+
+- **GIVEN** a stored news read with a limit from 1 through 100, defaulting to 50
+- **WHEN** eligible articles are returned
+- **THEN** at most that limit is returned, ordered by publication time descending and then URL
+  and source ascending to break ties
+
+#### Scenario: Publication and crawl cutoffs
+
+- **GIVEN** the recent-hour context ending at time `T`
+- **WHEN** an article was published at or before `T - 1 hour`, after `T`, or first crawled after `T`
+- **THEN** it is excluded from the list and its full-window counts
+
+#### Scenario: Invalid read context
+
+- **GIVEN** an unsupported coin, a news limit outside 1 through 100, or a nonpositive sentiment window
+- **WHEN** the read is requested
+- **THEN** it is rejected before storage is queried
+
+#### Scenario: Storage unavailable
+
+- **GIVEN** stored news cannot be read
+- **WHEN** news, sentiment, or distribution is requested
+- **THEN** it returns a service-unavailable error without substituting empty or neutral results
+
+### Requirement: News workspace
+
+The News workspace SHALL show its BTCUSDT recent-hour context, stored article list and reader,
+classification filters with full-window counts, and classified percentages. Unclassified articles
+SHALL have a separate count and SHALL NOT receive an invented score or confidence. Capped lists
+SHALL disclose their size relative to the full window. Classification direction and confidence
+SHALL be distinguished, with model and mapping provenance available for classified articles.
+
+#### Scenario: Filter and reader agree
+
+- **GIVEN** a loaded News workspace containing classified and unclassified articles
+- **WHEN** the user selects a filter or article
+- **THEN** the list and reader agree on the selected article and the filter's sentiment category
+
+#### Scenario: Unclassified article
+
+- **GIVEN** an article without a stored classification
+- **WHEN** it is opened
+- **THEN** the reader reports it as unclassified without displaying a numeric score or confidence
+
+#### Scenario: Load failure and retry
+
+- **GIVEN** a news read fails
+- **WHEN** the workspace displays the failure and the user retries after storage recovers
+- **THEN** it loads stored results and does not present the failure as a zero-news snapshot
+
+#### Scenario: Pipeline disclosure
+
+- **GIVEN** a loaded news snapshot
+- **WHEN** the Pipeline disclosure is opened
+- **THEN** it reports stored and classified counts, observed crawl time, and snapshot provenance
+  without claiming provider or model health that has not been observed
+
+#### Scenario: Workspace navigation preserves chart contexts
+
+- **GIVEN** independently selected symbols and timeframes in Realtime
+- **WHEN** the user opens News through navigation or the workspace command and returns
+- **THEN** those chart selections remain unchanged
+
 ### Requirement: Published-time ordering
 
 Sentiment snapshots SHALL use each news item's published time, not its crawl time, and

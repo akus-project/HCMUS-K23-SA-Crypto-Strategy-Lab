@@ -22,6 +22,7 @@ vi.mock("lightweight-charts", () => ({
   CandlestickSeries: {},
   ColorType: { Solid: "solid" },
   HistogramSeries: {},
+  LineSeries: {},
   createSeriesMarkers: () => ({ setMarkers: () => {}, detach: () => {} }),
   createChart: () => ({
     addSeries: () => ({
@@ -92,6 +93,28 @@ beforeEach(() => {
 });
 
 describe("realtime dashboard", () => {
+  it("opens News through the workspace command and preserves independent chart selections", async () => {
+    render(<App />);
+    fireEvent.change(getSymbolSelect(1), { target: { value: "ETHUSDT" } });
+    fireEvent.click(screen.getByRole("button", { name: "Go to workspace" }));
+    fireEvent.change(
+      screen.getByRole("searchbox", { name: "Find workspace" }),
+      { target: { value: "News" } },
+    );
+    fireEvent.click(
+      within(screen.getByRole("dialog", { name: "Go to workspace" })).getByRole(
+        "button",
+        { name: "News" },
+      ),
+    );
+    expect(window.location.hash).toBe("#news");
+    expect(
+      await screen.findByRole("heading", { name: "News", level: 1 }),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /Realtime 4/ }));
+    expect(getSymbolSelect(1)).toHaveValue("ETHUSDT");
+  });
+
   it("uses one workspace navigation and opens a filtered command dialog by keyboard", () => {
     render(<App />);
 
@@ -314,6 +337,17 @@ describe("realtime dashboard", () => {
       engine_version: "1",
       code_revision: "verified-revision",
     };
+    const storedTrade = {
+      side: "long",
+      entry_time: "2026-03-31T23:40:00Z",
+      entry_price: 67000,
+      exit_time: "2026-04-01T00:00:00Z",
+      exit_price: 67050,
+      quantity: 1,
+      pnl: 50,
+      fees: 0,
+      exit_reason: "end_of_data",
+    };
     const received: Array<{ method: string; path: string }> = [];
     const candlesForPage = (pageIndex: number) => {
       const offset = pageIndex * pageSize;
@@ -370,7 +404,7 @@ describe("realtime dashboard", () => {
         );
       }
       if (url.pathname.endsWith("/trades")) {
-        return Promise.resolve(new Response("[]"));
+        return Promise.resolve(new Response(JSON.stringify([storedTrade])));
       }
       if (url.pathname === `/api/experiments/${id}/trace`) {
         if (method === "POST") {
@@ -487,6 +521,9 @@ describe("realtime dashboard", () => {
     const userViewport = { from: 1_774_982_400, to: 1_775_068_800 };
     traceTimeScale.setVisibleRange(userViewport);
     fireEvent.click(
+      within(panels[0]).getByRole("button", { name: "History details" }),
+    );
+    fireEvent.click(
       within(panels[0]).getByRole("button", {
         name: "Load older historical page",
       }),
@@ -504,14 +541,29 @@ describe("realtime dashboard", () => {
     });
     expect(traceTimeScale.getVisibleRange()).toEqual(userViewport);
 
+    fireEvent.click(screen.getByRole("button", { name: "Discovery" }));
     fireEvent.click(
-      within(panels[0]).getByRole("button", {
+      await screen.findByRole("button", { name: `Select experiment ${id}` }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "View on Realtime" }),
+    );
+    expect(await screen.findByText("Historical")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Clear selected trade" }),
+    ).toBeVisible();
+    expect(
+      received.filter((request) => request.method === "POST"),
+    ).toHaveLength(1);
+
+    fireEvent.click(
+      within(screen.getAllByRole("article")[0]).getByRole("button", {
         name: "Clear historical trace",
       }),
     );
     await waitFor(() => {
       expect(
-        within(panels[0]).queryByRole("region", {
+        within(screen.getAllByRole("article")[0]).queryByRole("region", {
           name: "Historical trace window",
         }),
       ).not.toBeInTheDocument();

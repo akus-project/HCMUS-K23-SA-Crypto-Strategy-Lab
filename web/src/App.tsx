@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChartPanel } from "./components/ChartPanel";
 import { Discovery } from "./components/Discovery";
 import { Icon } from "./components/Icon";
+import { News } from "./components/News";
 import {
   DEFAULT_CHART_CONTEXTS,
   isSupportedSymbol,
@@ -16,6 +17,7 @@ import {
   TIMEFRAME_MILLISECONDS,
   type Candle,
   type SelectedTrade,
+  type StoredTrade,
 } from "./market/marketData";
 import {
   parseTraceStatus,
@@ -76,10 +78,17 @@ function traceCandleCount(identity: TraceIdentity): number {
   );
 }
 
+type Workspace = "realtime" | "discovery" | "news";
+
+function workspaceFromHash(): Workspace {
+  if (window.location.hash.startsWith("#news")) return "news";
+  return window.location.hash.startsWith("#discovery")
+    ? "discovery"
+    : "realtime";
+}
+
 export function App() {
-  const [activeView, setActiveView] = useState(() =>
-    window.location.hash.startsWith("#discovery") ? "discovery" : "realtime",
-  );
+  const [activeView, setActiveView] = useState(workspaceFromHash);
   const [charts, setCharts] = useState<ChartContext[]>(() =>
     DEFAULT_CHART_CONTEXTS.map((chart) => ({ ...chart })),
   );
@@ -144,7 +153,12 @@ export function App() {
   const activeTraceRef = useRef(activeTrace);
   activeTraceRef.current = activeTrace;
   const traceRequestControllerRef = useRef<AbortController | null>(null);
-  const clearTrace = useCallback(() => {
+  const clearTrace = useCallback((nextExperimentId?: string | null) => {
+    if (
+      nextExperimentId &&
+      activeTraceRef.current?.identity.id === nextExperimentId
+    )
+      return;
     traceRequestControllerRef.current?.abort();
     traceRequestControllerRef.current = null;
     setTraceSnapshot(null);
@@ -170,12 +184,7 @@ export function App() {
   const socketRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
-    const syncView = () =>
-      setActiveView(
-        window.location.hash.startsWith("#discovery")
-          ? "discovery"
-          : "realtime",
-      );
+    const syncView = () => setActiveView(workspaceFromHash());
     window.addEventListener("hashchange", syncView);
     return () => window.removeEventListener("hashchange", syncView);
   }, []);
@@ -187,12 +196,12 @@ export function App() {
     [],
   );
 
-  function navigateTo(view: "realtime" | "discovery") {
+  function navigateTo(view: Workspace) {
     setActiveView(view);
     window.history.replaceState(
       null,
       "",
-      view === "discovery" ? "#discovery/leaderboard" : "#realtime",
+      view === "discovery" ? "#discovery/leaderboard" : `#${view}`,
     );
   }
   const subscribedRef = useRef<string[]>([]);
@@ -210,7 +219,10 @@ export function App() {
     setCharts((current) => updateChartContext(current, id, { timeframe }));
   }
 
-  function handleViewTrace(identity: TraceIdentity) {
+  function handleViewTrace(
+    identity: TraceIdentity,
+    trades: readonly StoredTrade[],
+  ) {
     traceRequestControllerRef.current?.abort();
     traceRequestControllerRef.current = null;
     const matchingChart = charts.find(
@@ -228,6 +240,7 @@ export function App() {
       setActiveTrace({
         chartId: targetChart.id,
         identity,
+        trades,
         launchState: "context_mismatch",
       });
       return;
@@ -238,6 +251,7 @@ export function App() {
     setActiveTrace({
       chartId: matchingChart.id,
       identity,
+      trades,
       launchState: "submitting",
     });
     void fetch(traceRequestUrl(identity.id), {
@@ -517,7 +531,12 @@ export function App() {
             <button className="mode" type="button" disabled>
               <Icon name="bars" /> Backtest
             </button>
-            <button className="mode" type="button" disabled>
+            <button
+              className={`mode${activeView === "news" ? " active" : ""}`}
+              type="button"
+              aria-current={activeView === "news" ? "page" : undefined}
+              onClick={() => navigateTo("news")}
+            >
               <Icon name="news" /> News
             </button>
           </nav>
@@ -536,16 +555,23 @@ export function App() {
         </header>
         <div className="context-bar" aria-label="Active research context">
           <strong>
-            {activeView === "realtime" ? "Realtime" : "Discovery"}
+            {activeView === "realtime"
+              ? "Realtime"
+              : activeView === "news"
+                ? "News"
+                : "Discovery"}
           </strong>
           <span>
             {activeView === "realtime"
               ? "Four independent market contexts"
-              : "Completed experiments · context filters below"}
+              : activeView === "news"
+                ? "BTCUSDT · recent 1h sentiment"
+                : "Completed experiments · context filters below"}
           </span>
           <button
             type="button"
             ref={detailsTrigger}
+            hidden={activeView === "news"}
             aria-haspopup="dialog"
             onClick={() => detailsDialog.current?.showModal()}
           >
@@ -553,13 +579,15 @@ export function App() {
           </button>
         </div>
 
-        {activeView === "discovery" ? (
+        {activeView === "news" ? (
+          <News />
+        ) : activeView === "discovery" ? (
           <Discovery
             onClearTrade={clearTrade}
             onClearTrace={clearTrace}
             onViewTrace={handleViewTrace}
             onViewTrade={(trade) => {
-              clearTrace();
+              clearTrace(trade.experimentId);
               setSelectedTrade(trade);
               navigateTo("realtime");
             }}
@@ -632,7 +660,7 @@ export function App() {
                       <button
                         className="text-button trace-inspector-clear"
                         type="button"
-                        onClick={clearTrace}
+                        onClick={() => clearTrace()}
                       >
                         Clear trace
                       </button>
@@ -872,7 +900,7 @@ export function App() {
           value={commandFilter}
           onChange={(event) => setCommandFilter(event.target.value)}
         />
-        {(["Realtime", "Discovery"] as const)
+        {(["Realtime", "Discovery", "News"] as const)
           .filter((view) =>
             view.toLowerCase().includes(commandFilter.toLowerCase()),
           )
@@ -883,13 +911,19 @@ export function App() {
               key={view}
               onClick={() => {
                 closeCommand();
-                navigateTo(view === "Realtime" ? "realtime" : "discovery");
+                navigateTo(
+                  view === "Realtime"
+                    ? "realtime"
+                    : view === "News"
+                      ? "news"
+                      : "discovery",
+                );
               }}
             >
               {view}
             </button>
           ))}
-        {!["realtime", "discovery"].some((view) =>
+        {!["realtime", "discovery", "news"].some((view) =>
           view.includes(commandFilter.toLowerCase()),
         ) && <p role="status">No matching workspace.</p>}
       </dialog>
