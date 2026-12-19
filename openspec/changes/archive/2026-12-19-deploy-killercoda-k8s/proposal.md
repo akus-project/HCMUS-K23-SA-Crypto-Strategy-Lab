@@ -25,3 +25,7 @@ None in `openspec/specs/` yet. This change supersedes the Compose-based behavior
 ## Impact
 
 Changes CI deployment workflows, Helm charts, and operations documentation. No application code, dependencies, or Azure infrastructure changes. Verification: `Analyze Code / unit`, `Analyze Code / docs`, `Analyze Code / build`, and a live `Deploy to Killercoda dev / deploy` run with sandbox readiness evidence.
+
+## Reconciliation (2026-12-19)
+
+Implementation was merged in PR #47. The k3s sandbox deployment was removed by #48/#49 without live sandbox evidence and is superseded by deploy-azure-aks (#48); its delta spec was dropped at archive on 2026-12-19.

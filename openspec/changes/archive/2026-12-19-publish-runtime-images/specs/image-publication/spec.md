@@ -4,19 +4,19 @@ Provide backend and web runtime images from verified source revisions for downst
 
 ## ADDED Requirements
 
-### Requirement: Publish verified main revisions
+### Requirement: Publish verified revisions
 
-CI SHALL publish backend and web runtime images to GHCR only for pushes to main after all seven existing checks succeed. Pull requests and failed or canceled checks SHALL NOT publish images.
+CI SHALL publish backend and web runtime images to GHCR only for pushes to main and dev after all seven existing checks succeed. Pull requests and failed or canceled checks SHALL NOT publish images.
 
-#### Scenario: Successful main push
+#### Scenario: Successful main or dev push
 
-- **GIVEN** a push to main whose seven existing CI checks succeed
+- **GIVEN** a push to main or dev whose seven existing checks succeed
 - **WHEN** publication runs
 - **THEN** GHCR receives both runtime images tagged `sha-<full-commit>` and `latest`
 
 #### Scenario: Publication is ineligible
 
-- **GIVEN** a pull request, or a main push with a failed or canceled prerequisite check
+- **GIVEN** a pull request, or a push to main or dev with a failed or canceled prerequisite check
 - **WHEN** CI evaluates publication
 - **THEN** no image is published
 

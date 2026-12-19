@@ -30,3 +30,7 @@ Each chart contains `Chart.yaml`, `values.yaml`, `values.schema.json`, `template
 ## Risks and recovery
 
 Missing database credentials, absent Secrets, unmigrated databases, and private-image pull failures prevent readiness. Database data/schema are external and are not removed on uninstall. Recreate upgrades can interrupt API traffic; no high-availability claim is made. An existing worker is required for asynchronous processing. Operators select compatible independent versions and an API URL reachable from web. Chart rollback cannot roll back external database migrations or the other release. Service exposure defaults to internal-only with an explicit port-forward command for access.
+
+## Reconciliation (2026-12-19)
+
+Both charts were merged in PR #45 with passing Analyze Code checks; shared render tests and strict Helm lint pass locally. The planned CI Helm gate was never added and no live cluster helm test ran; at the owner's request these verification gates are superseded by deploy-azure-aks (#48), whose Deploy to Azure Dev job runs helm test for postgres, api, and web on AKS (tracked in issue #48). The web-api-helm delta spec was synced to main specs at archive on 2026-12-19.
