@@ -4,7 +4,6 @@ import os
 import subprocess
 from pathlib import Path
 
-import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -45,7 +44,9 @@ def test_deployment_requires_successful_same_repository_main_push() -> None:
     assert job["env"]["KUBECONFIG"] == "/etc/rancher/k3s/k3s.yaml"
     assert job["env"]["DB_ADMIN_PASSWORD"] == "${{ secrets.KILLERCODA_DEV_DB_ADMIN_PASSWORD }}"
     assert job["env"]["DB_PASSWORD"] == "${{ secrets.KILLERCODA_DEV_DB_PASSWORD }}"
-    assert job["env"]["DB_MIGRATION_PASSWORD"] == "${{ secrets.KILLERCODA_DEV_DB_MIGRATION_PASSWORD }}"
+    assert (
+        job["env"]["DB_MIGRATION_PASSWORD"] == "${{ secrets.KILLERCODA_DEV_DB_MIGRATION_PASSWORD }}"
+    )
     assert "docker compose" not in WORKFLOW.read_text()
     assert not (ROOT / ".github/deploy/killercoda-dev.compose.yml").exists()
 
@@ -86,7 +87,9 @@ def bash_path(path: Path) -> str:
     return posix
 
 
-def run_secrets_step(tmp_path: Path, admin_password: str) -> tuple[subprocess.CompletedProcess, list[str]]:
+def run_secrets_step(
+    tmp_path: Path, admin_password: str
+) -> tuple[subprocess.CompletedProcess, list[str]]:
     workflow = load_workflow()
     step = step_named(workflow, "Create namespace and secrets")
     commands = tmp_path / "commands"

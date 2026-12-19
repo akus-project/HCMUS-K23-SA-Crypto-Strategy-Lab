@@ -11,7 +11,10 @@ TAG = "sha-" + "a" * 40
 API_ORIGIN = "http://separate-api.other-space.svc.cluster.local:8000"
 
 SETTINGS = {
-    "api": {"databaseSecret.name": "test-database", "migrationDatabaseSecret.name": "test-migrator"},
+    "api": {
+        "databaseSecret.name": "test-database",
+        "migrationDatabaseSecret.name": "test-migrator",
+    },
     "web": {"apiOrigin": API_ORIGIN},
     "postgres": {"auth.secretName": "test-postgres", "init.configMapName": "test-init"},
 }
@@ -91,7 +94,9 @@ class ChartTests(unittest.TestCase):
             {"name": "test-database", "key": "DATABASE_URL"},
         )
         migrate = workload_of(docs, "Job", "api")
-        self.assertEqual(migrate["metadata"]["annotations"]["helm.sh/hook"], "pre-install,pre-upgrade")
+        self.assertEqual(
+            migrate["metadata"]["annotations"]["helm.sh/hook"], "pre-install,pre-upgrade"
+        )
         migrate_container = migrate["spec"]["template"]["spec"]["containers"][0]
         self.assertEqual(
             migrate_container["command"],
@@ -137,14 +142,14 @@ class ChartTests(unittest.TestCase):
             env["DB_MIGRATION_PASSWORD"]["valueFrom"]["secretKeyRef"],
             {"name": "test-postgres", "key": "DB_MIGRATION_PASSWORD"},
         )
-        self.assertEqual(
-            statefulset["spec"]["volumeClaimTemplates"][0]["spec"]["resources"]["requests"]["storage"],
-            "1Gi",
-        )
+        claims = statefulset["spec"]["volumeClaimTemplates"]
+        self.assertEqual(claims[0]["spec"]["resources"]["requests"]["storage"], "1Gi")
         service = next(doc for doc in docs if doc["kind"] == "Service")
         self.assertEqual(service["spec"]["clusterIP"], "None")
         bootstrap = workload_of(docs, "Job", "postgres")
-        self.assertEqual(bootstrap["metadata"]["annotations"]["helm.sh/hook"], "post-install,post-upgrade")
+        self.assertEqual(
+            bootstrap["metadata"]["annotations"]["helm.sh/hook"], "post-install,post-upgrade"
+        )
         self.assertIn(
             "10-create-app-role.sh",
             " ".join(bootstrap["spec"]["template"]["spec"]["containers"][0]["command"]),
@@ -163,9 +168,8 @@ class ChartTests(unittest.TestCase):
                 self.assertEqual(
                     service["spec"]["selector"]["app.kubernetes.io/instance"], f"other-{chart}"
                 )
-                self.assertTrue(
-                    workload["spec"]["template"]["spec"]["containers"][0]["image"].endswith(f":{tag}")
-                )
+                image = workload["spec"]["template"]["spec"]["containers"][0]["image"]
+                self.assertTrue(image.endswith(f":{tag}"))
 
     def test_existing_pull_secrets_are_forwarded_to_workload_and_test_pods(self) -> None:
         for chart in ("api", "web", "postgres"):
