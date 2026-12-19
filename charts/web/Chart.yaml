@@ -1,0 +1,5 @@
+apiVersion: v2
+name: crypto-strategy-lab-web
+description: Crypto Strategy Lab web application
+type: application
+version: 0.1.0
