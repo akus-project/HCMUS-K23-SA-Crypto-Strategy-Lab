@@ -23,6 +23,7 @@ Provider adapters normalize external data before application services or the bro
 | [Search](../../openspec/specs/strategy-search/spec.md) | [Process](process-view.md), [states](state-machines.md) | [Discovery](../design/user-flows.md#3-strategy-configuration-and-bounded-discovery) |
 | [Leaderboard](../../openspec/specs/leaderboard/spec.md) | [Data flow](data-flow.md), [storage](storage-view.md) | [Ranking](../design/user-flows.md#5-leaderboard-and-experiment-traceability) |
 | [News and sentiment](../../openspec/specs/news-sentiment/spec.md) | [Process](process-view.md), [data flow](data-flow.md) | [News](../design/user-flows.md#6-news-and-sentiment) |
+| [Operations](../../openspec/specs/operations/spec.md) | [Deployment](deployment-view.md), [observability](observability-view.md), [local runbook](../operations/local-runbook.md) | Cross-cutting task 3.15 |
 
 The [repository copy of the course brief](../proposal/Crypto%20Strategy%20Lab%20%E2%80%93%20Reference.pdf) prioritizes modifiability, realtime recovery, traceable experiments, and an explainable architecture. Its technology examples do not require microservices or a broker. The [quality attributes](quality-attributes.md) turn these drivers into review scenarios. [ADRs](adr/README.md) record selected patterns and trade-offs.
 
@@ -42,6 +43,7 @@ CI tasks are checked after the passing run.
 | Bounded random strategy search with progress and pause/resume | [Search](../../openspec/specs/strategy-search/spec.md) | [Process](process-view.md), [states](state-machines.md), [ADR-002](adr/002-postgres-queue.md) | 3.8-3.9 | Seeded generation, stop conditions, failure isolation, fairness, and pause/resume recovery; `CI / integration` |
 | Context-scoped Top-K results, sortable metrics, experiment inspection | [Leaderboard](../../openspec/specs/leaderboard/spec.md) | [Data flow](data-flow.md), [storage](storage-view.md) | 3.10-3.11 | Rank, tie-break, null policy, sorting, updates, and traceability scenarios; `CI / unit`, `CI / integration`, `CI / web` |
 | Collect/store news, classify sentiment, show distribution, use sentiment strategy | [News and sentiment](../../openspec/specs/news-sentiment/spec.md) | [Process](process-view.md), [data flow](data-flow.md), [ADR-005](adr/005-sentiment.md) | 3.12-3.14 | Normalization, point-in-time inputs, model identity, distribution, strategy, and failure isolation; `CI / integration` |
+| Local operational health, correlated logs, queue metrics, and run/rollback evidence | [Operations](../../openspec/specs/operations/spec.md) | [Deployment](deployment-view.md), [observability](observability-view.md), [local runbook](../operations/local-runbook.md) | 3.15 | Compose health/readiness and rollback verification; `CI / integration`, `CI / docs` |
 
 Cross-cutting repository setup and verification precede capability work: tasks 1.1–1.3
 establish the scaffold and harness, while tasks 2.1–2.3 add the named CI gates. See
