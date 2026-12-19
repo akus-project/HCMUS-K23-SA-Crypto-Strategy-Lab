@@ -67,3 +67,7 @@ Database data lives in the k3s local-path volume on the sandbox VM and is retain
 - GHCR package visibility determines whether the registry pull Secret is required in the namespace.
 - Confirm node port `30473` is acceptable to the owner.
 - When `publish-runtime-images` is archived, reconcile its `killercoda-deployment` spec with this replacement.
+
+## Reconciliation (2026-12-19)
+
+The charts and workflow were merged in PR #47 with passing Analyze Code / unit, / build, and / docs checks. The k3s sandbox deployment and its operations guide were later removed by #48/#49 without a successful live sandbox run, and the web nodePort was replaced by service.type LoadBalancer in #49. At the owner's request, tasks 2.1 and 2.2 are recorded as superseded by deploy-azure-aks (#48). The killercoda-k8s-deployment delta spec was dropped because its deployment behavior no longer exists; deployment is now specified by azure-aks-deployment (#48). The change was archived on 2026-12-19.

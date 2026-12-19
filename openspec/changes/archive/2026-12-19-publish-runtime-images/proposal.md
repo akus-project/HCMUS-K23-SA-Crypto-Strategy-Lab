@@ -26,3 +26,7 @@ None.
 ## Impact
 
 Changes CI workflows and adds workflow regression coverage and a deployment Compose overlay. No application dependencies, APIs, schemas, Azure deployment, refactors, unrelated renames, upgrades, or cleanup are included. Verification: `Analyze Code / unit`, `Analyze Code / build`, the two publish jobs and their GHCR tags, and `Deploy to Killercoda dev / deploy` with sandbox readiness evidence.
+
+## Reconciliation (2026-12-19)
+
+Image publication now covers pushes to main and dev (#50). The Killercoda deployment capability was descoped at the owner's request and removed by #46-#50 without live sandbox evidence; its delta spec was dropped and deployment is superseded by deploy-azure-aks (#48). The change was archived on 2026-12-19.
