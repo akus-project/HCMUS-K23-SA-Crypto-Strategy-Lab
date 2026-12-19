@@ -1,10 +1,10 @@
 # Independent Helm charts
 
-Install [API](api/README.md) and [web](web/README.md) as separate Helm releases. Each has its own image tag, Service, and smoke test; upgrading, rolling back, or uninstalling one release does not modify the other. The former combined chart has been replaced.
+Install [PostgreSQL](postgres/README.md), [API](api/README.md), and [web](web/README.md) as separate Helm releases. Each has its own image tag, Service, and smoke test; upgrading, rolling back, or uninstalling one release does not modify the others. The former combined chart has been replaced.
 
-## Prepare the API database
+## Prepare the database prerequisites
 
-PostgreSQL must be reachable from Kubernetes and have [the existing migrations](../migrations/alembic.ini) applied. A separately managed worker is required for asynchronous processing. Set `DATABASE_SECRET_FILE` to an existing environment file containing the runtime role's `DATABASE_URL`, then create its namespace and Secret:
+The deployment workflow creates the namespace, Secrets, and ConfigMap automatically. For manual installs, create them first. PostgreSQL must be reachable from Kubernetes and have the existing migrations applied. A separately managed worker is required for asynchronous processing; the API chart now includes that worker Deployment.
 
 ```bash
 : "${DATABASE_SECRET_FILE:?Set DATABASE_SECRET_FILE to the existing database environment file}"
@@ -13,22 +13,26 @@ kubectl -n crypto-strategy-lab create secret generic crypto-strategy-lab-databas
   --from-env-file="$DATABASE_SECRET_FILE"
 ```
 
-An existing suitable Secret can be used directly. Neither chart creates database or registry credentials. For private images, prepare a Kubernetes image pull Secret in each release's namespace and pass `--set-string 'image.pullSecrets[0].name=ghcr'` with its name.
+For the PostgreSQL chart, also create the `crypto-strategy-lab-postgres` Secret with `POSTGRES_PASSWORD`, `DB_PASSWORD`, and `DB_MIGRATION_PASSWORD` keys and the `crypto-strategy-lab-init` ConfigMap from `docker/postgres/init/10-create-app-role.sh`. Neither chart creates database or registry credentials. For private images, prepare a Kubernetes image pull Secret in each release's namespace and pass `--set-string 'image.pullSecrets[0].name=ghcr'` with its name.
 
-Install API using its [chart instructions](api/README.md), then web using its [chart instructions](web/README.md). Select already published tags independently. For an API release named `api` in the same namespace as web, use `apiOrigin=http://api:8000`; for another namespace, use the API Service's full cluster URL. Web uses this origin for both HTTP and WebSocket proxying.
+Install PostgreSQL, then API, then web using their chart instructions. Helm hook ordering runs the database bootstrap after the PostgreSQL install and migrations before the API and worker start. Select already published tags independently. For an API release named `api` in the same namespace as web, use `apiOrigin=http://api:8000`; for another namespace, use the API Service's full cluster URL. Web uses this origin for both HTTP and WebSocket proxying. The web Service uses node port `30473` by default so the Killercoda dashboard can reach it; set `nodePort=0` for internal-only ClusterIP access.
 
 ## Local verification
 
 From the repository root, with Helm, Python 3, and PyYAML available:
 
 ```bash
+helm lint ./charts/postgres --strict \
+  --set-string auth.secretName=crypto-strategy-lab-postgres \
+  --set-string init.configMapName=crypto-strategy-lab-init
 helm lint ./charts/api --strict \
   --set-string image.tag="sha-$(git rev-parse HEAD)" \
-  --set-string databaseSecret.name=crypto-strategy-lab-database
+  --set-string databaseSecret.name=crypto-strategy-lab-database \
+  --set-string migrationDatabaseSecret.name=crypto-strategy-lab-migrator
 helm lint ./charts/web --strict \
   --set-string image.tag="sha-$(git rev-parse HEAD)" \
   --set-string apiOrigin=http://api:8000
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s charts/tests -v
 ```
 
-Local validation uses Helm 3.21.0. A live `helm test` requires that component's installed release and runtime inputs. The API test checks database readiness through its Service; the web test checks its own HTTP Service without requiring the API image. These charts do not change the Compose-based Killercoda deployment workflow.
+Local validation uses Helm 3.21.0. A live `helm test` requires that component's installed release and runtime inputs. The dev Killercoda deployment installs these charts into k3s; the base Compose file remains for local development.
