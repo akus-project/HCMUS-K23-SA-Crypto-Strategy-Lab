@@ -1,0 +1,6 @@
+image:
+  repository: ghcr.io/akus-project/hcmus-k23-sa-crypto-strategy-lab/web
+  tag: ""
+  pullSecrets: []
+
+apiOrigin: ""
