@@ -1,6 +1,6 @@
 # C4 level 1 — system context
 
-**Purpose:** show the proposed system boundary and external information sources. [Source requirements](../../openspec/changes/bootstrap-crypto-strategy-lab/proposal.md) and [use cases](../design/use-case-diagram.md).
+**Purpose:** show the proposed system boundary and external information sources. [Source requirements](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/proposal.md) and [use cases](../design/use-case-diagram.md).
 
 The context view identifies the researcher, the lab boundary, and the two external data sources. The original Mermaid block below retains the exact edge labels.
 
@@ -20,4 +20,4 @@ flowchart LR
 
 </details>
 
-The user is the only product actor. Binance supplies market data; the chosen feed is an unresolved external dependency. No direct browser-to-Binance call, exchange order execution, user account, hosted ML API, or independent sentiment service belongs to the selected design. Arrow labels state the initiating interaction; responses return in the opposite direction. Source: [market data](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md), [news sentiment](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md), [active design](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md).
+The user is the only product actor. Binance supplies market data; the chosen feed is an unresolved external dependency. No direct browser-to-Binance call, exchange order execution, user account, hosted ML API, or independent sentiment service belongs to the selected design. Arrow labels state the initiating interaction; responses return in the opposite direction. Source: [market data](../../openspec/specs/market-data/spec.md), [news sentiment](../../openspec/specs/news-sentiment/spec.md), [active design](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md).

@@ -1,6 +1,6 @@
 # State machines
 
-**Scope:** required lifecycle behavior, not an assertion of exact database enum values. Sources: [search](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md), [market](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md), [backtest](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md), [design](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md).
+**Scope:** required lifecycle behavior, not an assertion of exact database enum values. Sources: [search](../../openspec/specs/strategy-search/spec.md), [market](../../openspec/specs/market-data/spec.md), [backtest](../../openspec/specs/backtesting/spec.md), [design](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md).
 
 ## Search run
 

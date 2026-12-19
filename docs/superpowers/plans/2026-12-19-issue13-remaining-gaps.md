@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.12, asyncio, multiprocessing pipe, PostgreSQL, pytest, Docker Compose, Markdown/OpenSpec.
 
-**Spec:** `openspec/changes/bootstrap-crypto-strategy-lab/design.md`, sections 12 and “Issue #13 follow-up decisions”; `openspec/changes/bootstrap-crypto-strategy-lab/specs/operations/spec.md`; `docs/operations/issue-13-tracker.md`.
+**Spec:** `openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md`, sections 12 and “Issue #13 follow-up decisions”; `openspec/specs/operations/spec.md`; `docs/operations/issue-13-tracker.md`.
 
 ## Global Constraints
 
@@ -58,7 +58,7 @@
 **Files:**
 - Modify: `backend/src/lab/worker.py`
 - Test: `backend/tests/integration/test_worker_process_health.py`
-- Update: `openspec/changes/bootstrap-crypto-strategy-lab/specs/operations/spec.md` if the cancellation boundary needs observable wording
+- Update: `openspec/specs/operations/spec.md` if the cancellation boundary needs observable wording
 
 **Interfaces:**
 - Reuse the existing `stop` event and `PostgresJobQueue.claim_next`.
@@ -92,8 +92,8 @@
 ### Task 4: Reconcile telemetry and sentiment packaging deferrals
 
 **Files:**
-- Update: `openspec/changes/bootstrap-crypto-strategy-lab/design.md`
-- Update: `openspec/changes/bootstrap-crypto-strategy-lab/specs/operations/spec.md`
+- Update: `openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md`
+- Update: `openspec/specs/operations/spec.md`
 - Update: `docs/operations/issue-13-tracker.md`
 - Update: `docs/operations/local-runbook.md`
 - Do not modify: dependency manifests or lockfiles
@@ -128,7 +128,7 @@
 
 **Files:**
 - Update: `docs/operations/issue-13-tracker.md`
-- Update: `openspec/changes/bootstrap-crypto-strategy-lab/tasks.md` only when canonical task acceptance is actually verified
+- Update: `openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/tasks.md` only when canonical task acceptance is actually verified
 - Update: GitHub issues #1 and #13 only with matching verified progress; preserve unrelated content
 
 - [ ] Reconcile worker behavior, logging, deferrals, rollback evidence, and current README/development/deployment statements against code and tests.

@@ -1,6 +1,6 @@
 # Development view
 
-**Scope:** the implemented local application and workflow following [active design decision 2](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md), [AGENTS](../../AGENTS.md), and the [GitHub workflow](../../openspec/github-issues.md).
+**Scope:** the implemented local application and workflow following [active design decision 2](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md), [AGENTS](../../AGENTS.md), and the [GitHub workflow](../../openspec/github-issues.md).
 
 The worker component view documents the approved module boundary:
 

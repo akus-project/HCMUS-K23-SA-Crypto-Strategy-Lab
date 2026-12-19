@@ -1,9 +1,9 @@
-﻿# Crypto Strategy Lab: Frameworks and Libraries
+# Crypto Strategy Lab: Frameworks and Libraries
 
 This inventory explains planned technology choices and where they belong; it is not an installed dependency list.
 
 - **Decision:** Python/FastAPI approved on 2026-11-29.
-- **Requirements:** `openspec/changes/bootstrap-crypto-strategy-lab/specs/`.
+- **Requirements:** `openspec/specs/`.
 - **Architecture and trade-offs:** the change’s `design.md`.
 
 This runtime view places the proposed libraries in the browser, API, worker, and storage roles. Package versions remain unverified.

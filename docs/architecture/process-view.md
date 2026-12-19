@@ -1,6 +1,6 @@
 # Process view
 
-**Scope:** proposed interaction sequences; `alt` branches describe required failure behavior, not proven execution. Sources: [user flows](../design/user-flows.md), [active design](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md), and linked capability specs in the [requirements map](README.md#requirements-map). Queue and ranking steps are logical until their exact transaction contracts are decided.
+**Scope:** proposed interaction sequences; `alt` branches describe required failure behavior, not proven execution. Sources: [user flows](../design/user-flows.md), [active design](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md), and linked capability specs in the [requirements map](README.md#requirements-map). Queue and ranking steps are logical until their exact transaction contracts are decided.
 
 ## Live chart and recovery
 

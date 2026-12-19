@@ -1,6 +1,6 @@
 # Architectural decisions
 
-These short records summarize decisions already present in the [active OpenSpec design](../../../openspec/changes/bootstrap-crypto-strategy-lab/design.md). They are documentation for review, not independent approval or implementation evidence. For the complete rejected alternatives, API surface, dependency inventory and trade-offs, read that design. Open questions are collected in the [architecture overview](../README.md#decisions-that-remain-open).
+These short records summarize decisions already present in the [active OpenSpec design](../../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md). They are documentation for review, not independent approval or implementation evidence. For the complete rejected alternatives, API surface, dependency inventory and trade-offs, read that design. Open questions are collected in the [architecture overview](../README.md#decisions-that-remain-open).
 
 The container view locates the principal decisions in one proposed runtime. Each record below explains why its boundary was selected.
 

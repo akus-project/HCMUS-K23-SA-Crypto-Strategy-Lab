@@ -3,7 +3,7 @@
 - **Purpose:** A single-user research dashboard for market data, news, strategy composition, reproducible backtests, and rankings.
 - **Evaluation focus:** Architecture quality rather than trading profitability.
 - **Decision:** Python/FastAPI revision approved on 2026-11-29.
-- **Authority:** The proposal and seven delta specs under `openspec/changes/bootstrap-crypto-strategy-lab/` define scope; `design.md` defines implementation choices.
+- **Authority:** The archived proposal defines scope, the eight living capability specs under `openspec/specs/` define behavior, and the archived `design.md` records implementation choices.
 
 ## Stack and Runtime Boundaries
 
