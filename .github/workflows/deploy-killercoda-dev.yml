@@ -25,8 +25,8 @@ jobs:
     runs-on: [self-hosted, linux, x64, killercoda-dev]
     timeout-minutes: 20
     env:
-      COMPOSE_PROJECT_NAME: csl-killercoda-dev
-      COMPOSE_FILE: docker-compose.yml:.github/deploy/killercoda-dev.compose.yml
+      KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+      NAMESPACE: crypto-strategy-lab
       DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
       DB_ADMIN_PASSWORD: ${{ secrets.KILLERCODA_DEV_DB_ADMIN_PASSWORD }}
       DB_PASSWORD: ${{ secrets.KILLERCODA_DEV_DB_PASSWORD }}
@@ -37,32 +37,80 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
-      - name: Deploy verified images
+      - name: Verify cluster access
+        shell: bash
+        run: |
+          kubectl get nodes
+          helm version --short
+      - name: Create namespace and secrets
         shell: bash
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DOCKER_CONFIG: ${{ runner.temp }}/killercoda-dev-docker-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           : "${DB_ADMIN_PASSWORD:?Configure KILLERCODA_DEV_DB_ADMIN_PASSWORD}"
           : "${DB_PASSWORD:?Configure KILLERCODA_DEV_DB_PASSWORD}"
           : "${DB_MIGRATION_PASSWORD:?Configure KILLERCODA_DEV_DB_MIGRATION_PASSWORD}"
-          export DEPLOY_IMAGE_PREFIX="ghcr.io/${GITHUB_REPOSITORY,,}"
-          mkdir -p "$DOCKER_CONFIG"
-          chmod 700 "$DOCKER_CONFIG"
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          docker compose config --quiet
-          docker compose pull db db-bootstrap migrate api worker web
-          docker compose up -d --no-build --wait --wait-timeout 180 db api worker web
-          curl --fail --silent --show-error --max-time 10 --retry 3 --retry-connrefused http://127.0.0.1:8000/readyz
-          curl --fail --silent --show-error --max-time 10 --retry 3 --retry-connrefused http://127.0.0.1:4173/ > /dev/null
+          : "${GHCR_TOKEN:?Configure GITHUB_TOKEN}"
+          secrets_dir="$(mktemp -d)"
+          chmod 700 "$secrets_dir"
+          trap 'rm -rf "$secrets_dir"' EXIT
+          printf 'POSTGRES_PASSWORD=%s\nDB_PASSWORD=%s\nDB_MIGRATION_PASSWORD=%s\n' \
+            "$DB_ADMIN_PASSWORD" "$DB_PASSWORD" "$DB_MIGRATION_PASSWORD" > "$secrets_dir/postgres.env"
+          printf 'DATABASE_URL=%s\n' \
+            "postgresql://lab_app:${DB_PASSWORD}@postgres:5432/crypto_strategy_lab" > "$secrets_dir/database.env"
+          printf 'DATABASE_URL=%s\n' \
+            "postgresql://lab_migrator:${DB_MIGRATION_PASSWORD}@postgres:5432/crypto_strategy_lab" > "$secrets_dir/migrator.env"
+          kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n "$NAMESPACE" create secret generic crypto-strategy-lab-postgres \
+            --from-env-file="$secrets_dir/postgres.env" --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n "$NAMESPACE" create secret generic crypto-strategy-lab-database \
+            --from-env-file="$secrets_dir/database.env" --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n "$NAMESPACE" create secret generic crypto-strategy-lab-migrator \
+            --from-env-file="$secrets_dir/migrator.env" --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n "$NAMESPACE" create configmap crypto-strategy-lab-init \
+            --from-file=10-create-app-role.sh=docker/postgres/init/10-create-app-role.sh \
+            --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n "$NAMESPACE" create secret docker-registry ghcr \
+            --docker-server=ghcr.io --docker-username="$GITHUB_ACTOR" --docker-password="$GHCR_TOKEN" \
+            --dry-run=client -o yaml | kubectl apply -f -
+      - name: Deploy postgres
+        shell: bash
+        run: |
+          helm upgrade --install postgres ./charts/postgres --namespace "$NAMESPACE" --wait --timeout 5m \
+            --set-string auth.secretName=crypto-strategy-lab-postgres \
+            --set-string init.configMapName=crypto-strategy-lab-init \
+            --set-string 'image.pullSecrets[0].name=ghcr'
+      - name: Deploy api
+        shell: bash
+        run: |
+          helm upgrade --install api ./charts/api --namespace "$NAMESPACE" --wait --timeout 5m \
+            --set-string "image.tag=sha-${DEPLOY_SHA:?Set DEPLOY_SHA}" \
+            --set-string databaseSecret.name=crypto-strategy-lab-database \
+            --set-string migrationDatabaseSecret.name=crypto-strategy-lab-migrator \
+            --set-string 'image.pullSecrets[0].name=ghcr'
+      - name: Deploy web
+        shell: bash
+        run: |
+          helm upgrade --install web ./charts/web --namespace "$NAMESPACE" --wait --timeout 5m \
+            --set-string "image.tag=sha-${DEPLOY_SHA:?Set DEPLOY_SHA}" \
+            --set-string apiOrigin=http://api:8000 \
+            --set-string 'image.pullSecrets[0].name=ghcr'
+      - name: Run runtime smoke tests
+        shell: bash
+        run: |
+          helm test postgres --namespace "$NAMESPACE" --logs
+          helm test api --namespace "$NAMESPACE" --logs
+          helm test web --namespace "$NAMESPACE" --logs
+      - name: Verify rollout and dashboard
+        shell: bash
+        run: |
+          kubectl -n "$NAMESPACE" rollout status deployment/api --timeout=180s
+          kubectl -n "$NAMESPACE" rollout status deployment/api-worker --timeout=180s
+          kubectl -n "$NAMESPACE" rollout status deployment/web --timeout=180s
+          curl --fail --silent --show-error --max-time 10 --retry 3 --retry-connrefused \
+            http://127.0.0.1:30473/ > /dev/null
       - name: Report dashboard URL
         shell: bash
         run: |
-          url="$(sed 's/PORT/4173/g' /etc/killercoda/host)"
+          url="$(sed 's/PORT/30473/g' /etc/killercoda/host)"
           printf '[Open Killercoda dev dashboard](%s)\n' "$url" >> "$GITHUB_STEP_SUMMARY"
-      - name: Remove registry authentication
-        if: always()
-        shell: bash
-        env:
-          DOCKER_CONFIG: ${{ runner.temp }}/killercoda-dev-docker-${{ github.run_id }}-${{ github.run_attempt }}
-        run: docker logout ghcr.io

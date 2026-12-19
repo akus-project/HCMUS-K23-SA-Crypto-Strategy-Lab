@@ -8,12 +8,19 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
+WORKFLOW = ROOT / ".github/workflows/deploy-killercoda-dev.yml"
+
+
+def load_workflow() -> dict:
+    return yaml.load(WORKFLOW.read_text(), Loader=yaml.BaseLoader)
+
+
+def step_named(workflow: dict, name: str) -> dict:
+    return next(s for s in workflow["jobs"]["deploy"]["steps"] if s["name"] == name)
 
 
 def test_deployment_requires_successful_same_repository_main_push() -> None:
-    workflow = yaml.load(
-        (ROOT / ".github/workflows/deploy-killercoda-dev.yml").read_text(), Loader=yaml.BaseLoader
-    )
+    workflow = load_workflow()
     assert workflow["on"] == {
         "workflow_run": {
             "workflows": ["Analyze Code"],
@@ -35,53 +42,88 @@ def test_deployment_requires_successful_same_repository_main_push() -> None:
     assert workflow["concurrency"]["cancel-in-progress"] == "false"
     assert job["steps"][0]["with"]["ref"] == "${{ github.event.workflow_run.head_sha }}"
     assert job["env"]["DEPLOY_SHA"] == "${{ github.event.workflow_run.head_sha }}"
-    overlay = (ROOT / ".github/deploy/killercoda-dev.compose.yml").read_text()
-    assert ":latest" not in overlay
-    assert "/backend:sha-${DEPLOY_SHA:?" in overlay
-    assert "/web:sha-${DEPLOY_SHA:?" in overlay
+    assert job["env"]["KUBECONFIG"] == "/etc/rancher/k3s/k3s.yaml"
+    assert job["env"]["DB_ADMIN_PASSWORD"] == "${{ secrets.KILLERCODA_DEV_DB_ADMIN_PASSWORD }}"
+    assert job["env"]["DB_PASSWORD"] == "${{ secrets.KILLERCODA_DEV_DB_PASSWORD }}"
+    assert job["env"]["DB_MIGRATION_PASSWORD"] == "${{ secrets.KILLERCODA_DEV_DB_MIGRATION_PASSWORD }}"
+    assert "docker compose" not in WORKFLOW.read_text()
+    assert not (ROOT / ".github/deploy/killercoda-dev.compose.yml").exists()
 
 
-@pytest.mark.parametrize(
-    "failure,count", [("", 6), ("login", 1), ("pull", 3), ("up", 4), ("readyz", 5), ("secret", 0)]
-)
-def test_deployment_stops_on_errors(tmp_path: Path, failure: str, count: int) -> None:
-    workflow = yaml.load(
-        (ROOT / ".github/workflows/deploy-killercoda-dev.yml").read_text(), Loader=yaml.BaseLoader
-    )
-    step = next(
-        s for s in workflow["jobs"]["deploy"]["steps"] if s["name"] == "Deploy verified images"
-    )
+def test_deployment_installs_charts_in_order() -> None:
+    workflow = load_workflow()
+    names = [s["name"] for s in workflow["jobs"]["deploy"]["steps"]]
+    ordered = [
+        "Create namespace and secrets",
+        "Deploy postgres",
+        "Deploy api",
+        "Deploy web",
+        "Run runtime smoke tests",
+    ]
+    positions = [names.index(name) for name in ordered]
+    assert positions == sorted(positions)
+    for release, chart in (("postgres", "postgres"), ("api", "api"), ("web", "web")):
+        run = step_named(workflow, f"Deploy {release}")["run"]
+        assert f"helm upgrade --install {release} ./charts/{chart}" in run
+        assert "--wait" in run
+    api_run = step_named(workflow, "Deploy api")["run"]
+    assert "image.tag=sha-${DEPLOY_SHA:?Set DEPLOY_SHA}" in api_run
+    assert "databaseSecret.name=crypto-strategy-lab-database" in api_run
+    assert "migrationDatabaseSecret.name=crypto-strategy-lab-migrator" in api_run
+    web_run = step_named(workflow, "Deploy web")["run"]
+    assert "apiOrigin=http://api:8000" in web_run
+    smoke_run = step_named(workflow, "Run runtime smoke tests")["run"]
+    for release in ("postgres", "api", "web"):
+        assert f"helm test {release}" in smoke_run
+    assert "30473" in step_named(workflow, "Verify rollout and dashboard")["run"]
+    assert "30473" in step_named(workflow, "Report dashboard URL")["run"]
+
+
+def bash_path(path: Path) -> str:
+    posix = path.as_posix()
+    if len(posix) >= 3 and posix[1] == ":":
+        return "/" + posix[0].lower() + posix[2:]
+    return posix
+
+
+def run_secrets_step(tmp_path: Path, admin_password: str) -> tuple[subprocess.CompletedProcess, list[str]]:
+    workflow = load_workflow()
+    step = step_named(workflow, "Create namespace and secrets")
     commands = tmp_path / "commands"
     shell = (
-        'record() { printf "%s\\n" "$*" >> "$COMMAND_LOG"; '
-        'if [[ -n "$FAIL_OPERATION" && "$*" == *"$FAIL_OPERATION"* ]]; then return 17; fi; }\n'
-        'docker() { if [[ "$1" == login ]]; then cat > /dev/null; fi; record docker "$@"; }\n'
-        'curl() { record curl "$@"; }\n'
+        f'export COMMAND_LOG="{bash_path(commands)}" DB_ADMIN_PASSWORD="{admin_password}" '
+        'DB_PASSWORD="synthetic-app" DB_MIGRATION_PASSWORD="synthetic-migration" '
+        'GHCR_TOKEN="test-token" GITHUB_ACTOR="test-actor" NAMESPACE="crypto-strategy-lab"\n'
+        'record() { printf "%s\\n" "$*" >> "$COMMAND_LOG"; }\n'
+        'kubectl() { record kubectl "$@"; }\n'
     )
     result = subprocess.run(
-        ["bash", "-e", "-o", "pipefail", "-c", shell + step["run"]],
-        env={
-            **os.environ,
-            "COMMAND_LOG": str(commands),
-            "FAIL_OPERATION": "" if failure == "secret" else failure,
-            "DOCKER_CONFIG": str(tmp_path / "docker-config"),
-            "DB_ADMIN_PASSWORD": "" if failure == "secret" else "synthetic-admin",
-            "DB_PASSWORD": "synthetic-app",
-            "DB_MIGRATION_PASSWORD": "synthetic-migration",
-            "GHCR_TOKEN": "synthetic-token",
-            "GITHUB_ACTOR": "test-actor",
-            "GITHUB_REPOSITORY": "Owner/Repo",
-            "DEPLOY_SHA": "a" * 40,
-        },
+        ["bash", "-e", "-o", "pipefail", "-s"],
+        input=(shell + step["run"]).encode(),
+        env={**os.environ},
         capture_output=True,
-        text=True,
         check=False,
     )
-    assert (result.returncode != 0) == bool(failure), result.stderr
+    result.stdout = result.stdout.decode()
+    result.stderr = result.stderr.decode()
     lines = commands.read_text().splitlines() if commands.exists() else []
-    assert len(lines) == count
-    if not failure:
-        assert "--no-build --wait --wait-timeout 180" in lines[3]
-        assert lines[4].endswith("http://127.0.0.1:8000/readyz")
-        assert lines[5].endswith("http://127.0.0.1:4173/")
+    return result, lines
+
+
+def test_secrets_step_fails_before_kubectl_when_secret_missing(tmp_path: Path) -> None:
+    result, lines = run_secrets_step(tmp_path, "")
+    assert result.returncode != 0
+    assert "KILLERCODA_DEV_DB_ADMIN_PASSWORD" in result.stderr
+    assert lines == []
+
+
+def test_secrets_step_creates_namespace_secrets_and_configmap(tmp_path: Path) -> None:
+    result, lines = run_secrets_step(tmp_path, "synthetic-admin")
+    assert result.returncode == 0, result.stderr
+    assert len(lines) == 12
+    creates = [line for line in lines if " create " in line]
+    assert sum("create namespace" in line for line in creates) == 1
+    assert sum("create secret generic" in line for line in creates) == 3
+    assert sum("create configmap" in line for line in creates) == 1
+    assert sum("create secret docker-registry" in line for line in creates) == 1
     assert not any("synthetic-" in line for line in lines)
