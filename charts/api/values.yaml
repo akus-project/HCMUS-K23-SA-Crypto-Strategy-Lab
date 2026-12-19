@@ -6,3 +6,7 @@ image:
 databaseSecret:
   name: ""
   key: DATABASE_URL
+
+migrationDatabaseSecret:
+  name: ""
+  key: DATABASE_URL

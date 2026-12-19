@@ -1,0 +1,16 @@
+image:
+  repository: docker.io/library/postgres
+  tag: 18.1-bookworm
+  digest: sha256:cc9f4143a8d2fa8cf3749d0cb4d26ecf2d53a77a2ac807e9ebd67ae22426221a
+  pullSecrets: []
+
+auth:
+  database: crypto_strategy_lab
+  user: postgres
+  secretName: ""
+
+init:
+  configMapName: ""
+
+storage:
+  size: 1Gi

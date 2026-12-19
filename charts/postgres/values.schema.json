@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["image", "auth", "init", "storage"],
+  "properties": {
+    "image": {
+      "type": "object",
+      "required": ["repository", "tag", "digest", "pullSecrets"],
+      "properties": {
+        "repository": {"type": "string", "minLength": 1},
+        "tag": {"type": "string", "minLength": 1},
+        "digest": {"type": "string", "minLength": 1},
+        "pullSecrets": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name"],
+            "properties": {"name": {"type": "string", "minLength": 1}}
+          }
+        }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "required": ["database", "user", "secretName"],
+      "properties": {
+        "database": {"type": "string", "minLength": 1},
+        "user": {"type": "string", "minLength": 1},
+        "secretName": {"type": "string", "minLength": 1}
+      }
+    },
+    "init": {
+      "type": "object",
+      "required": ["configMapName"],
+      "properties": {
+        "configMapName": {"type": "string", "minLength": 1}
+      }
+    },
+    "storage": {
+      "type": "object",
+      "required": ["size"],
+      "properties": {
+        "size": {"type": "string", "minLength": 1}
+      }
+    }
+  }
+}

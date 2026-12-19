@@ -4,7 +4,7 @@ metadata:
   name: {{ .Release.Name }}
   namespace: {{ .Release.Namespace | quote }}
 spec:
-  type: ClusterIP
+  type: {{ if gt (int .Values.nodePort) 0 }}NodePort{{ else }}ClusterIP{{ end }}
   selector:
     app.kubernetes.io/instance: {{ .Release.Name | quote }}
     app.kubernetes.io/component: web
@@ -12,3 +12,6 @@ spec:
     - name: http
       port: 4173
       targetPort: http
+      {{- if gt (int .Values.nodePort) 0 }}
+      nodePort: {{ .Values.nodePort }}
+      {{- end }}

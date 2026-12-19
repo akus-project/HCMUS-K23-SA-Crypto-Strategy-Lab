@@ -4,3 +4,5 @@ image:
   pullSecrets: []
 
 apiOrigin: ""
+
+nodePort: 30473
