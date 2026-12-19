@@ -37,6 +37,7 @@ from lab.strategy.domain import Strategy
 from lab.strategy.persistence import StrategyDefinitionRepository
 from lab.strategy.registry import StrategyRegistry
 from lab.strategy.resolution import StrategyDefinitionResolver
+from lab.worker_health import WorkerHealth
 
 logger = logging.getLogger("lab.search.orchestration")
 
@@ -60,11 +61,13 @@ class SearchOrchestrator:
         registry: StrategyRegistry,
         *,
         backtest_executor: Executor | None = None,
+        health: WorkerHealth | None = None,
     ) -> None:
         self._connection = connection
         self._queue = PostgresJobQueue(connection)
         self._registry = registry
         self._backtest_executor = backtest_executor
+        self._health = health
         self._code_revision = source_revision()
 
     async def handle_step(self, job: Job, *, worker_id: str, now: datetime | None = None) -> bool:
@@ -208,7 +211,13 @@ class SearchOrchestrator:
                     cast(float, inputs["slippage_bps"]),
                     str(inputs["timeframe"]),
                 )
-                simulation, metrics = await asyncio.shield(evaluation)
+                if self._health is not None:
+                    self._health.begin_compute()
+                try:
+                    simulation, metrics = await asyncio.shield(evaluation)
+                finally:
+                    if self._health is not None:
+                        self._health.begin_database_phase()
         except TimeoutError:
             if not timeout.expired():
                 raise
@@ -216,7 +225,13 @@ class SearchOrchestrator:
                 return await self._stop_at_deadline(job, worker_id=worker_id, now=now)
             finally:
                 if evaluation is not None:
-                    await asyncio.gather(evaluation, return_exceptions=True)
+                    if self._health is not None:
+                        self._health.begin_compute()
+                    try:
+                        await asyncio.gather(evaluation, return_exceptions=True)
+                    finally:
+                        if self._health is not None:
+                            self._health.begin_database_phase()
         except _CandidateEvaluationError as error:
             simulation = None
             metrics = None
@@ -282,7 +297,13 @@ class SearchOrchestrator:
         if experiment_id is not None:
             logger.info(
                 "candidate_experiment_completed",
-                extra={"job_id": str(job.id), "experiment_id": str(experiment_id)},
+                extra={
+                    "job_id": str(job.id),
+                    "experiment_id": str(experiment_id),
+                    "worker_id": worker_id,
+                    "job_class": job.job_class,
+                    "run_id": str(job.run_id),
+                },
             )
         return True
 
