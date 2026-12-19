@@ -33,7 +33,7 @@ Status values:
 
 ## Realtime dashboard
 
-Source: [realtime-dashboard spec](../../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md).
+Source: [realtime-dashboard spec](../../../openspec/specs/realtime-dashboard/spec.md).
 
 | Requirement | Evidence | Status |
 |---|---|---|
@@ -50,7 +50,7 @@ Source: [realtime-dashboard spec](../../../openspec/changes/bootstrap-crypto-str
 
 ## Backtesting
 
-Source: [backtesting spec](../../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md).
+Source: [backtesting spec](../../../openspec/specs/backtesting/spec.md).
 
 | Requirement | Evidence | Status |
 |---|---|---|
@@ -65,7 +65,7 @@ Source: [backtesting spec](../../../openspec/changes/bootstrap-crypto-strategy-l
 
 ## Leaderboard
 
-Source: [leaderboard spec](../../../openspec/changes/bootstrap-crypto-strategy-lab/specs/leaderboard/spec.md).
+Source: [leaderboard spec](../../../openspec/specs/leaderboard/spec.md).
 
 | Requirement | Evidence | Status |
 |---|---|---|
@@ -82,7 +82,7 @@ Source: [leaderboard spec](../../../openspec/changes/bootstrap-crypto-strategy-l
 
 ## News sentiment
 
-Source: [news-sentiment spec](../../../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md).
+Source: [news-sentiment spec](../../../openspec/specs/news-sentiment/spec.md).
 
 | Requirement | Evidence | Status |
 |---|---|---|
@@ -100,7 +100,7 @@ Source: [news-sentiment spec](../../../openspec/changes/bootstrap-crypto-strateg
 
 ## Strategy search
 
-Source: [strategy-search spec](../../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md).
+Source: [strategy-search spec](../../../openspec/specs/strategy-search/spec.md).
 
 | Requirement | Evidence | Status |
 |---|---|---|
@@ -114,7 +114,7 @@ Source: [strategy-search spec](../../../openspec/changes/bootstrap-crypto-strate
 
 ## Strategy engine
 
-Source: [strategy-engine spec](../../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-engine/spec.md).
+Source: [strategy-engine spec](../../../openspec/specs/strategy-engine/spec.md).
 
 | Requirement | Evidence | Status |
 |---|---|---|
@@ -127,7 +127,7 @@ Source: [strategy-engine spec](../../../openspec/changes/bootstrap-crypto-strate
 
 ## Market data
 
-Source: [market-data spec](../../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md).
+Source: [market-data spec](../../../openspec/specs/market-data/spec.md).
 
 | Requirement | Evidence | Status |
 |---|---|---|

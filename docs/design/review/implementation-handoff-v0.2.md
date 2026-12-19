@@ -6,7 +6,7 @@ the selected API contracts, and the acceptance checks below.
 
 **Precedence when documents disagree:**
 
-1. Capability specs under `openspec/changes/bootstrap-crypto-strategy-lab/specs/` own
+1. Capability specs under `openspec/specs/` own
    behavior and data semantics.
 2. [approvals.md](../approvals.md) and
    [ui-requirements-trace-v0.2.md](ui-requirements-trace-v0.2.md) own approved scope and

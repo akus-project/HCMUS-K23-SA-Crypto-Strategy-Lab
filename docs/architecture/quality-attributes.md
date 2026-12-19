@@ -1,6 +1,6 @@
 # Quality attributes
 
-**Scope:** proposed, falsifiable scenarios from the [course brief](../proposal/Crypto%20Strategy%20Lab%20%E2%80%93%20Reference.pdf) and [active design](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md). No measurement or CI result exists. Targets below come from specs or the design; missing targets are explicit.
+**Scope:** proposed, falsifiable scenarios from the [course brief](../proposal/Crypto%20Strategy%20Lab%20%E2%80%93%20Reference.pdf) and [active design](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md). No measurement or CI result exists. Targets below come from specs or the design; missing targets are explicit.
 
 The capacity view shows where the quality scenarios need bounded work and observation. The numbers in the table are requirements or proposed checks, not measurements.
 
@@ -20,4 +20,4 @@ The capacity view shows where the quality scenarios need bounded work and observ
 | Capacity: workload grows | Bound process pool, in-flight jobs, and client buffers | 3.9, 3.15 | Queue-depth, CPU, memory and latency smoke test; **no approved throughput target** | PostgreSQL and serialization may bottleneck |
 | Observability: search slows or fails | Expose run state, tested/failure counts, job duration and correlation IDs | 3.9, 3.15 | Read status/metrics and inspect logs during injected failure | Instrumentation and retention cost |
 
-**When to use these scenarios:** before claiming a task done or a scaling property. Task IDs link to the active change's [`tasks.md`](../../openspec/changes/bootstrap-crypto-strategy-lab/tasks.md); planned CI job names are targets, not existing checks. This checkout lacks CI. Local Ubuntu/Docker checks and required Actions results are both needed by `AGENTS.md`. No performance result is inferred from a diagram.
+**When to use these scenarios:** before claiming a task done or a scaling property. Task IDs link to the active change's [`tasks.md`](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/tasks.md); planned CI job names are targets, not existing checks. This checkout lacks CI. Local Ubuntu/Docker checks and required Actions results are both needed by `AGENTS.md`. No performance result is inferred from a diagram.

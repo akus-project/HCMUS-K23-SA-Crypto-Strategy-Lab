@@ -5,7 +5,7 @@ approved MVP architecture or authorize implementation of later stages.
 
 ## Read this roadmap
 
-The [architecture overview](README.md), active [OpenSpec design](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md), and [ADRs](adr/README.md) remain the source of truth for the MVP. This roadmap adds decision gates for possible later transitions; it is not a replacement design or a delivery commitment.
+The [architecture overview](README.md), active [OpenSpec design](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md), and [ADRs](adr/README.md) remain the source of truth for the MVP. This roadmap adds decision gates for possible later transitions; it is not a replacement design or a delivery commitment.
 
 Three evidence classes are kept separate:
 

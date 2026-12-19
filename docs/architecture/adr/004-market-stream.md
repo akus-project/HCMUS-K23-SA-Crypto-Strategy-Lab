@@ -19,4 +19,4 @@ OHLC values remain required.
 
 **Why and when:** One base source avoids independent timeframe streams drifting and keeps provider formats outside the browser. Per-timeframe source subscriptions multiply state; browser polling would not meet the intended realtime path.
 
-**Consequences:** Extra aggregation writes and one active demo ingester. Stale indication, gap recovery and duplicate suppression require tests. Source: [design](../../../openspec/changes/bootstrap-crypto-strategy-lab/design.md), [market spec](../../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md).
+**Consequences:** Extra aggregation writes and one active demo ingester. Stale indication, gap recovery and duplicate suppression require tests. Source: [design](../../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md), [market spec](../../../openspec/specs/market-data/spec.md).

@@ -1,6 +1,6 @@
 # Data flow
 
-**Purpose:** identify sources, transformations, destinations and transport without prescribing a message broker. Source: [active design decisions 3–10](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md).
+**Purpose:** identify sources, transformations, destinations and transport without prescribing a message broker. Source: [active design decisions 3–10](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md).
 
 **Archify presentation views.** The market, experiment, and news paths are separated for readability. The original diagram below retains all cross-path flows.
 
@@ -40,4 +40,4 @@ flowchart LR
 
 </details>
 
-The dashboard also sends REST commands through the API (see [logical view](logical-view.md)); arrows to the dashboard here focus on result delivery. The worker writes to PostgreSQL through context-owned adapters. `NOTIFY` is not the authoritative record. Inference must have a separate capacity bound from backtests. Dataset hashes, strategy versions, parameters, fees, seed, engine version and code revision make experiment inputs traceable. The missing point-in-time sentiment identity is an open design issue. [Market](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md), [backtest](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md), [news](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md).
+The dashboard also sends REST commands through the API (see [logical view](logical-view.md)); arrows to the dashboard here focus on result delivery. The worker writes to PostgreSQL through context-owned adapters. `NOTIFY` is not the authoritative record. Inference must have a separate capacity bound from backtests. Dataset hashes, strategy versions, parameters, fees, seed, engine version and code revision make experiment inputs traceable. The missing point-in-time sentiment identity is an open design issue. [Market](../../openspec/specs/market-data/spec.md), [backtest](../../openspec/specs/backtesting/spec.md), [news](../../openspec/specs/news-sentiment/spec.md).

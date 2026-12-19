@@ -940,7 +940,7 @@ data.
 No unresolved decision blocks the repository scaffold and harness in PR2: that work is
 limited to the already selected stack and module boundaries and does not implement
 capability-specific semantics. Decisions listed in
-[`docs/architecture/decision-gates.md`](../../../docs/architecture/decision-gates.md)
+[`docs/architecture/decision-gates.md`](../../../../docs/architecture/decision-gates.md)
 must be resolved at their stated gates before the affected capability is implemented.
 Package compatibility and Linux wheel availability are validation inputs for dependency
 selection during bootstrap, not approval to install dependencies in this change. The
