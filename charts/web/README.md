@@ -14,7 +14,7 @@ helm test web --namespace crypto-strategy-lab --logs
 kubectl -n crypto-strategy-lab port-forward service/web 4173:4173
 ```
 
-Open `http://127.0.0.1:4173`. Replace `apiOrigin` with the actual API URL if its Service name or namespace differs. The Service uses node port `30473` by default so the Killercoda dashboard can reach the web tier on the sandbox node; set `--set nodePort=0` for internal-only ClusterIP access.
+Open `http://127.0.0.1:4173`. Replace `apiOrigin` with the actual API URL if its Service name or namespace differs. The Service uses type `LoadBalancer` by default so the app receives a public URL on AKS; set `--set service.type=ClusterIP` for internal-only access.
 
 | Value | Purpose |
 | --- | --- |
@@ -22,7 +22,7 @@ Open `http://127.0.0.1:4173`. Replace `apiOrigin` with the actual API URL if its
 | `image.tag` | Required independently selected published tag; empty by default |
 | `image.pullSecrets` | Optional existing registry Secret name references |
 | `apiOrigin` | Required API origin URL for HTTP and WebSocket proxying; empty by default |
-| `nodePort` | Node port for dashboard access; defaults to `30473`, `0` selects ClusterIP |
+| `service.type` | Service type; defaults to `LoadBalancer`, `ClusterIP` for internal-only |
 
 Probes and the Helm smoke test check web HTTP `/`; they do not claim the upstream API is healthy. The container uses UID/GID 1000, a read-only root filesystem, writable `/tmp`, dropped capabilities, and no service-account token. The smoke test uses Node from the web image and needs no API image.
 

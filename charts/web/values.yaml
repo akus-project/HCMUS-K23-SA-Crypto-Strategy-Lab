@@ -5,4 +5,5 @@ image:
 
 apiOrigin: ""
 
-nodePort: 30473
+service:
+  type: LoadBalancer
