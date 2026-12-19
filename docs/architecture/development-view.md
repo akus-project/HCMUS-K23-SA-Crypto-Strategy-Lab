@@ -49,14 +49,14 @@ Run each target from the repository root in Ubuntu/WSL. Python checks run in the
 
 | Local command | Actions check | Coverage |
 | --- | --- | --- |
-| `make spec` | `CI / spec` | OpenSpec change validation; CI installs OpenSpec 1.13.1 with Node 24.22.3 |
-| `make lint` | `CI / lint` | Ruff, Import Linter, ESLint, Ruff format, and Prettier checks |
-| `make typecheck` | `CI / lint` | Mypy strict and TypeScript checks |
-| `make security` | `CI / lint` | Fixable high/critical dependency vulnerabilities and detected secrets; includes development dependencies |
-| `make unit` | `CI / unit` | Backend unit tests |
-| `make integration` | `CI / integration` | PostgreSQL, migrations, API, worker, and web smoke tests |
-| `make build` | `CI / build` | Backend runtime and web container builds; the web image build runs the frontend behavior tests |
-| `make web` | `CI / web` | Web build, frontend behavior tests, container health, and HTTP smoke check |
-| `make docs` | `CI / docs` | Local Markdown links and heading anchors |
+| `make spec` | `Analyze Code / spec` | OpenSpec change validation; CI installs OpenSpec 1.13.1 with Node 24.22.3 |
+| `make lint` | `Analyze Code / lint` | Ruff, Import Linter, ESLint, Ruff format, and Prettier checks |
+| `make typecheck` | `Analyze Code / lint` | Mypy strict and TypeScript checks |
+| `make security` | `Analyze Code / lint` | Fixable high/critical dependency vulnerabilities and detected secrets; includes development dependencies |
+| `make unit` | `Analyze Code / unit` | Backend unit tests |
+| `make integration` | `Analyze Code / integration` | PostgreSQL, migrations, API, worker, and web smoke tests |
+| `make build` | `Analyze Code / build` | Backend runtime and web container builds; the web image build runs the frontend behavior tests |
+| `make web` | `Analyze Code / web` | Web build, frontend behavior tests, container health, and HTTP smoke check |
+| `make docs` | `Analyze Code / docs` | Local Markdown links and heading anchors |
 
-The `CI` workflow runs these seven jobs independently on pull requests and pushes to `main`. It has read-only repository permission, cancels superseded runs for the same pull request, and uses full-SHA-pinned actions. No project dependency tree is cached; npm's registry cache and Trivy's vulnerability database cache are the only reusable caches. CI Compose credentials are disposable literals for the ephemeral runner and are not secrets or deployment credentials. OpenSpec tasks 0.1-2.3 and their Issue #1 entries are checked against the passing run; business-feature tasks remain unchecked until their own evidence is available. `make format` applies Ruff and Prettier formatting. The web image build runs `npm run test`; run `cd web && npm ci && npm test` for the same frontend behavior tests locally. UI v0.2 is the current design target; its revision is awaiting approval. The mockup is [`crypto-strategy-lab-v0.2.html`](../design/mockups/crypto-strategy-lab-v0.2.html) with [tokens](../design/mockups/design-tokens-v0.2.json) and [approval record](../design/approvals.md). The current realtime shell remains the v0.1 implementation until the redesign lands; data-backed overlays, leaderboard, and news screens remain unimplemented.
+The `Analyze Code` workflow runs these seven jobs independently on pull requests and pushes to `main`. Its analysis jobs have read-only repository permission; publishing jobs additionally have package write access. It cancels superseded runs for the same pull request, and uses full-SHA-pinned actions. No project dependency tree is cached; npm's registry cache and Trivy's vulnerability database cache are the only reusable caches. CI Compose credentials are disposable literals for the ephemeral runner and are not secrets or deployment credentials. OpenSpec tasks 0.1-2.3 and their Issue #1 entries are checked against the passing run; business-feature tasks remain unchecked until their own evidence is available. `make format` applies Ruff and Prettier formatting. The web image build runs `npm run test`; run `cd web && npm ci && npm test` for the same frontend behavior tests locally. UI v0.2 is the current design target; its revision is awaiting approval. The mockup is [`crypto-strategy-lab-v0.2.html`](../design/mockups/crypto-strategy-lab-v0.2.html) with [tokens](../design/mockups/design-tokens-v0.2.json) and [approval record](../design/approvals.md). The current realtime shell remains the v0.1 implementation until the redesign lands; data-backed overlays, leaderboard, and news screens remain unimplemented.

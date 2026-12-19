@@ -1,0 +1,15 @@
+services:
+  migrate:
+    image: ${DEPLOY_IMAGE_PREFIX:?Set DEPLOY_IMAGE_PREFIX}/backend:sha-${DEPLOY_SHA:?Set DEPLOY_SHA}
+    build: !reset null
+  api:
+    image: ${DEPLOY_IMAGE_PREFIX:?Set DEPLOY_IMAGE_PREFIX}/backend:sha-${DEPLOY_SHA:?Set DEPLOY_SHA}
+    build: !reset null
+  worker:
+    image: ${DEPLOY_IMAGE_PREFIX:?Set DEPLOY_IMAGE_PREFIX}/backend:sha-${DEPLOY_SHA:?Set DEPLOY_SHA}
+    build: !reset null
+  web:
+    image: ${DEPLOY_IMAGE_PREFIX:?Set DEPLOY_IMAGE_PREFIX}/web:sha-${DEPLOY_SHA:?Set DEPLOY_SHA}
+    build: !reset null
+    ports: !override
+      - "0.0.0.0:4173:4173"

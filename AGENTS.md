@@ -30,8 +30,8 @@ Run from the repository root.
 - `openspec validate "<name>" --type change` — validate a change.
 - `gh issue view <number> --repo <owner/repo> --json number,title,state,body,url` — task checklist.
 - Resolve `<owner/repo>` from `git remote get-url origin`.
-- CI uses `.github/workflows/ci.yml`; preserve its seven stable check names, full-SHA-pinned
-  actions, read-only token, and disposable test credentials. Use `make setup` and the local
+- Analysis uses `.github/workflows/analyze-code.yml`; preserve its seven stable job names, full-SHA-pinned
+  actions, read-only analysis tokens, and disposable test credentials. Use `make setup` and the local
   targets below; keep OpenSpec tasks unchecked until their named Actions checks pass.
 - Local gates: `make spec`, `lint`, `typecheck`, `security`, `unit`, `integration`, `build`,
   `web`, `docs`, or `make validate` for the full sequence (Ubuntu/WSL with Docker).

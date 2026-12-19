@@ -168,6 +168,7 @@ services:
       - ./README.md:/workspace/README.md:ro
       - ./AGENTS.md:/workspace/AGENTS.md:ro
       - ./.agents:/workspace/.agents:ro
+      - ./.github:/workspace/.github:ro
       - ./docs:/workspace/docs:ro
       - ./openspec:/workspace/openspec:ro
       - ./backend:/workspace/backend

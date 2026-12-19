@@ -1,4 +1,4 @@
-name: CI
+name: Analyze Code
 
 on:
   pull_request:
@@ -132,3 +132,11 @@ jobs:
           persist-credentials: false
       - name: Validate documentation links
         run: make docs
+
+  build-and-publish:
+    needs: [spec, lint, unit, integration, build, web, docs]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-publish-images.yml
