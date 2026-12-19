@@ -2,25 +2,41 @@
 
 ## Purpose
 
-Deploy the complete application stack with Helm onto Azure Kubernetes Service from GitHub Actions, replacing the Killercoda sandbox deployment while preserving verified-revision, main-push-only deployment semantics.
+Deploy the complete application stack with Helm onto Azure Kubernetes Service from GitHub Actions, replacing the Killercoda sandbox deployment while preserving verified-revision deployment semantics: automatic for the dev environment and manual for staging and prod.
 
 ## ADDED Requirements
 
-### Requirement: Deploy only successful main analysis
+### Requirement: Deploy only successful analysis of an eligible revision
 
-Deployment SHALL follow only a successful same-repository main push analysis, including successful image publication. Pull requests, failed analyses, canceled analyses, and foreign repositories SHALL NOT deploy.
+Automatic deployment SHALL follow only a successful same-repository dev push analysis, including successful image publication. Staging and prod SHALL deploy only through an explicit manual workflow dispatch. Pull requests, failed analyses, canceled analyses, and foreign repositories SHALL NOT deploy automatically.
 
 #### Scenario: Verified revision deploys
 
-- **GIVEN** a successful Analyze Code main push run and reachable AKS cluster
+- **GIVEN** a successful Analyze Code dev push run and reachable AKS cluster
 - **WHEN** deployment runs
-- **THEN** the cluster runs backend and web images tagged with that run's full commit, even if main has since advanced
+- **THEN** the dev namespace runs backend and web images tagged with that run's full commit, even if dev has since advanced
 
 #### Scenario: Ineligible run is skipped
 
 - **GIVEN** a pull request, foreign repository, failed, or canceled Analyze Code run
 - **WHEN** its completion event arrives
 - **THEN** no deployment job runs
+
+#### Scenario: Manual environment deploy
+
+- **GIVEN** a manual workflow dispatch selecting environment `staging` or `prod` and a revision
+- **WHEN** the dispatch runs
+- **THEN** deployment targets that environment's namespace with images tagged by the selected revision's full commit
+
+### Requirement: Per-environment namespaces
+
+Each GitHub Environment SHALL deploy into its own Kubernetes namespace: `crypto-strategy-lab-dev`, `crypto-strategy-lab-staging`, or `crypto-strategy-lab-prod`.
+
+#### Scenario: Dev automatic deployment
+
+- **GIVEN** a successful Analyze Code dev push run
+- **WHEN** automatic deployment runs
+- **THEN** all resources are created in namespace `crypto-strategy-lab-dev`
 
 ### Requirement: Ordered stack startup
 
@@ -40,11 +56,11 @@ Deployment SHALL start PostgreSQL and wait for database readiness, apply role in
 
 ### Requirement: Credentials stay outside manifests
 
-Database, registry, and Azure credentials SHALL be supplied through repository secrets and Kubernetes Secrets created at deployment time. Credential values SHALL NOT appear in Helm values, rendered manifests, source control, or job logs.
+Database, registry, and Azure credentials SHALL be supplied through GitHub Environment or repository secrets and Kubernetes Secrets created at deployment time. Credential values SHALL NOT appear in Helm values, rendered manifests, source control, or job logs.
 
 #### Scenario: Azure credentials missing
 
-- **GIVEN** Azure credentials are not configured as repository secrets
+- **GIVEN** Azure credentials are not configured as environment or repository secrets
 - **WHEN** deployment runs
 - **THEN** the job fails before making changes to the cluster
 
