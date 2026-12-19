@@ -1,0 +1,140 @@
+name: Deploy to Azure
+
+on:
+  workflow_run:
+    workflows: [Analyze Code]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: azure-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: deploy
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NAMESPACE: crypto-strategy-lab
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_AKS_CLUSTER_NAME: ${{ vars.AZURE_AKS_CLUSTER_NAME }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      DB_ADMIN_PASSWORD: ${{ secrets.AZURE_DB_ADMIN_PASSWORD }}
+      DB_PASSWORD: ${{ secrets.AZURE_DB_PASSWORD }}
+      DB_MIGRATION_PASSWORD: ${{ secrets.AZURE_DB_MIGRATION_PASSWORD }}
+    steps:
+      - name: Check out analyzed revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Install deployment tools
+        shell: bash
+        run: |
+          az --version | head -1
+          curl -fsSL https://get.helm.sh/helm-v3.21.0-linux-amd64.tar.gz -o /tmp/helm.tgz
+          tar -xzf /tmp/helm.tgz -C /tmp
+          sudo install /tmp/linux-amd64/helm /usr/local/bin/helm
+          curl -fsSL https://dl.k8s.io/release/stable.txt -o /tmp/kubectl-version
+          curl -fsSL "https://dl.k8s.io/release/$(cat /tmp/kubectl-version)/bin/linux/amd64/kubectl" -o /tmp/kubectl
+          sudo install /tmp/kubectl /usr/local/bin/kubectl
+          helm version --short
+      - name: Login to Azure
+        shell: bash
+        run: |
+          : "${AZURE_CLIENT_ID:?Configure AZURE_CLIENT_ID}"
+          : "${AZURE_CLIENT_SECRET:?Configure AZURE_CLIENT_SECRET}"
+          : "${AZURE_TENANT_ID:?Configure AZURE_TENANT_ID}"
+          : "${AZURE_SUBSCRIPTION_ID:?Configure AZURE_SUBSCRIPTION_ID}"
+          : "${AZURE_RESOURCE_GROUP:?Configure AZURE_RESOURCE_GROUP repository variable}"
+          : "${AZURE_AKS_CLUSTER_NAME:?Configure AZURE_AKS_CLUSTER_NAME repository variable}"
+          az login --service-principal --username "$AZURE_CLIENT_ID" --password "$AZURE_CLIENT_SECRET" --tenant "$AZURE_TENANT_ID"
+          az account set --subscription "$AZURE_SUBSCRIPTION_ID"
+          az aks get-credentials --resource-group "$AZURE_RESOURCE_GROUP" --name "$AZURE_AKS_CLUSTER_NAME" --overwrite-existing
+          kubectl get nodes
+      - name: Create namespace and secrets
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          : "${DB_ADMIN_PASSWORD:?Configure AZURE_DB_ADMIN_PASSWORD}"
+          : "${DB_PASSWORD:?Configure AZURE_DB_PASSWORD}"
+          : "${DB_MIGRATION_PASSWORD:?Configure AZURE_DB_MIGRATION_PASSWORD}"
+          : "${GHCR_TOKEN:?Configure GITHUB_TOKEN}"
+          secrets_dir="$(mktemp -d)"
+          chmod 700 "$secrets_dir"
+          trap 'rm -rf "$secrets_dir"' EXIT
+          printf 'POSTGRES_PASSWORD=%s\nDB_PASSWORD=%s\nDB_MIGRATION_PASSWORD=%s\n' \
+            "$DB_ADMIN_PASSWORD" "$DB_PASSWORD" "$DB_MIGRATION_PASSWORD" > "$secrets_dir/postgres.env"
+          printf 'DATABASE_URL=%s\n' \
+            "postgresql://lab_app:${DB_PASSWORD}@postgres:5432/crypto_strategy_lab" > "$secrets_dir/database.env"
+          printf 'DATABASE_URL=%s\n' \
+            "postgresql://lab_migrator:${DB_MIGRATION_PASSWORD}@postgres:5432/crypto_strategy_lab" > "$secrets_dir/migrator.env"
+          kubectl create namespace "$NAMESPACE" --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n "$NAMESPACE" create secret generic crypto-strategy-lab-postgres \
+            --from-env-file="$secrets_dir/postgres.env" --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n "$NAMESPACE" create secret generic crypto-strategy-lab-database \
+            --from-env-file="$secrets_dir/database.env" --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n "$NAMESPACE" create secret generic crypto-strategy-lab-migrator \
+            --from-env-file="$secrets_dir/migrator.env" --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n "$NAMESPACE" create configmap crypto-strategy-lab-init \
+            --from-file=10-create-app-role.sh=docker/postgres/init/10-create-app-role.sh \
+            --dry-run=client -o yaml | kubectl apply -f -
+          kubectl -n "$NAMESPACE" create secret docker-registry ghcr \
+            --docker-server=ghcr.io --docker-username="$GITHUB_ACTOR" --docker-password="$GHCR_TOKEN" \
+            --dry-run=client -o yaml | kubectl apply -f -
+      - name: Deploy postgres
+        shell: bash
+        run: |
+          helm upgrade --install postgres ./charts/postgres --namespace "$NAMESPACE" --wait --timeout 5m \
+            --set-string auth.secretName=crypto-strategy-lab-postgres \
+            --set-string init.configMapName=crypto-strategy-lab-init \
+            --set-string 'image.pullSecrets[0].name=ghcr'
+      - name: Deploy api
+        shell: bash
+        run: |
+          helm upgrade --install api ./charts/api --namespace "$NAMESPACE" --wait --timeout 5m \
+            --set-string "image.tag=sha-${DEPLOY_SHA:?Set DEPLOY_SHA}" \
+            --set-string databaseSecret.name=crypto-strategy-lab-database \
+            --set-string migrationDatabaseSecret.name=crypto-strategy-lab-migrator \
+            --set-string 'image.pullSecrets[0].name=ghcr'
+      - name: Deploy web
+        shell: bash
+        run: |
+          helm upgrade --install web ./charts/web --namespace "$NAMESPACE" --wait --timeout 5m \
+            --set-string "image.tag=sha-${DEPLOY_SHA:?Set DEPLOY_SHA}" \
+            --set-string apiOrigin=http://api:8000 \
+            --set-string 'image.pullSecrets[0].name=ghcr'
+      - name: Run runtime smoke tests
+        shell: bash
+        run: |
+          helm test postgres --namespace "$NAMESPACE" --logs
+          helm test api --namespace "$NAMESPACE" --logs
+          helm test web --namespace "$NAMESPACE" --logs
+      - name: Verify rollout and report public URL
+        shell: bash
+        run: |
+          kubectl -n "$NAMESPACE" rollout status deployment/api --timeout=180s
+          kubectl -n "$NAMESPACE" rollout status deployment/api-worker --timeout=180s
+          kubectl -n "$NAMESPACE" rollout status deployment/web --timeout=180s
+          url="$(kubectl -n "$NAMESPACE" get service web -o jsonpath='{.status.loadBalancer.ingress[0].ip}')"
+          if [[ -z "$url" ]]; then
+            url="$(kubectl -n "$NAMESPACE" get service web -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')"
+          fi
+          : "${url:?LoadBalancer URL not available}"
+          curl --fail --silent --show-error --max-time 10 --retry 3 --retry-connrefused "http://$url/" > /dev/null
+          printf '[Open application](http://%s/)\n' "$url" >> "$GITHUB_STEP_SUMMARY"
