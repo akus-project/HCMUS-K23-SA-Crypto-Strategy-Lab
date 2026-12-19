@@ -8,6 +8,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 WORKFLOW = ROOT / ".github/workflows/deploy-azure.yml"
+ENV_EXPR = "${{ github.event.inputs.environment || 'dev' }}"
 
 
 def load_workflow() -> dict:
@@ -25,41 +26,62 @@ def bash_path(path: Path) -> str:
     return posix
 
 
-def test_deployment_requires_successful_same_repository_main_push() -> None:
+def test_deployment_defaults_to_dev_on_verified_dev_push() -> None:
     workflow = load_workflow()
-    assert workflow["on"] == {
-        "workflow_run": {
-            "workflows": ["Analyze Code"],
-            "types": ["completed"],
-            "branches": ["main"],
-        }
+    assert workflow["name"] == "Deploy to Azure Dev"
+    assert workflow["on"]["workflow_run"] == {
+        "workflows": ["Analyze Code"],
+        "types": ["completed"],
+        "branches": ["dev"],
     }
+    dispatch = workflow["on"]["workflow_dispatch"]["inputs"]
+    assert dispatch["environment"]["options"] == ["dev", "staging", "prod"]
+    assert dispatch["environment"]["default"] == "dev"
+    assert dispatch["ref"]["default"] == "dev"
     job = workflow["jobs"]["deploy"]
+    assert "github.event_name == 'workflow_dispatch'" in job["if"]
     for condition in (
         "github.event.workflow_run.conclusion == 'success'",
         "github.event.workflow_run.event == 'push'",
-        "github.event.workflow_run.head_branch == 'main'",
+        "github.event.workflow_run.head_branch == 'dev'",
         "github.event.workflow_run.head_repository.full_name == github.repository",
     ):
         assert condition in job["if"]
     assert job["runs-on"] == "ubuntu-latest"
     assert job["timeout-minutes"] == "20"
+    assert job["environment"] == ENV_EXPR
     assert workflow["permissions"] == {"contents": "read", "packages": "read"}
-    assert workflow["concurrency"]["cancel-in-progress"] == "false"
-    assert job["steps"][0]["with"]["ref"] == "${{ github.event.workflow_run.head_sha }}"
-    assert job["env"]["DEPLOY_SHA"] == "${{ github.event.workflow_run.head_sha }}"
+    assert workflow["concurrency"] == {
+        "group": f"azure-deploy-{ENV_EXPR}",
+        "cancel-in-progress": "false",
+    }
+    assert job["steps"][0]["with"]["ref"] == (
+        "${{ github.event.inputs.ref || github.event.workflow_run.head_sha }}"
+    )
+    assert job["env"]["TARGET_ENV"] == ENV_EXPR
+    assert job["env"]["NAMESPACE"] == f"crypto-strategy-lab-{ENV_EXPR}"
     assert job["env"]["AZURE_RESOURCE_GROUP"] == "${{ vars.AZURE_RESOURCE_GROUP }}"
     assert job["env"]["AZURE_AKS_CLUSTER_NAME"] == "${{ vars.AZURE_AKS_CLUSTER_NAME }}"
-    assert job["env"]["AZURE_CLIENT_ID"] == "${{ secrets.AZURE_CLIENT_ID }}"
-    assert job["env"]["DB_ADMIN_PASSWORD"] == "${{ secrets.AZURE_DB_ADMIN_PASSWORD }}"
-    assert job["env"]["DB_PASSWORD"] == "${{ secrets.AZURE_DB_PASSWORD }}"
-    assert job["env"]["DB_MIGRATION_PASSWORD"] == "${{ secrets.AZURE_DB_MIGRATION_PASSWORD }}"
+    for env_name, secret_name in (
+        ("AZURE_CLIENT_ID", "AZURE_CLIENT_ID"),
+        ("AZURE_CLIENT_SECRET", "AZURE_CLIENT_SECRET"),
+        ("AZURE_TENANT_ID", "AZURE_TENANT_ID"),
+        ("AZURE_SUBSCRIPTION_ID", "AZURE_SUBSCRIPTION_ID"),
+        ("DB_ADMIN_PASSWORD", "AZURE_DB_ADMIN_PASSWORD"),
+        ("DB_PASSWORD", "AZURE_DB_PASSWORD"),
+        ("DB_MIGRATION_PASSWORD", "AZURE_DB_MIGRATION_PASSWORD"),
+    ):
+        assert job["env"][env_name] == "${{ secrets." + secret_name + " }}"
     assert "killercoda" not in WORKFLOW.read_text().lower()
 
 
 def test_deployment_installs_charts_in_order() -> None:
     workflow = load_workflow()
     names = [s["name"] for s in workflow["jobs"]["deploy"]["steps"]]
+    assert names[1] == "Record deployment revision"
+    resolve_run = step_named(workflow, "Record deployment revision")["run"]
+    assert "git rev-parse HEAD" in resolve_run
+    assert "DEPLOY_SHA" in resolve_run
     ordered = [
         "Login to Azure",
         "Create namespace and secrets",
@@ -77,6 +99,7 @@ def test_deployment_installs_charts_in_order() -> None:
         run = step_named(workflow, f"Deploy {release}")["run"]
         assert f"helm upgrade --install {release} ./charts/{chart}" in run
         assert "--wait" in run
+        assert '--namespace "$NAMESPACE"' in run
     api_run = step_named(workflow, "Deploy api")["run"]
     assert "image.tag=sha-${DEPLOY_SHA:?Set DEPLOY_SHA}" in api_run
     assert "databaseSecret.name=crypto-strategy-lab-database" in api_run
@@ -100,7 +123,7 @@ def run_secrets_step(
     shell = (
         f'export COMMAND_LOG="{bash_path(commands)}" DB_ADMIN_PASSWORD="{admin_password}" '
         'DB_PASSWORD="synthetic-app" DB_MIGRATION_PASSWORD="synthetic-migration" '
-        'GHCR_TOKEN="test-token" GITHUB_ACTOR="test-actor" NAMESPACE="crypto-strategy-lab"\n'
+        'GHCR_TOKEN="test-token" GITHUB_ACTOR="test-actor" NAMESPACE="crypto-strategy-lab-dev"\n'
         'record() { printf "%s\\n" "$*" >> "$COMMAND_LOG"; }\n'
         'kubectl() { record kubectl "$@"; }\n'
     )

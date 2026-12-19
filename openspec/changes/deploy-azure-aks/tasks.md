@@ -9,3 +9,8 @@
 
 - [x] 2.1 Delete the Killercoda workflow, operations documentation, and custom runner label configuration; update the local runbook link and chart READMEs. Verify: Analyze Code / docs and Analyze Code / unit.
 - [ ] 2.2 Configure Azure deployment repository secrets and document the required Azure cluster and credential prerequisites. Verify: Analyze Code / docs.
+
+## 3. Dev default branch and environment preparation
+
+- [x] 3.1 Make `dev` the default branch and automatic deployment target: rename the workflow to `Deploy to Azure Dev`, deploy successful dev analyses into namespace `crypto-strategy-lab-dev`, switch the repository default branch to `dev`, and extend Analyze Code and image publication triggers to `dev`. Verify: Analyze Code / unit and Analyze Code / docs.
+- [x] 3.2 Prepare staging and prod environments: create GitHub Environments `dev`, `staging`, and `prod`, add manual workflow dispatch with environment and revision inputs, and document per-environment namespaces, secrets, variables, and AKS prerequisites. Verify: Analyze Code / unit and Analyze Code / docs.

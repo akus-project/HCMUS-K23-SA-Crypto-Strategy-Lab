@@ -1,32 +1,47 @@
-name: Deploy to Azure
+name: Deploy to Azure Dev
 
 on:
   workflow_run:
     workflows: [Analyze Code]
     types: [completed]
-    branches: [main]
+    branches: [dev]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: GitHub Environment to deploy to
+        required: true
+        default: dev
+        type: choice
+        options: [dev, staging, prod]
+      ref:
+        description: Branch, tag, or SHA to deploy
+        required: true
+        default: dev
+        type: string
 
 permissions:
   contents: read
   packages: read
 
 concurrency:
-  group: azure-deploy
+  group: azure-deploy-${{ github.event.inputs.environment || 'dev' }}
   cancel-in-progress: false
 
 jobs:
   deploy:
     name: deploy
     if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == 'dev' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
+    environment: ${{ github.event.inputs.environment || 'dev' }}
     timeout-minutes: 20
     env:
-      NAMESPACE: crypto-strategy-lab
-      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
+      TARGET_ENV: ${{ github.event.inputs.environment || 'dev' }}
+      NAMESPACE: crypto-strategy-lab-${{ github.event.inputs.environment || 'dev' }}
       AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
       AZURE_AKS_CLUSTER_NAME: ${{ vars.AZURE_AKS_CLUSTER_NAME }}
       AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
@@ -37,11 +52,17 @@ jobs:
       DB_PASSWORD: ${{ secrets.AZURE_DB_PASSWORD }}
       DB_MIGRATION_PASSWORD: ${{ secrets.AZURE_DB_MIGRATION_PASSWORD }}
     steps:
-      - name: Check out analyzed revision
+      - name: Check out deployment revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event.inputs.ref || github.event.workflow_run.head_sha }}
           persist-credentials: false
+      - name: Record deployment revision
+        shell: bash
+        run: |
+          echo "DEPLOY_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          printf 'Environment: %s\nNamespace: %s\nRevision: %s\n' \
+            "$TARGET_ENV" "$NAMESPACE" "$DEPLOY_SHA" >> "$GITHUB_STEP_SUMMARY"
       - name: Install deployment tools
         shell: bash
         run: |
@@ -60,8 +81,8 @@ jobs:
           : "${AZURE_CLIENT_SECRET:?Configure AZURE_CLIENT_SECRET}"
           : "${AZURE_TENANT_ID:?Configure AZURE_TENANT_ID}"
           : "${AZURE_SUBSCRIPTION_ID:?Configure AZURE_SUBSCRIPTION_ID}"
-          : "${AZURE_RESOURCE_GROUP:?Configure AZURE_RESOURCE_GROUP repository variable}"
-          : "${AZURE_AKS_CLUSTER_NAME:?Configure AZURE_AKS_CLUSTER_NAME repository variable}"
+          : "${AZURE_RESOURCE_GROUP:?Configure AZURE_RESOURCE_GROUP environment variable}"
+          : "${AZURE_AKS_CLUSTER_NAME:?Configure AZURE_AKS_CLUSTER_NAME environment variable}"
           az login --service-principal --username "$AZURE_CLIENT_ID" --password "$AZURE_CLIENT_SECRET" --tenant "$AZURE_TENANT_ID"
           az account set --subscription "$AZURE_SUBSCRIPTION_ID"
           az aks get-credentials --resource-group "$AZURE_RESOURCE_GROUP" --name "$AZURE_AKS_CLUSTER_NAME" --overwrite-existing
