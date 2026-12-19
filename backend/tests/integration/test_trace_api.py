@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import sys
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
+from typing import cast
 from uuid import UUID, uuid4
 
 import httpx
@@ -32,8 +35,9 @@ from lab.strategy import StrategyDefinition, create_default_registry
 from lab.strategy.builtins import MovingAverageStrategy
 from lab.strategy.persistence import StrategyDefinitionRepository
 from lab.trace.persistence import PostgresTraceRepository, _canonical_size
-from lab.trace.queue import PostgresTraceQueue
-from lab.trace.worker import _serialize_trace
+from lab.trace.queue import PostgresTraceQueue, TraceBuildJob
+from lab.trace.worker import _serialize_trace, execute_trace_build
+from lab.worker_health import probe_worker_health
 
 
 def history() -> list[Candle]:
@@ -308,6 +312,47 @@ async def test_trace_limit_status_accounts_for_its_full_retained_payload() -> No
     finally:
         async with await AsyncConnection.connect(os.environ["MIGRATION_DATABASE_URL"]) as cleanup:
             await clean_experiment(cleanup, experiment_id)
+
+
+@pytest.mark.asyncio
+async def test_trace_child_failure_emits_correlated_json_without_job_payload(
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    job_id = uuid4()
+    experiment_id = uuid4()
+    job = TraceBuildJob(
+        id=job_id,
+        experiment_id=experiment_id,
+        generation=1,
+        attempts=1,
+        fencing_token=1,
+        lock_owner="trace-log-worker",
+        lease_expires_at=datetime.now(UTC) + timedelta(minutes=1),
+    )
+
+    outcome, _result, _deadline = await execute_trace_build(
+        cast(str, 1),
+        job,
+        worker_id="trace-log-worker",
+        stop=asyncio.Event(),
+        lease_lost=asyncio.Event(),
+    )
+
+    captured = capfd.readouterr()
+    events = [json.loads(line) for line in captured.out.splitlines() if line.startswith("{")]
+    assert outcome == "transient"
+    assert len(events) == 1
+    event = events[0]
+    assert event["logger"] == "lab.trace.worker"
+    assert event["message"] == "trace_child_failed"
+    assert event["job_id"] == str(job_id)
+    assert event["experiment_id"] == str(experiment_id)
+    assert event["worker_id"] == "trace-log-worker"
+    assert event["job_class"] == "trace_build"
+    assert "run_id" not in event
+    assert "payload" not in event
+    assert "credential" not in captured.out
+    assert "postgresql://" not in captured.out
 
 
 @pytest.mark.asyncio
@@ -635,12 +680,15 @@ async def test_stale_attempt_pages_are_hidden_and_cannot_publish_after_reclaim()
                 assert stale_job is not None and stale_job.job_class == "trace_build"
                 repository = PostgresTraceRepository(connection)
                 inputs = await repository._get_inputs(experiment_id)
+                phases: list[str] = []
                 historical = await trace_experiment(
                     inputs,
                     candles,
                     StrategyDefinitionRepository(connection),
                     create_default_registry(),
+                    on_phase=phases.append,
                 )
+                assert phases == ["database", "compute"]
                 pages, manifest = _serialize_trace(experiment_id, inputs, candles, historical)
                 page = pages[0]
                 trace_queue = PostgresTraceQueue(connection)
@@ -909,6 +957,68 @@ async def test_publication_past_deadline_releases_the_trace_slot_as_failed(
                 )
                 assert await cursor.fetchone() == (0, 0)
     finally:
+        async with await AsyncConnection.connect(os.environ["MIGRATION_DATABASE_URL"]) as cleanup:
+            await clean_experiment(cleanup, experiment_id)
+
+
+@pytest.mark.asyncio
+async def test_trace_child_database_stall_fails_readiness_while_liveness_stays_up(
+    tmp_path: Path,
+) -> None:
+    experiment_id, _candles = await create_experiment()
+    worker = None
+    worker_log_path = tmp_path / "trace-health-worker.log"
+    try:
+        async with await AsyncConnection.connect(os.environ["MIGRATION_DATABASE_URL"]) as blocker:
+            await blocker.execute("LOCK TABLE candles IN ACCESS EXCLUSIVE MODE")
+            with worker_log_path.open("w") as worker_log:
+                worker = await asyncio.create_subprocess_exec(
+                    sys.executable,
+                    "-m",
+                    "lab.worker",
+                    stdout=worker_log,
+                    stderr=asyncio.subprocess.STDOUT,
+                )
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                requested = await client.post(f"/api/experiments/{experiment_id}/trace")
+                assert requested.status_code == 202, requested.text
+
+                async with asyncio.timeout(12):
+                    while True:
+                        cursor = await blocker.execute(
+                            """
+                            SELECT 1 FROM pg_locks
+                            WHERE relation = 'candles'::regclass AND NOT granted LIMIT 1
+                            """
+                        )
+                        if await cursor.fetchone() is not None:
+                            break
+                        await asyncio.sleep(0.05)
+
+                await asyncio.sleep(21)
+                assert await asyncio.to_thread(probe_worker_health, live=True)
+                assert not await asyncio.to_thread(probe_worker_health), (
+                    "a child blocked on PostgreSQL must not be reported ready"
+                )
+            await blocker.rollback()
+
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                try:
+                    async with asyncio.timeout(15):
+                        while True:
+                            status = await client.get(f"/api/experiments/{experiment_id}/trace")
+                            if status.status_code == 200 and status.json()["status"] == "available":
+                                break
+                            await asyncio.sleep(0.1)
+                except TimeoutError as error:
+                    raise AssertionError(worker_log_path.read_text()) from error
+                assert await asyncio.to_thread(probe_worker_health)
+    finally:
+        if worker is not None and worker.returncode is None:
+            worker.terminate()
+            await asyncio.wait_for(worker.wait(), timeout=8)
         async with await AsyncConnection.connect(os.environ["MIGRATION_DATABASE_URL"]) as cleanup:
             await clean_experiment(cleanup, experiment_id)
 

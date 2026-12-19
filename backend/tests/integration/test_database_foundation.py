@@ -8,6 +8,7 @@ from pathlib import Path
 
 import httpx
 import psycopg
+from test_worker_process_health import worker_process as worker_process
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 ALEMBIC_CONFIG = PROJECT_ROOT / "migrations" / "alembic.ini"
@@ -130,7 +131,10 @@ def test_web_service_serves_the_offline_dashboard() -> None:
     assert "No market data" in script.text
 
 
-def test_worker_database_health_probe_succeeds() -> None:
+def test_running_worker_reports_readiness_with_database(
+    worker_process: subprocess.Popen[str],
+) -> None:
+    assert worker_process.poll() is None
     result = subprocess.run(
         [sys.executable, "-m", "lab.worker", "--check"],
         check=False,

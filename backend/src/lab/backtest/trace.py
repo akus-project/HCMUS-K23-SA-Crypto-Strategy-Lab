@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from pathlib import Path
 from types import MappingProxyType
+from typing import Literal
 from uuid import UUID
 
 from lab.backtest.engine import SignalObserver, simulate
@@ -184,10 +185,14 @@ async def trace_experiment(
     candles: Sequence[Candle],
     definitions: DefinitionReader,
     registry: StrategyRegistry,
+    *,
+    on_phase: Callable[[Literal["database", "compute"]], None] | None = None,
 ) -> HistoricalTrace:
     """Replay signals only when the stored experiment identity still matches."""
     _verify_engine_provenance(inputs)
     _verify_dataset(inputs, candles)
+    if on_phase is not None:
+        on_phase("database")
     strategy = await _resolve_strategy(inputs, definitions, registry)
     points: list[TracePoint] = []
     interval = timedelta(minutes=TIMEFRAME_MINUTES[inputs.timeframe])
@@ -208,6 +213,8 @@ async def trace_experiment(
         )
 
     observer: SignalObserver = record_signal
+    if on_phase is not None:
+        on_phase("compute")
     try:
         simulate(
             list(candles),
