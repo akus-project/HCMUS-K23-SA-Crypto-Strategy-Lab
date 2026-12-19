@@ -7,7 +7,8 @@ The response SHALL report job counts by fixed job class and state, age of the ol
 by job class, recorded attempts by class and state, terminal execution-duration histograms, and
 separate counts for candidate outcome failures and infrastructure/job failures. Metric labels
 SHALL use only fixed job classes, states, and outcomes; they SHALL NOT contain request, run, job,
-or experiment identifiers.
+or experiment identifiers. This scope includes only measured PostgreSQL queue/job signals; it
+does not claim measurements for other operational signal categories.
 
 #### Scenario: Scrape reports measured queue state
 
@@ -54,6 +55,12 @@ or experiment identifiers.
 - **THEN** the response reflects the record's new state and recorded attempts instead of retaining its previous terminal observation
 - **AND** execution duration measures the final recorded attempt, not elapsed time across retries
 
+#### Scenario: Deferred signals are not reported as measurements
+
+- **GIVEN** no separately approved ownership and exposition design exists for non-queue operational signals
+- **WHEN** a client requests `/metrics`
+- **THEN** the response reports the measured queue/job metrics only and does not claim values for candle ingestion, reconnects, gaps, experiment duration, news or sentiment outcomes, or WebSocket clients
+
 ### Requirement: Operational log correlation
 
 Operational logs SHALL include the request identifier for API requests, the job identifier for
@@ -65,3 +72,66 @@ completed.
 - **GIVEN** a worker completes a candidate evaluation and persists its experiment
 - **WHEN** the worker emits the candidate completion event
 - **THEN** the structured log contains the corresponding job and experiment identifiers
+
+### Requirement: Worker-owned liveness and readiness
+
+Worker health probes SHALL obtain their response from the running worker. A missing, stopped,
+or unresponsive worker SHALL fail both probes within a 2-second communication timeout,
+regardless of whether an independent database connection would succeed.
+
+Readiness SHALL require completed initialization, a valid current lease when processing a job,
+and successful worker-owned database evidence no older than 20 seconds. A dispatch/database
+phase lasting more than 20 seconds without completing SHALL fail readiness even if another
+worker task renews a lease. Legitimate CPU execution SHALL NOT count as a stalled database
+phase. Busy workers with fresh evidence SHALL remain ready.
+
+#### Scenario: Idle worker owns its readiness response
+
+- **GIVEN** a running worker has initialized and is successfully polling its queue
+- **WHEN** its liveness and readiness probes run
+- **THEN** both succeed even when there is no job to execute
+
+#### Scenario: Worker stall is not hidden by database connectivity
+
+- **GIVEN** the worker process is stopped while PostgreSQL still answers queries
+- **WHEN** either worker probe runs
+- **THEN** it fails within the communication timeout rather than substituting a database check
+
+#### Scenario: Database stall differs from event-loop stall
+
+- **GIVEN** the event loop responds but dispatch/database work has stalled for more than 20 seconds
+- **WHEN** worker probes run
+- **THEN** liveness succeeds and readiness fails
+- **AND** readiness can recover after successful dispatch/database operations resume
+
+#### Scenario: Long computation preserves operational health
+
+- **GIVEN** a worker supervises legitimate CPU work and maintains fresh successful lease renewals
+- **WHEN** computation exceeds 20 seconds
+- **THEN** computation duration alone does not fail readiness or liveness
+
+#### Scenario: Shutdown stops readiness before draining
+
+- **GIVEN** a responsive worker receives a shutdown signal
+- **WHEN** shutdown begins
+- **THEN** readiness fails immediately and no further jobs are claimed
+- **AND** existing trace termination, candidate draining, lease fencing and retries are preserved
+- **AND** the worker's probe is unavailable after exit
+
+#### Scenario: Shutdown cancels an uncommitted queue claim
+
+- **GIVEN** a worker is waiting for a queue claim to complete and the claim has not committed
+- **WHEN** the worker begins shutdown
+- **THEN** the claim is cancelled and its transaction is rolled back, leaving the job unclaimed
+- **AND** a claim that committed before cancellation takes effect follows the existing claimed-job handling
+
+#### Scenario: Worker failure does not change API liveness
+
+- **GIVEN** the worker is unavailable or has lost database evidence
+- **WHEN** the API process receives its liveness request
+- **THEN** the API's own liveness behavior is unchanged
+
+## Scope decisions
+
+Sentiment inference packaging and runtime classification are deferred. This change does not add a
+production inference caller or claim that sentiment classification is available.
