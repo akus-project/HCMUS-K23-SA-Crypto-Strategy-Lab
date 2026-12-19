@@ -7,6 +7,7 @@ import logging
 import os
 import signal
 import time
+from collections.abc import Callable
 from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 from multiprocessing import get_context
@@ -26,6 +27,7 @@ from lab.backtest.trace import (
 )
 from lab.market.models import Candle
 from lab.market.persistence import CandleRepository
+from lab.observability import configure_logging, correlation_context
 from lab.strategy.persistence import StrategyDefinitionRepository
 from lab.strategy.registry import create_default_registry
 from lab.trace.persistence import (
@@ -41,6 +43,7 @@ from lab.trace.queue import PostgresTraceQueue, TraceBuildJob, TraceLeaseLost, _
 
 TRACE_DEADLINE_SECONDS = 60
 TRACE_CLEANUP_GRACE_SECONDS = 2
+TracePhase = Literal["database", "compute"]
 logger = logging.getLogger("lab.trace.worker")
 
 
@@ -51,6 +54,7 @@ async def execute_trace_build(
     worker_id: str,
     stop: asyncio.Event,
     lease_lost: asyncio.Event,
+    on_phase: Callable[[TracePhase], None] | None = None,
 ) -> tuple[str, object | None, datetime]:
     context = get_context("spawn")
     parent, child = context.Pipe(duplex=False)
@@ -64,17 +68,21 @@ async def execute_trace_build(
     deadline_at = datetime.now(UTC) + timedelta(seconds=TRACE_DEADLINE_SECONDS)
     deadline = time.monotonic() + TRACE_DEADLINE_SECONDS
     try:
+        child_result: list[tuple[str, object | None]] = []
         outcome = await _supervise_trace_process(
             process,
             stop=stop,
             lease_lost=lease_lost,
             deadline=deadline,
             cleanup_grace_seconds=TRACE_CLEANUP_GRACE_SECONDS,
+            phase_pipe=parent,
+            on_phase=on_phase,
+            child_result=child_result,
         )
         if outcome != "completed":
             return outcome, None, deadline_at
-        if parent.poll():
-            result = parent.recv()
+        if child_result:
+            result = child_result[0]
             return str(result[0]), result[1], deadline_at
         return "transient", None, deadline_at
     finally:
@@ -93,8 +101,13 @@ async def _supervise_trace_process(
     lease_lost: asyncio.Event,
     deadline: float,
     cleanup_grace_seconds: float,
+    phase_pipe: Connection | None = None,
+    on_phase: Callable[[TracePhase], None] | None = None,
+    child_result: list[tuple[str, object | None]] | None = None,
 ) -> Literal["completed", "cancelled", "lease_lost", "deadline"]:
     while process.is_alive():
+        if phase_pipe is not None:
+            _receive_trace_messages(phase_pipe, on_phase, child_result)
         outcome: Literal["cancelled", "lease_lost", "deadline"] | None = (
             "cancelled"
             if stop.is_set()
@@ -109,7 +122,31 @@ async def _supervise_trace_process(
             return outcome
         await asyncio.sleep(0.05)
     process.join()
+    if phase_pipe is not None:
+        _receive_trace_messages(phase_pipe, on_phase, child_result)
     return "completed"
+
+
+def _receive_trace_messages(
+    pipe: Connection,
+    on_phase: Callable[[TracePhase], None] | None,
+    child_result: list[tuple[str, object | None]] | None,
+) -> None:
+    while pipe.poll():
+        try:
+            message = pipe.recv()
+        except EOFError:
+            return
+        if (
+            isinstance(message, tuple)
+            and len(message) == 2
+            and message[0] == "phase"
+            and message[1] in ("database", "compute")
+        ):
+            if on_phase is not None:
+                on_phase(message[1])
+        elif child_result is not None:
+            child_result.append(message)
 
 
 async def _terminate_and_reap(process: Any, grace_seconds: float) -> None:
@@ -146,24 +183,39 @@ def _trace_child_entry(
 ) -> None:
     if os.name == "posix":
         os.setsid()
-    try:
-        manifest = asyncio.run(_replay_and_stage(dsn, job, worker_id))
-    except TraceUnavailable as error:
-        result_pipe.send(("unavailable", error.reason.value))
-    except TraceLeaseLost:
-        result_pipe.send(("lease_lost", None))
-    except (psycopg.Error, OSError, TimeoutError):
-        result_pipe.send(("transient", None))
-    except Exception:
-        logger.exception("trace_child_failed")
-        result_pipe.send(("transient", None))
-    else:
-        result_pipe.send(("available", manifest))
-    finally:
-        result_pipe.close()
+
+    def report_phase(phase: TracePhase) -> None:
+        result_pipe.send(("phase", phase))
+
+    configure_logging()
+    with correlation_context(job_id=str(job.id), experiment_id=str(job.experiment_id)):
+        try:
+            manifest = asyncio.run(_replay_and_stage(dsn, job, worker_id, report_phase))
+        except TraceUnavailable as error:
+            result_pipe.send(("unavailable", error.reason.value))
+        except TraceLeaseLost:
+            result_pipe.send(("lease_lost", None))
+        except (psycopg.Error, OSError, TimeoutError):
+            result_pipe.send(("transient", None))
+        except Exception:
+            logger.exception(
+                "trace_child_failed",
+                extra={"worker_id": worker_id, "job_class": job.job_class},
+            )
+            result_pipe.send(("transient", None))
+        else:
+            result_pipe.send(("available", manifest))
+        finally:
+            result_pipe.close()
 
 
-async def _replay_and_stage(dsn: str, job: TraceBuildJob, worker_id: str) -> dict[str, object]:
+async def _replay_and_stage(
+    dsn: str,
+    job: TraceBuildJob,
+    worker_id: str,
+    report_phase: Callable[[TracePhase], None],
+) -> dict[str, object]:
+    report_phase("database")
     async with await psycopg.AsyncConnection.connect(
         dsn, autocommit=True, connect_timeout=2
     ) as connection:
@@ -175,9 +227,12 @@ async def _replay_and_stage(dsn: str, job: TraceBuildJob, worker_id: str) -> dic
             candles,
             StrategyDefinitionRepository(connection),
             create_default_registry(),
+            on_phase=report_phase,
         )
+        report_phase("compute")
         page_data, manifest = _serialize_trace(job.experiment_id, inputs, candles, historical)
         trace_queue = PostgresTraceQueue(connection)
+        report_phase("database")
         for page in page_data:
             await trace_queue.stage_page(
                 job,

@@ -6,6 +6,7 @@ import os
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from threading import Event
+from time import monotonic
 from uuid import UUID, uuid4
 
 import psycopg
@@ -26,6 +27,7 @@ from lab.search.queue import DurationHistogram, PostgresJobQueue
 from lab.strategy import StrategyDefinition, create_default_registry
 from lab.strategy.persistence import StrategyDefinitionRepository
 from lab.strategy.registry import StrategyRegistry
+from lab.worker_health import WorkerHealth
 
 CONTROLLED_NOW = datetime(2030, 1, 1, tzinfo=UTC)
 
@@ -1020,6 +1022,9 @@ async def test_reclaimed_candidate_cannot_commit_twice(
 
     started = Event()
     release = Event()
+    health_time = [monotonic()]
+    if outcome == "timeout":
+        monkeypatch.setattr("lab.worker_health.monotonic", lambda: health_time[0])
     if outcome != "success":
         analyze = CompositeStrategy.analyze
 
@@ -1043,7 +1048,8 @@ async def test_reclaimed_candidate_cannot_commit_twice(
             for definition in strategy_definitions:
                 await repository.add(definition)
             queue = PostgresJobQueue(connection)
-            orchestrator = SearchOrchestrator(connection, registry)
+            health = WorkerHealth(initialized=True) if outcome == "timeout" else None
+            orchestrator = SearchOrchestrator(connection, registry, health=health)
             limits = {"max_candidates": 3}
             if outcome == "timeout":
                 limits["max_duration_seconds"] = 36
@@ -1090,6 +1096,11 @@ async def test_reclaimed_candidate_cannot_commit_twice(
                                 await asyncio.sleep(0.01)
                     assert run["stop_reason"] == "max_duration"
                     assert run["tested"] == 0
+                    assert health is not None
+                    assert not worker.done()
+                    health_time[0] += 21
+                    health.database_succeeded()
+                    assert health.ready(), "pending CPU cleanup must not appear as stalled dispatch"
                 finally:
                     release.set()
                     assert await worker
@@ -1125,6 +1136,9 @@ async def test_reclaimed_candidate_cannot_commit_twice(
                 )
                 assert completion.job_id == str(recovered.id)
                 assert completion.experiment_id == str(experiment_id)
+                assert completion.worker_id == "replacement"
+                assert completion.job_class == "candidate_evaluation"
+                assert completion.run_id == str(run_id)
                 inputs, _, _ = await ExperimentRepository(connection).get(experiment_id)
                 assert inputs.seed == 17
                 assert inputs.dataset_hash == dataset_hash(history)

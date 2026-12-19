@@ -1,6 +1,6 @@
 # Development view
 
-**Scope:** the implemented PR2 scaffold and local workflow following [active design decision 2](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md), [AGENTS](../../AGENTS.md), and the [GitHub workflow](../../openspec/github-issues.md).
+**Scope:** the implemented local application and workflow following [active design decision 2](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md), [AGENTS](../../AGENTS.md), and the [GitHub workflow](../../openspec/github-issues.md).
 
 The worker component view documents the approved module boundary:
 
@@ -17,7 +17,7 @@ docker/postgres/init/
 scripts/check_docs.py
 ```
 
-The API exposes process liveness at `/healthz` and PostgreSQL readiness at `/readyz`. The worker is a separate process role; job handlers are not part of this scaffold. PostgreSQL is the only local stateful service. The initial Alembic revision is intentionally empty. The application database role is not a superuser. API, worker, migration, and web containers run without root; app ports bind to loopback.
+The API exposes process liveness at `/healthz` and PostgreSQL readiness at `/readyz`. The worker is a separate role with a private Unix-socket probe: readiness is based on fresh worker-owned database/lease evidence, while liveness confirms that its event loop can respond. Healthy CPU work does not make the worker unready, and shutdown begins draining before exit. PostgreSQL is the only local stateful service. The application database role is not a superuser. API, worker, migration, and web containers run without root; app ports bind to loopback.
 
 ## Ubuntu/WSL setup
 
@@ -39,7 +39,7 @@ The local services are available at:
 | API | `http://127.0.0.1:8000/readyz` | PostgreSQL connection and `SELECT 1` |
 | Web | `http://127.0.0.1:4173/` | Realtime dashboard shell; four independent chart contexts, no live data |
 | PostgreSQL | `127.0.0.1:55432` | Docker `pg_isready` check |
-| Worker | No host port | Process stays alive; healthcheck probes PostgreSQL |
+| Worker | No host port | Private socket provides separate liveness/readiness evidence; `docker compose ps` reports the readiness healthcheck |
 
 `make down` stops and removes the project containers and network while preserving its named PostgreSQL volume. Volume deletion is intentionally not part of the normal cleanup command. See the [local operations runbook](../operations/local-runbook.md) for request log correlation, service recovery, and migration rollback limits.
 

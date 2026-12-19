@@ -585,6 +585,63 @@ unchecked until its separate overlay scope and required checks complete.
 
 ### 12. Observability and CI
 
+**Worker-owned probes (issue #13, approved 2026-12-19):** Reuse `worker.py`'s dispatcher,
+lease renewal, signal handling, and existing `/tmp` tmpfs. Add the standard-library
+`backend/src/lab/worker_health.py` for readiness evidence and a local Unix socket at
+`/tmp/crypto-strategy-lab-worker.sock`, permission 0600, answered by the worker event loop.
+Startup rejects a socket owned by a live worker and removes a socket left by a dead owner
+before binding; orderly exit removes only the socket inode it created.
+Replace the database-only `--check` with readiness and add `--check-live` for liveness;
+communication times out after 2 seconds. Database freshness and dispatch/database phase limits
+are 20 seconds. Successful claims, completed handlers and successful lease renewals update
+database evidence; errors/lost leases fail readiness. Renewal cannot reset the dispatch-phase
+clock. Mark process-pool waits and supervised trace computation separately from database work.
+Duration-expired candidates awaiting their existing evaluation cleanup remain in the compute
+phase after the database marks the run complete; return to the database phase when that wait ends.
+Shutdown disables readiness before requesting stop; do not alter candidate draining, trace
+deadlines, retries, or queue state. No extra HTTP service, heartbeat table, dependency, migration,
+or environment configuration is added. A heartbeat file was rejected because stale files and
+process identity require additional coordination. New regression files are
+`backend/tests/unit/test_worker_health.py` and
+`backend/tests/integration/test_worker_process_health.py`; the foundation probe test now starts
+a real worker. Preserve the Compose probe command/interval/timeout and independent API liveness.
+The requested `docs/operations/issue-13-tracker.md` records Agent/Human work and evidence without
+changing canonical task 3.15 completion criteria.
+
+**Issue #13 follow-up decisions (2026-12-19):** Keep worker health owned by the worker event
+loop and report trace-child phases over the existing multiprocessing result pipe. The child
+reports database work while opening/reading/staging PostgreSQL data and compute while replaying
+and serializing; the parent updates readiness phase from those bounded messages while retaining
+the existing trace deadline and lease supervision. A heartbeat-only or always-compute trace
+classification was rejected because each can hide a database stall or misclassify legitimate
+long replay work.
+
+If shutdown arrives during `claim_next`, cancel the in-flight await so its queue transaction
+rolls back. If the database claim committed before cancellation took effect and the job is
+returned, preserve existing job drain, fencing, and retry behavior; do not start a different
+claim. This preserves atomic queue ownership rather than adding an out-of-transaction release
+operation.
+
+Retain the JSON log envelope and allow only `worker_id`, `job_class`, and `run_id` as additional
+fields where available. Search jobs carry their run ID; trace events omit it and use job and
+experiment correlation. Configure the trace child logger and context. Never serialize arbitrary
+logging extras, job payloads, credentials, or raw DSNs.
+
+Do not package the lazy FinBERT adapter or claim runtime classification is available: no
+production caller invokes `SentimentService` or instantiates an analyzer, so dependencies alone
+would not provide demo inference. Revisit packaging only with an approved production
+classification caller, model license, pinned runtime, and model artifact/footprint proposal.
+
+Keep operational exposition limited to the already measured PostgreSQL queue/job metrics.
+Defer candle ingestion/reconnect/gap, experiment-duration, news/sentiment, and WebSocket-client
+metrics until their ownership, labels, and storage/exposition boundary are separately approved;
+do not add a monitoring stack, worker endpoint, or persistence for counters in this task.
+
+Rollback rehearsal is authorized only in a uniquely named disposable Compose project/database.
+Capture and restore a backup, rehearse code/schema recovery against migration head
+`0010_news_sentiment`, and verify seeded queue/sentiment data there. Never downgrade or delete
+the existing named volume; retain the disposable-only boundary in the runbook.
+
 **Trace queue telemetry (issue #13, approved 2026-12-19):** Reuse
 `backend/src/lab/search/queue.py`'s `QueueMetrics` snapshot and
 `backend/src/lab/metrics.py`'s existing exposition. Include `trace_jobs` alongside
@@ -605,12 +662,13 @@ metrics or lifetime history storage were rejected as unnecessary API/schema
 expansion. No dependency, migration, public API, or lifecycle change is added;
 no implementation is deleted.
 
-Structured logs use Python logging with JSON formatting and request, job, run, and experiment IDs. Prometheus
-metrics cover candle ingestion, reconnects, gaps filled, queue depth, job duration and
-failures, candidate failures, experiment duration, news failures, sentiment failures, and
-WebSocket clients. Search-run status, candidates tested, and the current top strategy per
-context are exposed through the status API and the dashboard. Health and readiness
-endpoints are separate.
+Structured logs use Python logging with JSON formatting and request, job, run, and experiment
+IDs. Current Prometheus exposition covers measured retained queue/job depth, ready age, attempts,
+terminal job duration, and candidate/infrastructure failures. Candle ingestion, reconnects,
+gaps filled, experiment duration, news failures, sentiment failures, and WebSocket client counts
+remain deferred until ownership, labels, and an exposition boundary are approved. Search-run
+status, candidates tested, and the current top strategy per context are exposed through the
+status API and dashboard. Health and readiness endpoints are separate.
 
 The existing Make targets are the local and workflow verification interface. One `CI`
 workflow runs seven independent Ubuntu 24.04 jobs (`spec`, `lint`, `unit`, `integration`,

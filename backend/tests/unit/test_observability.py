@@ -29,6 +29,25 @@ def test_json_log_formatter_includes_context_fields() -> None:
     assert data["experiment_id"] == "exp-2"
 
 
+def test_json_log_formatter_preserves_approved_worker_fields_only() -> None:
+    record = logging.LogRecord("lab.worker", logging.INFO, __file__, 1, "job_started", (), None)
+    record.worker_id = "worker-7"
+    record.job_class = "search_step"
+    record.run_id = "run-3"
+    record.dsn = "postgresql://secret:password@db/private"
+    record.payload = {"credential": "must-not-appear"}
+    record.unapproved = "must-not-appear"
+
+    data = json.loads(JsonLogFormatter().format(record))
+
+    assert data["worker_id"] == "worker-7"
+    assert data["job_class"] == "search_step"
+    assert data["run_id"] == "run-3"
+    assert "dsn" not in data
+    assert "payload" not in data
+    assert "unapproved" not in data
+
+
 @pytest.mark.asyncio
 async def test_correlation_context_is_isolated_between_async_tasks() -> None:
     async def current_request(request_id: str) -> str | None:

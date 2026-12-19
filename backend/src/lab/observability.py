@@ -51,7 +51,15 @@ class JsonLogFormatter(logging.Formatter):
             "job_id": getattr(record, "job_id", job_id_context.get()),
             "experiment_id": getattr(record, "experiment_id", experiment_id_context.get()),
         }
-        for key in ("method", "path", "status_code", "duration_ms"):
+        for key in (
+            "method",
+            "path",
+            "status_code",
+            "duration_ms",
+            "worker_id",
+            "job_class",
+            "run_id",
+        ):
             if hasattr(record, key):
                 event[key] = getattr(record, key)
         if record.exc_info:

@@ -55,7 +55,7 @@ flowchart TD
 </details>
 
 - **API role:** Owns Binance ingestion, REST endpoints, and WebSocket fan-out.
-- **Worker role:** Runs search, durable jobs, bounded backtests, and separately bounded sentiment inference.
+- **Worker role:** Runs search, durable jobs, and bounded backtests. Runtime sentiment inference is deferred until a production caller and its model/runtime proposal are approved.
 - **PostgreSQL:** Stores state and durable work; notifications follow committed changes.
 - **Process boundary:** Pool results return to the parent; in-memory queues and event dispatchers are process-local.
 

@@ -2,11 +2,11 @@
 
 This hub is the entry point for reviewing the proposed product and system. Read the diagram first, then follow the view for the behavior or decision you need. The [course brief](proposal/Crypto%20Strategy%20Lab%20%E2%80%93%20Reference.pdf), [active OpenSpec change](../openspec/changes/bootstrap-crypto-strategy-lab/), and [UI approval record](design/approvals.md) provide the underlying requirements and decisions.
 
-**Status:** The Python/FastAPI architecture is selected in the active design, and UI mockup v0.2 is approved as the current implementation target (v0.1 is historical). The seven capability specs describe proposed behavior. PR2 supplies a minimal application scaffold, migration framework, and Docker Compose development stack; PR3 adds seven pull-request quality gates. Business capabilities and measured performance are not yet implemented. The architecture diagrams show the intended product system.
+**Status:** The repository contains the Python/FastAPI application, React dashboard, PostgreSQL-backed capabilities, and seven pull-request quality gates. Local worker health, structured logs, queue metrics, and rollback documentation are being verified for OpenSpec task 3.15; that task remains unchecked pending its required Actions checks and deployment acceptance. UI mockup v0.2 is the current implementation target (v0.1 is historical). The architecture diagrams describe the intended product system; Azure deployment topology remains approval-gated.
 
 ## System at a glance
 
-The researcher uses a React dashboard for four independent charts, strategy discovery, backtest inspection, and news. A FastAPI role serves REST and WebSocket traffic and owns the single live Binance ingester. A worker role from the same Python package performs bounded search, backtests, ranking, news collection, and sentiment inference. PostgreSQL stores domain state and durable jobs.
+The researcher uses a React dashboard for four independent charts, strategy discovery, backtest inspection, and news. A FastAPI role serves REST and WebSocket traffic and owns the single live Binance ingester. A worker role from the same Python package performs bounded search, backtests, ranking, and news collection. Runtime sentiment inference is deferred: no production caller invokes the sentiment service or analyzer. PostgreSQL stores domain state and durable jobs.
 
 ![Proposed dashboard, API, worker, PostgreSQL, and external providers](artifacts/archify/structure/logical-view.png)
 

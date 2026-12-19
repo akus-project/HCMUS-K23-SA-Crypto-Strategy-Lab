@@ -4,7 +4,7 @@ This page explains the selected boundaries, their rationale, and the decisions s
 
 ## Runtime boundaries
 
-The browser uses a React/TypeScript dashboard. One Python package has separate FastAPI and worker roles. The API owns REST, WebSocket fan-out, and one live Binance ingester; bounded workers own search, backtests, ranking, and news/sentiment. PostgreSQL holds state and durable jobs. These are C4 runtime containers, not seven services for seven capability specs. [ADR-001](adr/001-python-two-roles.md) chooses two roles to separate realtime I/O from CPU work; [ADR-002](adr/002-postgres-queue.md) chooses one durable store and queue instead of another stateful broker.
+The browser uses a React/TypeScript dashboard. One Python package has separate FastAPI and worker roles. The API owns REST, WebSocket fan-out, and one live Binance ingester; bounded workers own search, backtests, ranking, and news collection. Runtime sentiment inference is deferred until a production caller and its model/runtime proposal are approved. PostgreSQL holds state and durable jobs. These are C4 runtime containers, not seven services for seven capability specs. [ADR-001](adr/001-python-two-roles.md) chooses two roles to separate realtime I/O from CPU work; [ADR-002](adr/002-postgres-queue.md) chooses one durable store and queue instead of another stateful broker.
 
 ![Proposed dashboard, API, worker, and PostgreSQL containers](../artifacts/archify/structure/logical-view.png)
 
