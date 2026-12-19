@@ -71,7 +71,11 @@ class PostgresJobQueue:
             cursor = await self._connection.execute(
                 """
                 SELECT job_class, state, count(*), sum(attempts)
-                FROM jobs
+                FROM (
+                    SELECT job_class, state, attempts FROM jobs
+                    UNION ALL
+                    SELECT 'trace_build', state, attempts FROM trace_jobs
+                ) AS queue_jobs
                 GROUP BY job_class, state
                 """
             )
@@ -95,8 +99,14 @@ class PostgresJobQueue:
                       (jobs.job_class = 'candidate_evaluation' AND search_runs.state = 'running')
                   )
                 GROUP BY jobs.job_class
+                UNION ALL
+                SELECT 'trace_build',
+                       GREATEST(0, EXTRACT(EPOCH FROM (%s - min(created_at))))
+                FROM trace_jobs
+                WHERE state = 'queued' AND run_after <= %s
+                HAVING count(*) > 0
                 """,
-                (observed_at, observed_at),
+                (observed_at, observed_at, observed_at, observed_at),
             )
             oldest_ready = {job_class: float(age) for job_class, age in await cursor.fetchall()}
 
@@ -110,6 +120,9 @@ class PostgresJobQueue:
                        count(*) FILTER (WHERE state = 'failed')
                 FROM jobs
                 GROUP BY job_class
+                UNION ALL
+                SELECT 'trace_build', 0, count(*) FILTER (WHERE state = 'failed')
+                FROM trace_jobs
                 """
             )
             candidate_failures: dict[str, int] = {}
@@ -133,6 +146,15 @@ class PostgresJobQueue:
                     FROM jobs
                     WHERE state IN ('succeeded', 'failed')
                       AND started_at IS NOT NULL AND completed_at IS NOT NULL
+                    UNION ALL
+                    SELECT 'trace_build',
+                           CASE WHEN state = 'failed' THEN 'infrastructure_failure'
+                                ELSE 'success' END,
+                           EXTRACT(EPOCH FROM (completed_at - started_at))
+                    FROM trace_jobs
+                    WHERE state IN ('succeeded', 'failed')
+                      AND started_at IS NOT NULL AND completed_at IS NOT NULL
+                      AND reason IS DISTINCT FROM 'trace_limit_exceeded'
                 )
                 SELECT job_class, outcome,
                        count(*) FILTER (WHERE duration <= 1),

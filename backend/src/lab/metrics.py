@@ -1,4 +1,4 @@
-"""Prometheus exposition for measured PostgreSQL search queue state."""
+"""Prometheus exposition for measured PostgreSQL search and trace queue state."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ HISTOGRAM_BUCKETS = (1, 5, 15, 30, 60, 300)
 
 def render_queue_metrics(metrics: QueueMetrics) -> str:
     lines = [
-        "# HELP csl_queue_jobs Current PostgreSQL search jobs by class and state.",
+        "# HELP csl_queue_jobs Current PostgreSQL jobs by class and state.",
         "# TYPE csl_queue_jobs gauge",
     ]
     for job_class in JOB_CLASSES:

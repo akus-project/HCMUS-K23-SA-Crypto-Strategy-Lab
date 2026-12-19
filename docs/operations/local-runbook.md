@@ -21,6 +21,19 @@ API request logs are JSON lines on standard output. They include a bounded reque
 
 `/metrics` exposes measured queue depth by job class and state, oldest ready-job age, total attempts by class and state, candidate outcome failures, infrastructure/job failures, and terminal execution-duration histograms. Labels are limited to fixed job classes, states, and outcomes; run, job, experiment, and request IDs are never labels. Candidate evaluation outcomes with a recorded failure are distinct from jobs terminally failed by worker or infrastructure errors. Retries waiting for Resume count toward queue depth, but not ready-job age. A database error returns HTTP 503; it is not rendered as zero queue activity.
 
+The snapshot includes search jobs and the separate trace queue under `job_class="trace_build"`.
+Trace retries waiting for `run_after` count as queued, but not ready. Once due, ready-job age
+uses the original row creation time, including time before a later explicit request generation.
+Available and handled unavailable trace results count as succeeded jobs with outcome `success`;
+terminal worker/deadline failures use `infrastructure_failure`. Trace jobs do not count as
+candidate failures. Durations measure the last recorded execution attempt with both timestamps,
+not time across all retries. A preflight `trace_limit_exceeded` result has no execution duration,
+even if a reused record retains older timestamps.
+
+These are measurements of retained records, not lifetime totals: explicitly requesting a new
+trace generation can reset attempts and remove its previous terminal count and histogram
+observation. The attempt metric includes initial claims as well as retries.
+
 ## Stop and recover
 
 ```bash

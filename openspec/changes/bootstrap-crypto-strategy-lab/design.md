@@ -585,6 +585,26 @@ unchecked until its separate overlay scope and required checks complete.
 
 ### 12. Observability and CI
 
+**Trace queue telemetry (issue #13, approved 2026-12-19):** Reuse
+`backend/src/lab/search/queue.py`'s `QueueMetrics` snapshot and
+`backend/src/lab/metrics.py`'s existing exposition. Include `trace_jobs` alongside
+search `jobs` in the same read-only repeatable-read transaction, without changing
+either queue's ownership, scheduling, or persistence lifecycle. Reuse the existing
+trace experiment fixture helper for the new PostgreSQL regression suite in
+`backend/tests/integration/test_queue_metrics.py`. Counts and recorded attempts use
+the persisted state; ready age includes only queued jobs whose `run_after` is due
+and uses original `created_at`. Trace available and handled unavailable outcomes
+map to `success`; failed jobs, including deadlines and exhausted retries, map to
+`infrastructure_failure`. Trace candidate failures remain zero. Histograms use
+`completed_at - started_at` for the final recorded attempt and require both
+timestamps. Preflight `trace_limit_exceeded` results never contribute durations,
+including reused records with stale timestamps. Metrics describe retained rows;
+regeneration can reset attempts and remove terminal observations. Preserve all
+existing names, labels, buckets, and database-error 503 behavior. Separate trace
+metrics or lifetime history storage were rejected as unnecessary API/schema
+expansion. No dependency, migration, public API, or lifecycle change is added;
+no implementation is deleted.
+
 Structured logs use Python logging with JSON formatting and request, job, run, and experiment IDs. Prometheus
 metrics cover candle ingestion, reconnects, gaps filled, queue depth, job duration and
 failures, candidate failures, experiment duration, news failures, sentiment failures, and
