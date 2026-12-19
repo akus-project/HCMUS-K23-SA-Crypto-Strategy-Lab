@@ -2,7 +2,7 @@
 
 This runbook covers the local Docker Compose scaffold. It does not define Azure deployment or production rollback; the Azure topology and deployment controls remain approval-gated.
 
-For the self-hosted sandbox deployment workflow, see [Killercoda dev deployment](killercoda-dev-deployment.md).
+For the Azure deployment workflow, see [Azure deployment](azure-deployment.md).
 
 ## Start and inspect
 

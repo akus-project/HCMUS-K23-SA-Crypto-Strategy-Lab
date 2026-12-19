@@ -110,18 +110,16 @@ class ChartTests(unittest.TestCase):
         self.assertEqual(service["spec"]["type"], "ClusterIP")
         self.assertEqual(service["spec"]["selector"]["app.kubernetes.io/component"], "api")
 
-    def test_web_chart_exposes_node_port_and_api_origin(self) -> None:
+    def test_web_chart_exposes_load_balancer_and_api_origin(self) -> None:
         docs = render("web")
         service = next(doc for doc in docs if doc["kind"] == "Service")
-        self.assertEqual(service["spec"]["type"], "NodePort")
-        self.assertEqual(service["spec"]["ports"][0]["nodePort"], 30473)
+        self.assertEqual(service["spec"]["type"], "LoadBalancer")
         deployment = workload_of(docs, "Deployment", "web")
         container = deployment["spec"]["template"]["spec"]["containers"][0]
         self.assertEqual(container["env"], [{"name": "API_ORIGIN", "value": API_ORIGIN}])
-        docs = render("web", "--set", "nodePort=0")
+        docs = render("web", "--set", "service.type=ClusterIP")
         service = next(doc for doc in docs if doc["kind"] == "Service")
         self.assertEqual(service["spec"]["type"], "ClusterIP")
-        self.assertNotIn("nodePort", service["spec"]["ports"][0])
 
     def test_postgres_chart_renders_statefulset_bootstrap_and_smoke(self) -> None:
         docs = render("postgres")
@@ -190,7 +188,7 @@ class ChartTests(unittest.TestCase):
                 "image.tag=",
                 "image.tag=123",
             ],
-            "web": ["apiOrigin=", "image.tag=", "image.tag=123", "nodePort=not-a-number"],
+            "web": ["apiOrigin=", "image.tag=", "image.tag=123", "service.type=Invalid"],
             "postgres": ["auth.secretName=", "init.configMapName=", "image.tag="],
         }
         for chart, overrides in cases.items():

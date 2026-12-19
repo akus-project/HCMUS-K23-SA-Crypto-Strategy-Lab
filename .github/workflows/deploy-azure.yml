@@ -1,4 +1,4 @@
-name: Deploy to Killercoda dev
+name: Deploy to Azure
 
 on:
   workflow_run:
@@ -11,7 +11,7 @@ permissions:
   packages: read
 
 concurrency:
-  group: killercoda-dev-deploy
+  group: azure-deploy
   cancel-in-progress: false
 
 jobs:
@@ -22,34 +22,58 @@ jobs:
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository
-    runs-on: [self-hosted, linux, x64, killercoda-dev]
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      KUBECONFIG: /etc/rancher/k3s/k3s.yaml
       NAMESPACE: crypto-strategy-lab
       DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
-      DB_ADMIN_PASSWORD: ${{ secrets.KILLERCODA_DEV_DB_ADMIN_PASSWORD }}
-      DB_PASSWORD: ${{ secrets.KILLERCODA_DEV_DB_PASSWORD }}
-      DB_MIGRATION_PASSWORD: ${{ secrets.KILLERCODA_DEV_DB_MIGRATION_PASSWORD }}
+      AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+      AZURE_AKS_CLUSTER_NAME: ${{ vars.AZURE_AKS_CLUSTER_NAME }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      DB_ADMIN_PASSWORD: ${{ secrets.AZURE_DB_ADMIN_PASSWORD }}
+      DB_PASSWORD: ${{ secrets.AZURE_DB_PASSWORD }}
+      DB_MIGRATION_PASSWORD: ${{ secrets.AZURE_DB_MIGRATION_PASSWORD }}
     steps:
       - name: Check out analyzed revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
-      - name: Verify cluster access
+      - name: Install deployment tools
         shell: bash
         run: |
-          kubectl get nodes
+          az --version | head -1
+          curl -fsSL https://get.helm.sh/helm-v3.21.0-linux-amd64.tar.gz -o /tmp/helm.tgz
+          tar -xzf /tmp/helm.tgz -C /tmp
+          sudo install /tmp/linux-amd64/helm /usr/local/bin/helm
+          curl -fsSL https://dl.k8s.io/release/stable.txt -o /tmp/kubectl-version
+          curl -fsSL "https://dl.k8s.io/release/$(cat /tmp/kubectl-version)/bin/linux/amd64/kubectl" -o /tmp/kubectl
+          sudo install /tmp/kubectl /usr/local/bin/kubectl
           helm version --short
+      - name: Login to Azure
+        shell: bash
+        run: |
+          : "${AZURE_CLIENT_ID:?Configure AZURE_CLIENT_ID}"
+          : "${AZURE_CLIENT_SECRET:?Configure AZURE_CLIENT_SECRET}"
+          : "${AZURE_TENANT_ID:?Configure AZURE_TENANT_ID}"
+          : "${AZURE_SUBSCRIPTION_ID:?Configure AZURE_SUBSCRIPTION_ID}"
+          : "${AZURE_RESOURCE_GROUP:?Configure AZURE_RESOURCE_GROUP repository variable}"
+          : "${AZURE_AKS_CLUSTER_NAME:?Configure AZURE_AKS_CLUSTER_NAME repository variable}"
+          az login --service-principal --username "$AZURE_CLIENT_ID" --password "$AZURE_CLIENT_SECRET" --tenant "$AZURE_TENANT_ID"
+          az account set --subscription "$AZURE_SUBSCRIPTION_ID"
+          az aks get-credentials --resource-group "$AZURE_RESOURCE_GROUP" --name "$AZURE_AKS_CLUSTER_NAME" --overwrite-existing
+          kubectl get nodes
       - name: Create namespace and secrets
         shell: bash
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          : "${DB_ADMIN_PASSWORD:?Configure KILLERCODA_DEV_DB_ADMIN_PASSWORD}"
-          : "${DB_PASSWORD:?Configure KILLERCODA_DEV_DB_PASSWORD}"
-          : "${DB_MIGRATION_PASSWORD:?Configure KILLERCODA_DEV_DB_MIGRATION_PASSWORD}"
+          : "${DB_ADMIN_PASSWORD:?Configure AZURE_DB_ADMIN_PASSWORD}"
+          : "${DB_PASSWORD:?Configure AZURE_DB_PASSWORD}"
+          : "${DB_MIGRATION_PASSWORD:?Configure AZURE_DB_MIGRATION_PASSWORD}"
           : "${GHCR_TOKEN:?Configure GITHUB_TOKEN}"
           secrets_dir="$(mktemp -d)"
           chmod 700 "$secrets_dir"
@@ -101,16 +125,16 @@ jobs:
           helm test postgres --namespace "$NAMESPACE" --logs
           helm test api --namespace "$NAMESPACE" --logs
           helm test web --namespace "$NAMESPACE" --logs
-      - name: Verify rollout and dashboard
+      - name: Verify rollout and report public URL
         shell: bash
         run: |
           kubectl -n "$NAMESPACE" rollout status deployment/api --timeout=180s
           kubectl -n "$NAMESPACE" rollout status deployment/api-worker --timeout=180s
           kubectl -n "$NAMESPACE" rollout status deployment/web --timeout=180s
-          curl --fail --silent --show-error --max-time 10 --retry 3 --retry-connrefused \
-            http://127.0.0.1:30473/ > /dev/null
-      - name: Report dashboard URL
-        shell: bash
-        run: |
-          url="$(sed 's/PORT/30473/g' /etc/killercoda/host)"
-          printf '[Open Killercoda dev dashboard](%s)\n' "$url" >> "$GITHUB_STEP_SUMMARY"
+          url="$(kubectl -n "$NAMESPACE" get service web -o jsonpath='{.status.loadBalancer.ingress[0].ip}')"
+          if [[ -z "$url" ]]; then
+            url="$(kubectl -n "$NAMESPACE" get service web -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')"
+          fi
+          : "${url:?LoadBalancer URL not available}"
+          curl --fail --silent --show-error --max-time 10 --retry 3 --retry-connrefused "http://$url/" > /dev/null
+          printf '[Open application](http://%s/)\n' "$url" >> "$GITHUB_STEP_SUMMARY"

@@ -15,7 +15,7 @@ kubectl -n crypto-strategy-lab create secret generic crypto-strategy-lab-databas
 
 For the PostgreSQL chart, also create the `crypto-strategy-lab-postgres` Secret with `POSTGRES_PASSWORD`, `DB_PASSWORD`, and `DB_MIGRATION_PASSWORD` keys and the `crypto-strategy-lab-init` ConfigMap from `docker/postgres/init/10-create-app-role.sh`. Neither chart creates database or registry credentials. For private images, prepare a Kubernetes image pull Secret in each release's namespace and pass `--set-string 'image.pullSecrets[0].name=ghcr'` with its name.
 
-Install PostgreSQL, then API, then web using their chart instructions. Helm hook ordering runs the database bootstrap after the PostgreSQL install and migrations before the API and worker start. Select already published tags independently. For an API release named `api` in the same namespace as web, use `apiOrigin=http://api:8000`; for another namespace, use the API Service's full cluster URL. Web uses this origin for both HTTP and WebSocket proxying. The web Service uses node port `30473` by default so the Killercoda dashboard can reach it; set `nodePort=0` for internal-only ClusterIP access.
+Install PostgreSQL, then API, then web using their chart instructions. Helm hook ordering runs the database bootstrap after the PostgreSQL install and migrations before the API and worker start. Select already published tags independently. For an API release named `api` in the same namespace as web, use `apiOrigin=http://api:8000`; for another namespace, use the API Service's full cluster URL. Web uses this origin for both HTTP and WebSocket proxying. The web Service uses type `LoadBalancer` by default so the app receives a public URL on AKS; set `service.type=ClusterIP` for internal-only access.
 
 ## Local verification
 
@@ -35,4 +35,4 @@ helm lint ./charts/web --strict \
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s charts/tests -v
 ```
 
-Local validation uses Helm 3.21.0. A live `helm test` requires that component's installed release and runtime inputs. The dev Killercoda deployment installs these charts into k3s; the base Compose file remains for local development.
+Local validation uses Helm 3.21.0. A live `helm test` requires that component's installed release and runtime inputs. The Azure deployment workflow installs these charts onto AKS; the base Compose file remains for local development.

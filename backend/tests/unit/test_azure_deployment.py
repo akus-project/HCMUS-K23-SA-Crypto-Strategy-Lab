@@ -7,7 +7,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
-WORKFLOW = ROOT / ".github/workflows/deploy-killercoda-dev.yml"
+WORKFLOW = ROOT / ".github/workflows/deploy-azure.yml"
 
 
 def load_workflow() -> dict:
@@ -16,6 +16,13 @@ def load_workflow() -> dict:
 
 def step_named(workflow: dict, name: str) -> dict:
     return next(s for s in workflow["jobs"]["deploy"]["steps"] if s["name"] == name)
+
+
+def bash_path(path: Path) -> str:
+    posix = path.as_posix()
+    if len(posix) >= 3 and posix[1] == ":":
+        return "/" + posix[0].lower() + posix[2:]
+    return posix
 
 
 def test_deployment_requires_successful_same_repository_main_push() -> None:
@@ -35,26 +42,26 @@ def test_deployment_requires_successful_same_repository_main_push() -> None:
         "github.event.workflow_run.head_repository.full_name == github.repository",
     ):
         assert condition in job["if"]
-    assert job["runs-on"] == ["self-hosted", "linux", "x64", "killercoda-dev"]
+    assert job["runs-on"] == "ubuntu-latest"
     assert job["timeout-minutes"] == "20"
     assert workflow["permissions"] == {"contents": "read", "packages": "read"}
     assert workflow["concurrency"]["cancel-in-progress"] == "false"
     assert job["steps"][0]["with"]["ref"] == "${{ github.event.workflow_run.head_sha }}"
     assert job["env"]["DEPLOY_SHA"] == "${{ github.event.workflow_run.head_sha }}"
-    assert job["env"]["KUBECONFIG"] == "/etc/rancher/k3s/k3s.yaml"
-    assert job["env"]["DB_ADMIN_PASSWORD"] == "${{ secrets.KILLERCODA_DEV_DB_ADMIN_PASSWORD }}"
-    assert job["env"]["DB_PASSWORD"] == "${{ secrets.KILLERCODA_DEV_DB_PASSWORD }}"
-    assert (
-        job["env"]["DB_MIGRATION_PASSWORD"] == "${{ secrets.KILLERCODA_DEV_DB_MIGRATION_PASSWORD }}"
-    )
-    assert "docker compose" not in WORKFLOW.read_text()
-    assert not (ROOT / ".github/deploy/killercoda-dev.compose.yml").exists()
+    assert job["env"]["AZURE_RESOURCE_GROUP"] == "${{ vars.AZURE_RESOURCE_GROUP }}"
+    assert job["env"]["AZURE_AKS_CLUSTER_NAME"] == "${{ vars.AZURE_AKS_CLUSTER_NAME }}"
+    assert job["env"]["AZURE_CLIENT_ID"] == "${{ secrets.AZURE_CLIENT_ID }}"
+    assert job["env"]["DB_ADMIN_PASSWORD"] == "${{ secrets.AZURE_DB_ADMIN_PASSWORD }}"
+    assert job["env"]["DB_PASSWORD"] == "${{ secrets.AZURE_DB_PASSWORD }}"
+    assert job["env"]["DB_MIGRATION_PASSWORD"] == "${{ secrets.AZURE_DB_MIGRATION_PASSWORD }}"
+    assert "killercoda" not in WORKFLOW.read_text().lower()
 
 
 def test_deployment_installs_charts_in_order() -> None:
     workflow = load_workflow()
     names = [s["name"] for s in workflow["jobs"]["deploy"]["steps"]]
     ordered = [
+        "Login to Azure",
         "Create namespace and secrets",
         "Deploy postgres",
         "Deploy api",
@@ -63,6 +70,9 @@ def test_deployment_installs_charts_in_order() -> None:
     ]
     positions = [names.index(name) for name in ordered]
     assert positions == sorted(positions)
+    login_run = step_named(workflow, "Login to Azure")["run"]
+    assert "az login --service-principal" in login_run
+    assert "az aks get-credentials" in login_run
     for release, chart in (("postgres", "postgres"), ("api", "api"), ("web", "web")):
         run = step_named(workflow, f"Deploy {release}")["run"]
         assert f"helm upgrade --install {release} ./charts/{chart}" in run
@@ -76,15 +86,9 @@ def test_deployment_installs_charts_in_order() -> None:
     smoke_run = step_named(workflow, "Run runtime smoke tests")["run"]
     for release in ("postgres", "api", "web"):
         assert f"helm test {release}" in smoke_run
-    assert "30473" in step_named(workflow, "Verify rollout and dashboard")["run"]
-    assert "30473" in step_named(workflow, "Report dashboard URL")["run"]
-
-
-def bash_path(path: Path) -> str:
-    posix = path.as_posix()
-    if len(posix) >= 3 and posix[1] == ":":
-        return "/" + posix[0].lower() + posix[2:]
-    return posix
+    report_run = step_named(workflow, "Verify rollout and report public URL")["run"]
+    assert "loadBalancer.ingress" in report_run
+    assert "GITHUB_STEP_SUMMARY" in report_run
 
 
 def run_secrets_step(
@@ -116,7 +120,7 @@ def run_secrets_step(
 def test_secrets_step_fails_before_kubectl_when_secret_missing(tmp_path: Path) -> None:
     result, lines = run_secrets_step(tmp_path, "")
     assert result.returncode != 0
-    assert "KILLERCODA_DEV_DB_ADMIN_PASSWORD" in result.stderr
+    assert "AZURE_DB_ADMIN_PASSWORD" in result.stderr
     assert lines == []
 
 
