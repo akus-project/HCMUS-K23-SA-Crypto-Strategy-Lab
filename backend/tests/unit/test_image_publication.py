@@ -8,14 +8,18 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
-GUARD = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
+GUARD = (
+    "github.event_name == 'push' && "
+    "(github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')"
+)
 
 
-def test_publication_requires_successful_main_ci_with_scoped_permissions() -> None:
+def test_publication_requires_successful_main_or_dev_ci_with_scoped_permissions() -> None:
     ci = yaml.load(
         (ROOT / ".github/workflows/analyze-code.yml").read_text(), Loader=yaml.BaseLoader
     )
     assert ci["name"] == "Analyze Code"
+    assert ci["on"]["push"]["branches"] == ["main", "dev"]
     call = ci["jobs"]["build-and-publish"]
     assert call["if"] == GUARD
     assert set(call["needs"]) == {"spec", "lint", "unit", "integration", "build", "web", "docs"}
