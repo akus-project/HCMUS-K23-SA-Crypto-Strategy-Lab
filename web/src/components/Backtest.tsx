@@ -629,13 +629,25 @@ export function Backtest() {
         </div>
         <div className="metric-tile">
           <span className="metric-label">Win rate</span>
-          <strong className="metric-value">
+          <strong
+            className={`metric-value ${
+              result && result.metrics.win_rate !== null
+                ? result.metrics.win_rate >= 0.5
+                  ? "pos-text"
+                  : "neg-text"
+                : ""
+            }`}
+          >
             {formatPercent(result?.metrics.win_rate ?? null)}
           </strong>
         </div>
         <div className="metric-tile">
           <span className="metric-label">Max drawdown</span>
-          <strong className="metric-value">
+          <strong
+            className={`metric-value ${
+              result && result.metrics.max_drawdown ? "neg-text" : ""
+            }`}
+          >
             {formatPercent(result?.metrics.max_drawdown ?? null)}
           </strong>
         </div>
@@ -772,7 +784,13 @@ export function Backtest() {
                             {index + 1}
                           </button>
                         </TableCell>
-                        <TableCell>{trade.side}</TableCell>
+                        <TableCell
+                          className={
+                            trade.side === "long" ? "pos-text" : "neg-text"
+                          }
+                        >
+                          {trade.side}
+                        </TableCell>
                         <TableCell>
                           {new Date(trade.entry_time).toLocaleString("en-US", {
                             timeZone: "UTC",

@@ -1056,6 +1056,22 @@ kbd {
 
 .warn-text {
   color: var(--warning);
+  font-weight: 500;
+}
+
+.pos-text {
+  color: var(--positive);
+  font-weight: 500;
+}
+
+.neg-text {
+  color: var(--negative);
+  font-weight: 500;
+}
+
+.accent-text {
+  color: var(--accent);
+  font-weight: 600;
 }
 
 .discovery-content {

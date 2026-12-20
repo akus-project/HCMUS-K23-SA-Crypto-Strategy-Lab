@@ -5,6 +5,12 @@ import { Button } from "./ui/button";
 
 type Label = "POSITIVE" | "NEUTRAL" | "NEGATIVE";
 type Filter = "all" | Label | "unclassified";
+
+function sentimentClass(sentimentLabel: Label | null | undefined): string {
+  if (sentimentLabel === "POSITIVE") return "pos-text";
+  if (sentimentLabel === "NEGATIVE") return "neg-text";
+  return "";
+}
 interface Classification {
   label: Label;
   score: number;
@@ -219,7 +225,7 @@ export function News() {
             </div>
             <div className="news-snapshot">
               <span>Snapshot {time(data.snapshot.created_at)}</span>
-              <span>
+              <span className={sentimentClass(data.snapshot.label)}>
                 Aggregate {label(data.snapshot.label)}{" "}
                 {score(data.snapshot.score)}
               </span>
@@ -252,7 +258,9 @@ export function News() {
                       </time>
                     </span>
                     <span className="article-title">{item.title}</span>
-                    <span className="article-sentiment">
+                    <span
+                      className={`article-sentiment ${sentimentClass(item.sentiment?.label)}`}
+                    >
                       {item.sentiment
                         ? `${label(item.sentiment.label)} ${score(item.sentiment.score)}`
                         : "Unclassified"}
@@ -276,7 +284,9 @@ export function News() {
                     <span>{selected.related_coins.join(" · ")}</span>
                     {selected.sentiment ? (
                       <>
-                        <span>
+                        <span
+                          className={sentimentClass(selected.sentiment.label)}
+                        >
                           {label(selected.sentiment.label)}{" "}
                           {score(selected.sentiment.score)}
                         </span>

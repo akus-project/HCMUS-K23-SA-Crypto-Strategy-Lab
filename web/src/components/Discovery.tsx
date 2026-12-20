@@ -141,6 +141,11 @@ interface DiscoveryProps {
 type DiscoveryView = "build" | "leaderboard" | "runs";
 const PAGE_SIZE = 20;
 
+function signClass(value: number | null | undefined): string {
+  if (value === null || value === undefined || value === 0) return "";
+  return value > 0 ? "pos-text" : "neg-text";
+}
+
 function parseDiscoveryHash(hash: string): {
   view: DiscoveryView;
   experimentId: string | null;
@@ -805,7 +810,13 @@ export function Discovery({
                                 : undefined
                             }
                           >
-                            <TableCell>{entry.rank}</TableCell>
+                            <TableCell
+                              className={
+                                entry.rank === 1 ? "accent-text" : undefined
+                              }
+                            >
+                              {entry.rank}
+                            </TableCell>
                             <TableCell>
                               <button
                                 className="experiment-select"
@@ -824,19 +835,29 @@ export function Discovery({
                                 )}
                               </button>
                             </TableCell>
-                            <TableCell>
+                            <TableCell className="font-semibold">
                               {formatNumber(entry.score, 1)}
                             </TableCell>
-                            <TableCell>
+                            <TableCell
+                              className={signClass(entry.metrics.total_return)}
+                            >
                               {formatPercent(entry.metrics.total_return)}
                             </TableCell>
-                            <TableCell>
+                            <TableCell
+                              className={signClass(entry.metrics.net_pnl)}
+                            >
                               {formatMoney(entry.metrics.net_pnl)}
                             </TableCell>
                             <TableCell>
                               {formatPercent(entry.metrics.win_rate)}
                             </TableCell>
-                            <TableCell>
+                            <TableCell
+                              className={
+                                entry.metrics.max_drawdown
+                                  ? "neg-text"
+                                  : undefined
+                              }
+                            >
                               {formatPercent(entry.metrics.max_drawdown)}
                             </TableCell>
                             <TableCell>
@@ -917,7 +938,11 @@ export function Discovery({
                                 <TableCell className="mono">
                                   {itemStart} – {itemEnd}
                                 </TableCell>
-                                <TableCell>
+                                <TableCell
+                                  className={signClass(
+                                    item.metrics.total_return,
+                                  )}
+                                >
                                   {formatPercent(
                                     item.metrics.total_return ?? null,
                                   )}
@@ -1149,7 +1174,15 @@ export function Discovery({
                                       : ""}
                                   </button>
                                 </td>
-                                <td>{trade.side}</td>
+                                <td
+                                  className={
+                                    trade.side === "long"
+                                      ? "pos-text"
+                                      : "neg-text"
+                                  }
+                                >
+                                  {trade.side}
+                                </td>
                                 <td>
                                   {new Date(trade.entry_time).toLocaleString(
                                     "en-US",
@@ -1164,7 +1197,9 @@ export function Discovery({
                                   )}{" "}
                                   UTC · {formatNumber(trade.exit_price)}
                                 </td>
-                                <td>{formatMoney(trade.pnl)}</td>
+                                <td className={signClass(trade.pnl)}>
+                                  {formatMoney(trade.pnl)}
+                                </td>
                                 <td>
                                   {index === selectedTradeIndex && (
                                     <Button
