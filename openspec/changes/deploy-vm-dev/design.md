@@ -52,3 +52,7 @@ The InstaBox VM can pause when idle, which takes the runner offline; the owner r
 
 - Whether the VM's pause behavior requires a keepalive or manual resume for unattended deployments.
 - How the web LoadBalancer address is reached from the owner's machine (InstaBox port publishing or port-forward).
+
+## Live verification note (2026-12-20)
+
+The first live deployment exposed a PostgreSQL 18 image requirement: the data PVC must be mounted at `/var/lib/postgresql` rather than `/var/lib/postgresql/data`, so the image can use its major-version-specific data directory. The chart's volume mount was corrected and validated on the VM with a fresh namespace (postgres-0 Running).
