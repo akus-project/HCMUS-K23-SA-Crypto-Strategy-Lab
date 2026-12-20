@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { readJson } from "../api";
+import { Button } from "./ui/button";
 
 type Label = "POSITIVE" | "NEUTRAL" | "NEGATIVE";
 type Filter = "all" | Label | "unclassified";
@@ -167,8 +168,9 @@ export function News() {
         <h1>News</h1>
         <div className="news-context">
           <span>BTCUSDT, 1h window</span>
-          <button
+          <Button
             type="button"
+            size="sm"
             ref={pipelineTrigger}
             aria-expanded={pipelineOpen}
             aria-controls="news-pipeline"
@@ -176,7 +178,7 @@ export function News() {
             onClick={() => setPipelineOpen(!pipelineOpen)}
           >
             Pipeline
-          </button>
+          </Button>
         </div>
       </div>
       {!data && !error && <p role="status">Loading news…</p>}
@@ -184,13 +186,12 @@ export function News() {
         <div className="news-error" role="alert">
           <h2>News unavailable</h2>
           <p>{error}</p>
-          <button
-            className="button"
+          <Button
             type="button"
             onClick={() => setAttempt((current) => current + 1)}
           >
             Retry news
-          </button>
+          </Button>
         </div>
       )}
       {data && (
@@ -331,13 +332,14 @@ export function News() {
             >
               <div className="inspector-head">
                 <h2>Pipeline</h2>
-                <button
+                <Button
                   type="button"
+                  size="sm"
                   ref={pipelineClose}
                   onClick={closePipeline}
                 >
                   Close pipeline
-                </button>
+                </Button>
               </div>
               <dl>
                 <dt>Stored in this window</dt>

@@ -5,6 +5,10 @@ import { ChartPanel } from "./components/ChartPanel";
 import { Discovery } from "./components/Discovery";
 import { Icon } from "./components/Icon";
 import { News } from "./components/News";
+import { Badge } from "./components/ui/badge";
+import { Button } from "./components/ui/button";
+import { Input } from "./components/ui/input";
+import { Separator } from "./components/ui/separator";
 import {
   DEFAULT_CHART_CONTEXTS,
   isSupportedSymbol,
@@ -560,9 +564,9 @@ export function App() {
           >
             Go to workspace <kbd aria-hidden="true">Ctrl / ⌘ K</kbd>
           </button>
-          <span className="feed-state">
+          <Badge variant={feedConnected ? "positive" : "warning"}>
             {feedConnected ? "Feed connected" : "Feed disconnected"}
-          </span>
+          </Badge>
         </header>
         <div className="context-bar" aria-label="Active research context">
           <strong>
@@ -583,15 +587,17 @@ export function App() {
                   ? "Single-strategy simulation · metrics and trades"
                   : "Completed experiments · context filters below"}
           </span>
-          <button
+          <Button
             type="button"
+            variant="default"
+            size="sm"
             ref={detailsTrigger}
             hidden={activeView === "news" || activeView === "backtest"}
             aria-haspopup="dialog"
             onClick={() => detailsDialog.current?.showModal()}
           >
             Details
-          </button>
+          </Button>
         </div>
 
         {activeView === "news" ? (
@@ -618,15 +624,17 @@ export function App() {
             >
               <div className="view-heading">
                 <h2>Realtime</h2>
-                <button
+                <Button
                   type="button"
+                  variant="default"
+                  size="sm"
                   ref={contextTrigger}
                   aria-expanded={inspectorOpen}
                   aria-controls="context-drawer"
                   onClick={() => setInspectorOpen(!inspectorOpen)}
                 >
                   Context
-                </button>
+                </Button>
               </div>
               <div className="chart-grid">
                 {charts.map((chart) => (
@@ -857,7 +865,7 @@ export function App() {
                   <>
                     <div className="inspector-head">
                       <span className="panel-label">Active strategy</span>
-                      <span className="badge warn">No data</span>
+                      <Badge variant="warning">No data</Badge>
                     </div>
                     <div>
                       <div className="strategy-name">No strategy selected</div>
@@ -868,7 +876,7 @@ export function App() {
                     </div>
                   </>
                 )}
-                <div className="divider" />
+                <Separator className="my-2" />
                 <div>
                   <div className="panel-label">Connection</div>
                   <div className="kv">
@@ -906,11 +914,11 @@ export function App() {
       >
         <div className="dialog-heading">
           <h2 id="command-title">Go to workspace</h2>
-          <button type="button" onClick={closeCommand}>
+          <Button type="button" size="sm" onClick={closeCommand}>
             Close commands
-          </button>
+          </Button>
         </div>
-        <input
+        <Input
           type="search"
           aria-label="Find workspace"
           ref={commandInput}
@@ -957,9 +965,9 @@ export function App() {
       >
         <div className="dialog-heading">
           <h2 id="context-title">Research context</h2>
-          <button type="button" onClick={closeDetails}>
+          <Button type="button" size="sm" onClick={closeDetails}>
             Close details
-          </button>
+          </Button>
         </div>
         {activeView === "realtime" ? (
           <>

@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { readJson } from "../api";
+import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Select } from "./ui/select";
 
 export type SchemaProperty = {
   type?: "integer" | "number" | "string" | "boolean";
@@ -524,7 +528,7 @@ export function BuildRunWorkbench({
               <h3>New definition</h3>
               <label>
                 Strategy type
-                <select
+                <Select
                   value={newType}
                   onChange={(e) => handleTypeChange(e.target.value)}
                 >
@@ -533,11 +537,11 @@ export function BuildRunWorkbench({
                       {s.id}
                     </option>
                   ))}
-                </select>
+                </Select>
               </label>
               <label>
                 Definition name
-                <input
+                <Input
                   type="text"
                   value={newName}
                   placeholder="e.g. MA 9/21"
@@ -550,7 +554,7 @@ export function BuildRunWorkbench({
                 <label key={paramName}>
                   {paramName}
                   {rule.enum ? (
-                    <select
+                    <Select
                       value={paramInputs[paramName] ?? ""}
                       onChange={(e) =>
                         setParamInputs((prev) => ({
@@ -564,9 +568,9 @@ export function BuildRunWorkbench({
                           {String(opt)}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   ) : (
-                    <input
+                    <Input
                       type={
                         rule.type === "integer" || rule.type === "number"
                           ? "number"
@@ -591,13 +595,12 @@ export function BuildRunWorkbench({
                   {definitionError}
                 </p>
               )}
-              <button
+              <Button
                 type="submit"
-                className="button"
                 disabled={savingDefinition || strategies.length === 0}
               >
                 {savingDefinition ? "Saving…" : "Save definition"}
-              </button>
+              </Button>
             </form>
 
             <div className="saved-definitions">
@@ -652,13 +655,9 @@ export function BuildRunWorkbench({
             <div className="composer-selected">
               <div className="pane-header-inline">
                 <h3>Selected definitions</h3>
-                <button
-                  type="button"
-                  className="button"
-                  onClick={applyYesterdayRange}
-                >
+                <Button type="button" size="sm" onClick={applyYesterdayRange}>
                   Use yesterday (UTC)
-                </button>
+                </Button>
               </div>
               {selectedDefinitions.length === 0 ? (
                 <p className="muted-meta">
@@ -688,17 +687,17 @@ export function BuildRunWorkbench({
             <div className="composer-grid">
               <label>
                 Symbol
-                <select
+                <Select
                   value={symbol}
                   onChange={(e) => onSymbolChange(e.target.value)}
                 >
                   <option>BTCUSDT</option>
                   <option>ETHUSDT</option>
-                </select>
+                </Select>
               </label>
               <label>
                 Timeframe
-                <select
+                <Select
                   value={timeframe}
                   onChange={(e) => onTimeframeChange(e.target.value)}
                 >
@@ -706,11 +705,11 @@ export function BuildRunWorkbench({
                   <option>15m</option>
                   <option>1h</option>
                   <option>4h</option>
-                </select>
+                </Select>
               </label>
               <label>
                 From
-                <input
+                <Input
                   type="date"
                   value={start}
                   max={end}
@@ -719,7 +718,7 @@ export function BuildRunWorkbench({
               </label>
               <label>
                 To
-                <input
+                <Input
                   type="date"
                   value={end}
                   min={start}
@@ -728,7 +727,7 @@ export function BuildRunWorkbench({
               </label>
               <label>
                 Initial equity
-                <input
+                <Input
                   type="number"
                   min={1}
                   value={initialEquity}
@@ -737,7 +736,7 @@ export function BuildRunWorkbench({
               </label>
               <label>
                 Fees (bps)
-                <input
+                <Input
                   type="number"
                   min={0}
                   value={feesBps}
@@ -746,7 +745,7 @@ export function BuildRunWorkbench({
               </label>
               <label>
                 Slippage (bps)
-                <input
+                <Input
                   type="number"
                   min={0}
                   value={slippageBps}
@@ -755,7 +754,7 @@ export function BuildRunWorkbench({
               </label>
               <label>
                 Seed
-                <input
+                <Input
                   type="number"
                   value={seed}
                   onChange={(e) => setSeed(e.target.value)}
@@ -763,7 +762,7 @@ export function BuildRunWorkbench({
               </label>
               <label>
                 Max candidates
-                <input
+                <Input
                   type="number"
                   min={1}
                   value={maxCandidates}
@@ -772,7 +771,7 @@ export function BuildRunWorkbench({
               </label>
               <label>
                 Max duration (s)
-                <input
+                <Input
                   type="number"
                   min={1}
                   placeholder="Optional"
@@ -782,7 +781,7 @@ export function BuildRunWorkbench({
               </label>
               <label>
                 No-improvement limit
-                <input
+                <Input
                   type="number"
                   min={1}
                   placeholder="Optional"
@@ -798,21 +797,20 @@ export function BuildRunWorkbench({
             )}
           </div>
           <footer className="pane-footer">
-            <button type="button" className="text-button" onClick={handleReset}>
+            <Button type="button" variant="ghost" onClick={handleReset}>
               Reset
-            </button>
+            </Button>
             <div className="pane-footer-actions">
-              <button
+              <Button
                 type="button"
-                className="button"
                 disabled={submittingRun || selectedDefinitions.length === 0}
                 onClick={handleRunBacktest}
               >
                 Run backtest
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="button button-ink"
+                variant="ink"
                 disabled={
                   submittingRun ||
                   distinctSelectedIds.size < 2 ||
@@ -821,7 +819,7 @@ export function BuildRunWorkbench({
                 onClick={handleRunSearch}
               >
                 {submittingRun ? "Starting…" : "Run search"}
-              </button>
+              </Button>
             </div>
           </footer>
         </section>
@@ -832,7 +830,7 @@ export function BuildRunWorkbench({
         >
           <header className="pane-header">
             <h2>Run inspector</h2>
-            {activeRun && <span className="badge">{activeRun.status}</span>}
+            {activeRun && <Badge>{activeRun.status}</Badge>}
           </header>
           <div className="pane-body">
             {activeRun ? (
@@ -874,22 +872,22 @@ export function BuildRunWorkbench({
                 <div className="run-controls">
                   {(activeRun.status === "pending" ||
                     activeRun.status === "running") && (
-                    <button
+                    <Button
                       type="button"
-                      className="button"
+                      size="sm"
                       onClick={() => handlePauseResume("pause")}
                     >
                       Pause
-                    </button>
+                    </Button>
                   )}
                   {activeRun.status === "paused" && (
-                    <button
+                    <Button
                       type="button"
-                      className="button"
+                      size="sm"
                       onClick={() => handlePauseResume("resume")}
                     >
                       Resume
-                    </button>
+                    </Button>
                   )}
                 </div>
               </div>

@@ -37,6 +37,7 @@ import {
   type SelectedTrade,
   type StoredTrade,
 } from "../market/marketData";
+import { Select } from "./ui/select";
 import {
   adjacentTracePageIndex,
   initialTracePageIndexes,
@@ -1202,7 +1203,7 @@ export function ChartPanel({
           </span>
           <div className="pair">
             <span className="symbol-select">
-              <select
+              <Select
                 aria-label={`Chart ${chart.id} symbol`}
                 value={chart.symbol}
                 onChange={handleSymbolChange}
@@ -1212,7 +1213,7 @@ export function ChartPanel({
                     {symbol}
                   </option>
                 ))}
-              </select>
+              </Select>
             </span>
             <small>Binance spot</small>
           </div>

@@ -18,6 +18,17 @@ import {
   type Candle,
   type StoredTrade,
 } from "../market/marketData";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Select } from "./ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "./ui/table";
 
 type StrategyDefinitionOption = {
   strategy_id: string;
@@ -440,9 +451,9 @@ export function Backtest() {
             trades.
           </p>
         </div>
-        <button type="button" className="button" onClick={applyYesterdayRange}>
+        <Button type="button" onClick={applyYesterdayRange}>
           Use yesterday (UTC)
-        </button>
+        </Button>
       </div>
 
       {catalogError && (
@@ -462,7 +473,7 @@ export function Backtest() {
         <div className="backtest-inputs-scroll">
           <label>
             Strategy definition
-            <select
+            <Select
               value={selectedKey}
               onChange={(e) => setSelectedKey(e.target.value)}
               disabled={definitions.length === 0}
@@ -472,18 +483,18 @@ export function Backtest() {
                   {item.name} ({item.strategy_type} · v{item.version})
                 </option>
               ))}
-            </select>
+            </Select>
           </label>
           <label>
             Symbol
-            <select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
+            <Select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
               <option>BTCUSDT</option>
               <option>ETHUSDT</option>
-            </select>
+            </Select>
           </label>
           <label>
             Timeframe
-            <select
+            <Select
               value={timeframe}
               onChange={(e) => setTimeframe(e.target.value)}
             >
@@ -491,11 +502,11 @@ export function Backtest() {
               <option>15m</option>
               <option>1h</option>
               <option>4h</option>
-            </select>
+            </Select>
           </label>
           <label>
             From
-            <input
+            <Input
               type="date"
               value={start}
               max={end}
@@ -504,7 +515,7 @@ export function Backtest() {
           </label>
           <label>
             To
-            <input
+            <Input
               type="date"
               value={end}
               min={start}
@@ -513,7 +524,7 @@ export function Backtest() {
           </label>
           <label>
             Initial equity
-            <input
+            <Input
               type="number"
               min={1}
               value={initialEquity}
@@ -522,7 +533,7 @@ export function Backtest() {
           </label>
           <label>
             Fees (bps)
-            <input
+            <Input
               type="number"
               min={0}
               value={feesBps}
@@ -531,7 +542,7 @@ export function Backtest() {
           </label>
           <label>
             Slippage (bps)
-            <input
+            <Input
               type="number"
               min={0}
               value={slippageBps}
@@ -540,20 +551,21 @@ export function Backtest() {
           </label>
           <label>
             Seed
-            <input
+            <Input
               type="number"
               value={seed}
               onChange={(e) => setSeed(e.target.value)}
             />
           </label>
         </div>
-        <button
+        <Button
           type="submit"
-          className="button button-ink backtest-submit"
+          variant="ink"
+          className="backtest-submit"
           disabled={running || !selectedDefinition}
         >
           {running ? "Running…" : "Run backtest"}
-        </button>
+        </Button>
       </form>
 
       {runError && (
@@ -697,35 +709,35 @@ export function Backtest() {
           )}
           {!tradesLoading && !tradesError && (
             <div className="leaderboard-scroll">
-              <table className="leaderboard-table">
-                <thead>
-                  <tr>
-                    <th scope="col">#</th>
-                    <th scope="col">Side</th>
-                    <th scope="col">Entry</th>
-                    <th scope="col">Exit</th>
-                    <th scope="col">P/L</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table className="leaderboard-table">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col">#</TableHead>
+                    <TableHead scope="col">Side</TableHead>
+                    <TableHead scope="col">Entry</TableHead>
+                    <TableHead scope="col">Exit</TableHead>
+                    <TableHead scope="col">P/L</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {trades.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="empty-cell">
+                    <TableRow>
+                      <TableCell colSpan={5} className="empty-cell">
                         {result
                           ? "No closed trades in this simulation window."
                           : "Run a backtest to inspect simulated trades."}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ) : (
                     trades.map((trade, index) => (
-                      <tr
+                      <TableRow
                         key={`${trade.entry_time}-${index}`}
                         className={
                           index === selectedTradeIndex ? "selected-row" : ""
                         }
                         onClick={() => setSelectedTradeIndex(index)}
                       >
-                        <td>
+                        <TableCell>
                           <button
                             type="button"
                             className="experiment-select"
@@ -735,30 +747,30 @@ export function Backtest() {
                           >
                             {index + 1}
                           </button>
-                        </td>
-                        <td>{trade.side}</td>
-                        <td>
+                        </TableCell>
+                        <TableCell>{trade.side}</TableCell>
+                        <TableCell>
                           {new Date(trade.entry_time).toLocaleString("en-US", {
                             timeZone: "UTC",
                           })}{" "}
                           UTC · {formatNumber(trade.entry_price)}
-                        </td>
-                        <td>
+                        </TableCell>
+                        <TableCell>
                           {new Date(trade.exit_time).toLocaleString("en-US", {
                             timeZone: "UTC",
                           })}{" "}
                           UTC · {formatNumber(trade.exit_price)}
-                        </td>
-                        <td
+                        </TableCell>
+                        <TableCell
                           className={trade.pnl >= 0 ? "pos-text" : "neg-text"}
                         >
                           {formatMoney(trade.pnl)}
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ))
                   )}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
           )}
         </section>

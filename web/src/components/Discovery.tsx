@@ -8,6 +8,18 @@ import {
 import type { SelectedTrade, StoredTrade } from "../market/marketData";
 import type { TraceIdentity } from "../market/traceData";
 import { BuildRunWorkbench } from "./BuildRunWorkbench";
+import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Select } from "./ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "./ui/table";
 
 type SortMetric =
   "score" | "total_return" | "win_rate" | "max_drawdown" | "sharpe_ratio";
@@ -560,16 +572,15 @@ export function Discovery({
           <span className="muted-meta mono">
             {symbol} {timeframe}, {start} to {end}
           </span>
-          <span className="badge">Top 10</span>
-          <button
-            className="button"
+          <Badge>Top 10</Badge>
+          <Button
             type="button"
             onClick={() => refreshLeaderboard.current?.()}
             disabled={loading}
             aria-label={error ? "Retry leaderboard" : "Refresh leaderboard"}
           >
             {loading ? "Loading…" : error ? "Retry" : "Refresh"}
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -607,7 +618,7 @@ export function Discovery({
           >
             <label>
               Symbol
-              <select
+              <Select
                 value={symbol}
                 onChange={(event) => {
                   selectExperiment(null);
@@ -616,11 +627,11 @@ export function Discovery({
               >
                 <option>BTCUSDT</option>
                 <option>ETHUSDT</option>
-              </select>
+              </Select>
             </label>
             <label>
               Timeframe
-              <select
+              <Select
                 value={timeframe}
                 onChange={(event) => {
                   selectExperiment(null);
@@ -631,11 +642,11 @@ export function Discovery({
                 <option>15m</option>
                 <option>1h</option>
                 <option>4h</option>
-              </select>
+              </Select>
             </label>
             <label>
               From
-              <input
+              <Input
                 type="date"
                 value={start}
                 max={end}
@@ -647,7 +658,7 @@ export function Discovery({
             </label>
             <label>
               To
-              <input
+              <Input
                 type="date"
                 value={end}
                 min={start}
@@ -659,7 +670,7 @@ export function Discovery({
             </label>
             <label className="sort-control">
               Sort leaderboard
-              <select
+              <Select
                 value={sortBy}
                 onChange={(event) =>
                   setSortBy(event.target.value as SortMetric)
@@ -670,7 +681,7 @@ export function Discovery({
                 <option value="win_rate">Win rate</option>
                 <option value="max_drawdown">Max drawdown</option>
                 <option value="sharpe_ratio">Sharpe ratio</option>
-              </select>
+              </Select>
             </label>
           </section>
 
@@ -692,35 +703,37 @@ export function Discovery({
                   aria-label="Leaderboard results"
                   tabIndex={0}
                 >
-                  <table className="leaderboard-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Rank</th>
-                        <th scope="col">Strategy</th>
-                        <th scope="col">Score</th>
-                        <th scope="col">Total return</th>
-                        <th scope="col">Net P/L</th>
-                        <th scope="col">Win rate</th>
-                        <th scope="col">Max DD</th>
-                        <th scope="col">Trades</th>
-                        <th scope="col">PF</th>
-                        <th scope="col">Sharpe</th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                  <Table className="leaderboard-table">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead scope="col">Rank</TableHead>
+                        <TableHead scope="col">Strategy</TableHead>
+                        <TableHead scope="col">Score</TableHead>
+                        <TableHead scope="col">Total return</TableHead>
+                        <TableHead scope="col">Net P/L</TableHead>
+                        <TableHead scope="col">Win rate</TableHead>
+                        <TableHead scope="col">Max DD</TableHead>
+                        <TableHead scope="col">Trades</TableHead>
+                        <TableHead scope="col">PF</TableHead>
+                        <TableHead scope="col">Sharpe</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
                       {loading ? (
-                        <tr>
-                          <td colSpan={10} role="status">
+                        <TableRow>
+                          <TableCell colSpan={10} role="status">
                             Loading leaderboard…
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       ) : error ? (
-                        <tr>
-                          <td colSpan={10}>Leaderboard could not be loaded.</td>
-                        </tr>
+                        <TableRow>
+                          <TableCell colSpan={10}>
+                            Leaderboard could not be loaded.
+                          </TableCell>
+                        </TableRow>
                       ) : entries.length === 0 ? (
-                        <tr>
-                          <td colSpan={10}>
+                        <TableRow>
+                          <TableCell colSpan={10}>
                             <div className="leaderboard-empty">
                               <strong>
                                 No eligible experiments in this context.
@@ -729,11 +742,11 @@ export function Discovery({
                                 Try another symbol, timeframe, or date range.
                               </span>
                             </div>
-                          </td>
-                        </tr>
+                          </TableCell>
+                        </TableRow>
                       ) : (
                         orderedEntries.map((entry) => (
-                          <tr
+                          <TableRow
                             key={entry.experiment_id}
                             className={
                               entry.experiment_id === selectedId
@@ -741,8 +754,8 @@ export function Discovery({
                                 : undefined
                             }
                           >
-                            <td>{entry.rank}</td>
-                            <td>
+                            <TableCell>{entry.rank}</TableCell>
+                            <TableCell>
                               <button
                                 className="experiment-select"
                                 type="button"
@@ -759,20 +772,36 @@ export function Discovery({
                                   " ",
                                 )}
                               </button>
-                            </td>
-                            <td>{formatNumber(entry.score, 1)}</td>
-                            <td>{formatPercent(entry.metrics.total_return)}</td>
-                            <td>{formatMoney(entry.metrics.net_pnl)}</td>
-                            <td>{formatPercent(entry.metrics.win_rate)}</td>
-                            <td>{formatPercent(entry.metrics.max_drawdown)}</td>
-                            <td>{entry.metrics.trade_count ?? "—"}</td>
-                            <td>{formatNumber(entry.metrics.profit_factor)}</td>
-                            <td>{formatNumber(entry.metrics.sharpe_ratio)}</td>
-                          </tr>
+                            </TableCell>
+                            <TableCell>
+                              {formatNumber(entry.score, 1)}
+                            </TableCell>
+                            <TableCell>
+                              {formatPercent(entry.metrics.total_return)}
+                            </TableCell>
+                            <TableCell>
+                              {formatMoney(entry.metrics.net_pnl)}
+                            </TableCell>
+                            <TableCell>
+                              {formatPercent(entry.metrics.win_rate)}
+                            </TableCell>
+                            <TableCell>
+                              {formatPercent(entry.metrics.max_drawdown)}
+                            </TableCell>
+                            <TableCell>
+                              {entry.metrics.trade_count ?? "—"}
+                            </TableCell>
+                            <TableCell>
+                              {formatNumber(entry.metrics.profit_factor)}
+                            </TableCell>
+                            <TableCell>
+                              {formatNumber(entry.metrics.sharpe_ratio)}
+                            </TableCell>
+                          </TableRow>
                         ))
                       )}
-                    </tbody>
-                  </table>
+                    </TableBody>
+                  </Table>
                 </div>
               </section>
 
@@ -797,50 +826,52 @@ export function Discovery({
                 </p>
               )}
               <div className="leaderboard-scroll">
-                <table className="leaderboard-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Strategy</th>
-                      <th scope="col">Date range (UTC)</th>
-                      <th scope="col">Total return</th>
-                      <th scope="col">Trades</th>
-                      <th scope="col">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
+                <Table className="leaderboard-table">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead scope="col">Strategy</TableHead>
+                      <TableHead scope="col">Date range (UTC)</TableHead>
+                      <TableHead scope="col">Total return</TableHead>
+                      <TableHead scope="col">Trades</TableHead>
+                      <TableHead scope="col">Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {rangeLoading ? (
-                      <tr>
-                        <td colSpan={5} className="empty-cell">
+                      <TableRow>
+                        <TableCell colSpan={5} className="empty-cell">
                           Loading runs…
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ) : !rangeExperiments || rangeExperiments.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="empty-cell">
+                      <TableRow>
+                        <TableCell colSpan={5} className="empty-cell">
                           No completed experiments found inside {start} – {end}.
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ) : (
                       rangeExperiments.map((item) => {
                         const itemStart = item.dataset_start.slice(0, 10);
                         const itemEnd = item.dataset_end.slice(0, 10);
                         return (
-                          <tr key={item.experiment_id}>
-                            <td>
+                          <TableRow key={item.experiment_id}>
+                            <TableCell>
                               {item.strategy_definition_id} · v
                               {item.strategy_version}
-                            </td>
-                            <td className="mono">
+                            </TableCell>
+                            <TableCell className="mono">
                               {itemStart} – {itemEnd}
-                            </td>
-                            <td>
+                            </TableCell>
+                            <TableCell>
                               {formatPercent(item.metrics.total_return ?? null)}
-                            </td>
-                            <td>{item.metrics.trade_count ?? "—"}</td>
-                            <td>
-                              <button
+                            </TableCell>
+                            <TableCell>
+                              {item.metrics.trade_count ?? "—"}
+                            </TableCell>
+                            <TableCell>
+                              <Button
                                 type="button"
-                                className="button"
+                                size="sm"
                                 onClick={() => {
                                   selectExperiment(null);
                                   setStart(itemStart);
@@ -849,14 +880,14 @@ export function Discovery({
                                 }}
                               >
                                 Use this range
-                              </button>
-                            </td>
-                          </tr>
+                              </Button>
+                            </TableCell>
+                          </TableRow>
                         );
                       })
                     )}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
             </section>
           )}
@@ -871,13 +902,9 @@ export function Discovery({
         >
           <div className="details-heading">
             <div className="discovery-actions">
-              <button
-                type="button"
-                className="button"
-                onClick={() => selectExperiment(null)}
-              >
+              <Button type="button" onClick={() => selectExperiment(null)}>
                 ← Back to Leaderboard
-              </button>
+              </Button>
               <h2>Experiment details</h2>
             </div>
             <span>{selectedId}</span>
@@ -936,8 +963,7 @@ export function Discovery({
           )}
           {traceIdentity && (
             <div className="trace-action">
-              <button
-                className="button"
+              <Button
                 type="button"
                 onClick={() =>
                   onViewTrace?.(
@@ -949,7 +975,7 @@ export function Discovery({
                 }
               >
                 Build and view historical trace
-              </button>
+              </Button>
               <span>
                 Requests this experiment only; its stored dataset and strategy
                 inputs are unchanged.
