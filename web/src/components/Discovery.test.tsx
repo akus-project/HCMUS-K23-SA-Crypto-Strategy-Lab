@@ -139,6 +139,7 @@ describe("Discovery leaderboard", () => {
   });
 
   afterEach(() => {
+    window.history.replaceState(null, "", "#discovery/leaderboard");
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
   });
@@ -150,14 +151,14 @@ describe("Discovery leaderboard", () => {
       new URL(String(vi.mocked(fetch).mock.lastCall?.[0]), "http://localhost")
         .searchParams;
     await waitFor(() => {
-      expect(query().get("start")).toBe("2026-01-01T00:00:00.000Z");
-      expect(query().get("end")).toBe("2026-03-31T23:55:00.000Z");
+      expect(query().get("start")).toBe("2026-11-01T00:00:00.000Z");
+      expect(query().get("end")).toBe("2026-12-31T23:55:00.000Z");
     });
     fireEvent.change(screen.getByRole("combobox", { name: "Timeframe" }), {
       target: { value: "4h" },
     });
     await waitFor(() => {
-      expect(query().get("end")).toBe("2026-03-31T20:00:00.000Z");
+      expect(query().get("end")).toBe("2026-12-31T20:00:00.000Z");
     });
   });
 
@@ -297,8 +298,8 @@ describe("Discovery leaderboard", () => {
         topic: "leaderboard",
         symbol: "BTCUSDT",
         timeframe: "5m",
-        start: "2026-01-01T00:00:00.000Z",
-        end: "2026-03-31T23:55:00.000Z",
+        start: "2026-11-01T00:00:00.000Z",
+        end: "2026-12-31T23:55:00.000Z",
       }),
     );
     vi.mocked(fetch).mockResolvedValueOnce(
@@ -427,6 +428,9 @@ describe("Discovery leaderboard", () => {
     );
     await screen.findByRole("button", { name: /select trade 1/i });
     fireEvent.click(
+      screen.getByRole("button", { name: /back to leaderboard/i }),
+    );
+    fireEvent.click(
       screen.getByRole("button", {
         name: /select experiment 11111111-1111-4111-8111-111111111141/i,
       }),
@@ -483,6 +487,9 @@ describe("Discovery leaderboard", () => {
       }),
     );
     await waitFor(() => expect(resolveOld).toBeTypeOf("function"));
+    fireEvent.click(
+      screen.getByRole("button", { name: /back to leaderboard/i }),
+    );
     fireEvent.click(
       screen.getByRole("button", {
         name: /select experiment 11111111-1111-4111-8111-111111111141/i,

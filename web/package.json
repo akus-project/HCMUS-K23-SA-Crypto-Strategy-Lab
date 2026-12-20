@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "dev": "vite",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
