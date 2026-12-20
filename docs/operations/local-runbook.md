@@ -4,6 +4,8 @@ This runbook covers the local Docker Compose scaffold. It does not define Azure 
 
 For the Azure deployment workflow, see [Azure deployment](azure-deployment.md).
 
+For the temporary VM dev deployment on the InstaBox k3s cluster, see [VM dev deployment](vm-dev-deployment.md).
+
 ## Start and inspect
 
 From Ubuntu/WSL at the repository root:
