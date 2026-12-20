@@ -72,7 +72,7 @@ spec:
             timeoutSeconds: 3
           volumeMounts:
             - name: data
-              mountPath: /var/lib/postgresql/data
+              mountPath: /var/lib/postgresql
             - name: init-scripts
               mountPath: /docker-entrypoint-initdb.d
               readOnly: true
