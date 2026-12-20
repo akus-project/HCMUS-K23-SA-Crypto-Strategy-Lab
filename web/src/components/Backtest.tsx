@@ -179,7 +179,13 @@ export function Backtest() {
   const resultEnd = result?.datasetEnd ?? null;
 
   useEffect(() => {
-    if (!resultId || !resultSymbol || !resultTimeframe || !resultStart || !resultEnd) {
+    if (
+      !resultId ||
+      !resultSymbol ||
+      !resultTimeframe ||
+      !resultStart ||
+      !resultEnd
+    ) {
       return;
     }
     const controller = new AbortController();
@@ -430,14 +436,11 @@ export function Backtest() {
         <div>
           <h1>Backtest</h1>
           <p className="discovery-description">
-            Run a single deterministic simulation and inspect metrics and trades.
+            Run a single deterministic simulation and inspect metrics and
+            trades.
           </p>
         </div>
-        <button
-          type="button"
-          className="button"
-          onClick={applyYesterdayRange}
-        >
+        <button type="button" className="button" onClick={applyYesterdayRange}>
           Use yesterday (UTC)
         </button>
       </div>
@@ -626,9 +629,7 @@ export function Backtest() {
                 : `${symbol} ${timeframe} · Ready to simulate`}
             </h2>
             {result && (
-              <span className="muted-meta mono">
-                {candles.length} candles
-              </span>
+              <span className="muted-meta mono">{candles.length} candles</span>
             )}
           </div>
           {candlesError && (
@@ -683,7 +684,8 @@ export function Backtest() {
               Trades <span className="muted-meta">{trades.length} trades</span>
             </h2>
             <span className="muted-meta mono">
-              Profit factor {formatNumber(result?.metrics.profit_factor ?? null)}
+              Profit factor{" "}
+              {formatNumber(result?.metrics.profit_factor ?? null)}
             </span>
           </div>
 
@@ -748,9 +750,7 @@ export function Backtest() {
                           UTC · {formatNumber(trade.exit_price)}
                         </td>
                         <td
-                          className={
-                            trade.pnl >= 0 ? "pos-text" : "neg-text"
-                          }
+                          className={trade.pnl >= 0 ? "pos-text" : "neg-text"}
                         >
                           {formatMoney(trade.pnl)}
                         </td>

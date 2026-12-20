@@ -65,7 +65,11 @@ const BUILTIN_PARAM_DEFAULTS: Record<string, Record<string, string>> = {
   rsi: { period: "14", oversold: "30", overbought: "70" },
   bollinger_bands: { period: "20", standard_deviations: "2" },
   support_resistance: { lookback: "20" },
-  sentiment: { buy_threshold: "0.2", sell_threshold: "-0.2", min_confidence: "0.5" },
+  sentiment: {
+    buy_threshold: "0.2",
+    sell_threshold: "-0.2",
+    min_confidence: "0.5",
+  },
 };
 
 function yesterdayUtcDate(): string {
@@ -305,7 +309,9 @@ export function BuildRunWorkbench({
   function toggleSelection(item: StrategyDefinitionItem) {
     const key = definitionKey(item);
     setSelectedKeys((current) =>
-      current.includes(key) ? current.filter((k) => k !== key) : [...current, key],
+      current.includes(key)
+        ? current.filter((k) => k !== key)
+        : [...current, key],
     );
   }
 
@@ -473,11 +479,12 @@ export function BuildRunWorkbench({
   }
 
   return (
-    <section
-      className="workbench-shell"
-      aria-label="Build and run workbench"
-    >
-      <div className="workbench-pane-tabs" role="tablist" aria-label="Workbench panes">
+    <section className="workbench-shell" aria-label="Build and run workbench">
+      <div
+        className="workbench-pane-tabs"
+        role="tablist"
+        aria-label="Workbench panes"
+      >
         {(
           [
             ["library", "Library"],

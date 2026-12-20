@@ -143,10 +143,7 @@ function parseDiscoveryHash(hash: string): {
 
 function pushDiscoveryHash(hash: string) {
   const current = window.location.hash;
-  if (
-    (!current || current.startsWith("#discovery")) &&
-    current !== hash
-  ) {
+  if ((!current || current.startsWith("#discovery")) && current !== hash) {
     window.history.pushState(null, "", hash);
   }
 }
@@ -604,246 +601,265 @@ export function Discovery({
 
       {selectedId === null && discoveryView !== "build" && (
         <>
-          <section className="discovery-context" aria-label="Leaderboard context">
-        <label>
-          Symbol
-          <select
-            value={symbol}
-            onChange={(event) => {
-              selectExperiment(null);
-              setSymbol(event.target.value);
-            }}
+          <section
+            className="discovery-context"
+            aria-label="Leaderboard context"
           >
-            <option>BTCUSDT</option>
-            <option>ETHUSDT</option>
-          </select>
-        </label>
-        <label>
-          Timeframe
-          <select
-            value={timeframe}
-            onChange={(event) => {
-              selectExperiment(null);
-              setTimeframe(event.target.value);
-            }}
-          >
-            <option>5m</option>
-            <option>15m</option>
-            <option>1h</option>
-            <option>4h</option>
-          </select>
-        </label>
-        <label>
-          From
-          <input
-            type="date"
-            value={start}
-            max={end}
-            onChange={(event) => {
-              selectExperiment(null);
-              setStart(event.target.value);
-            }}
-          />
-        </label>
-        <label>
-          To
-          <input
-            type="date"
-            value={end}
-            min={start}
-            onChange={(event) => {
-              selectExperiment(null);
-              setEnd(event.target.value);
-            }}
-          />
-        </label>
-        <label className="sort-control">
-          Sort leaderboard
-          <select
-            value={sortBy}
-            onChange={(event) => setSortBy(event.target.value as SortMetric)}
-          >
-            <option value="score">Score</option>
-            <option value="total_return">Total return</option>
-            <option value="win_rate">Win rate</option>
-            <option value="max_drawdown">Max drawdown</option>
-            <option value="sharpe_ratio">Sharpe ratio</option>
-          </select>
-        </label>
-      </section>
+            <label>
+              Symbol
+              <select
+                value={symbol}
+                onChange={(event) => {
+                  selectExperiment(null);
+                  setSymbol(event.target.value);
+                }}
+              >
+                <option>BTCUSDT</option>
+                <option>ETHUSDT</option>
+              </select>
+            </label>
+            <label>
+              Timeframe
+              <select
+                value={timeframe}
+                onChange={(event) => {
+                  selectExperiment(null);
+                  setTimeframe(event.target.value);
+                }}
+              >
+                <option>5m</option>
+                <option>15m</option>
+                <option>1h</option>
+                <option>4h</option>
+              </select>
+            </label>
+            <label>
+              From
+              <input
+                type="date"
+                value={start}
+                max={end}
+                onChange={(event) => {
+                  selectExperiment(null);
+                  setStart(event.target.value);
+                }}
+              />
+            </label>
+            <label>
+              To
+              <input
+                type="date"
+                value={end}
+                min={start}
+                onChange={(event) => {
+                  selectExperiment(null);
+                  setEnd(event.target.value);
+                }}
+              />
+            </label>
+            <label className="sort-control">
+              Sort leaderboard
+              <select
+                value={sortBy}
+                onChange={(event) =>
+                  setSortBy(event.target.value as SortMetric)
+                }
+              >
+                <option value="score">Score</option>
+                <option value="total_return">Total return</option>
+                <option value="win_rate">Win rate</option>
+                <option value="max_drawdown">Max drawdown</option>
+                <option value="sharpe_ratio">Sharpe ratio</option>
+              </select>
+            </label>
+          </section>
 
-      {fixture && <p className="fixture-note">Deterministic fixture data</p>}
-      {error && (
-        <p className="discovery-error" role="alert">
-          {error}
-        </p>
-      )}
-
-      {discoveryView === "leaderboard" ? (
-        <>
-          <section className="leaderboard-panel" aria-label="Leaderboard">
-        <div
-          className="leaderboard-scroll"
-          role="region"
-          aria-label="Leaderboard results"
-          tabIndex={0}
-        >
-          <table className="leaderboard-table">
-            <thead>
-              <tr>
-                <th scope="col">Rank</th>
-                <th scope="col">Strategy</th>
-                <th scope="col">Score</th>
-                <th scope="col">Total return</th>
-                <th scope="col">Net P/L</th>
-                <th scope="col">Win rate</th>
-                <th scope="col">Max DD</th>
-                <th scope="col">Trades</th>
-                <th scope="col">PF</th>
-                <th scope="col">Sharpe</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={10} role="status">
-                    Loading leaderboard…
-                  </td>
-                </tr>
-              ) : error ? (
-                <tr>
-                  <td colSpan={10}>Leaderboard could not be loaded.</td>
-                </tr>
-              ) : entries.length === 0 ? (
-                <tr>
-                  <td colSpan={10}>
-                    <div className="leaderboard-empty">
-                      <strong>No eligible experiments in this context.</strong>
-                      <span>Try another symbol, timeframe, or date range.</span>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                orderedEntries.map((entry) => (
-                  <tr
-                    key={entry.experiment_id}
-                    className={
-                      entry.experiment_id === selectedId
-                        ? "selected-row"
-                        : undefined
-                    }
-                  >
-                    <td>{entry.rank}</td>
-                    <td>
-                      <button
-                        className="experiment-select"
-                        type="button"
-                        aria-pressed={entry.experiment_id === selectedId}
-                        aria-label={`Select experiment ${entry.experiment_id}`}
-                        onClick={() => selectExperiment(entry.experiment_id)}
-                      >
-                        {entry.strategy_definition_id.replaceAll("-", " ")}
-                      </button>
-                    </td>
-                    <td>{formatNumber(entry.score, 1)}</td>
-                    <td>{formatPercent(entry.metrics.total_return)}</td>
-                    <td>{formatMoney(entry.metrics.net_pnl)}</td>
-                    <td>{formatPercent(entry.metrics.win_rate)}</td>
-                    <td>{formatPercent(entry.metrics.max_drawdown)}</td>
-                    <td>{entry.metrics.trade_count ?? "—"}</td>
-                    <td>{formatNumber(entry.metrics.profit_factor)}</td>
-                    <td>{formatNumber(entry.metrics.sharpe_ratio)}</td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <details className="ranking-note">
-        <summary>How ranking works</summary>
-        <p>
-          Score ranks eligible experiments in this context. Ties break by higher
-          total return, then lower maximum drawdown, then earlier completion.
-        </p>
-      </details>
-      <p className="null-metric-note">
-        Experiments without profit factor or Sharpe ratio are not eligible for
-        ranking.
-      </p>
-        </>
-      ) : (
-        <section className="leaderboard-panel" aria-label="Runs in range">
-          {rangeError && (
+          {fixture && (
+            <p className="fixture-note">Deterministic fixture data</p>
+          )}
+          {error && (
             <p className="discovery-error" role="alert">
-              {rangeError}
+              {error}
             </p>
           )}
-          <div className="leaderboard-scroll">
-            <table className="leaderboard-table">
-              <thead>
-                <tr>
-                  <th scope="col">Strategy</th>
-                  <th scope="col">Date range (UTC)</th>
-                  <th scope="col">Total return</th>
-                  <th scope="col">Trades</th>
-                  <th scope="col">Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rangeLoading ? (
-                  <tr>
-                    <td colSpan={5} className="empty-cell">
-                      Loading runs…
-                    </td>
-                  </tr>
-                ) : !rangeExperiments || rangeExperiments.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="empty-cell">
-                      No completed experiments found inside {start} – {end}.
-                    </td>
-                  </tr>
-                ) : (
-                  rangeExperiments.map((item) => {
-                    const itemStart = item.dataset_start.slice(0, 10);
-                    const itemEnd = item.dataset_end.slice(0, 10);
-                    return (
-                      <tr key={item.experiment_id}>
-                        <td>
-                          {item.strategy_definition_id} · v
-                          {item.strategy_version}
-                        </td>
-                        <td className="mono">
-                          {itemStart} – {itemEnd}
-                        </td>
-                        <td>
-                          {formatPercent(item.metrics.total_return ?? null)}
-                        </td>
-                        <td>{item.metrics.trade_count ?? "—"}</td>
-                        <td>
-                          <button
-                            type="button"
-                            className="button"
-                            onClick={() => {
-                              selectExperiment(null);
-                              setStart(itemStart);
-                              setEnd(itemEnd);
-                              setDiscoveryView("leaderboard");
-                            }}
+
+          {discoveryView === "leaderboard" ? (
+            <>
+              <section className="leaderboard-panel" aria-label="Leaderboard">
+                <div
+                  className="leaderboard-scroll"
+                  role="region"
+                  aria-label="Leaderboard results"
+                  tabIndex={0}
+                >
+                  <table className="leaderboard-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Rank</th>
+                        <th scope="col">Strategy</th>
+                        <th scope="col">Score</th>
+                        <th scope="col">Total return</th>
+                        <th scope="col">Net P/L</th>
+                        <th scope="col">Win rate</th>
+                        <th scope="col">Max DD</th>
+                        <th scope="col">Trades</th>
+                        <th scope="col">PF</th>
+                        <th scope="col">Sharpe</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {loading ? (
+                        <tr>
+                          <td colSpan={10} role="status">
+                            Loading leaderboard…
+                          </td>
+                        </tr>
+                      ) : error ? (
+                        <tr>
+                          <td colSpan={10}>Leaderboard could not be loaded.</td>
+                        </tr>
+                      ) : entries.length === 0 ? (
+                        <tr>
+                          <td colSpan={10}>
+                            <div className="leaderboard-empty">
+                              <strong>
+                                No eligible experiments in this context.
+                              </strong>
+                              <span>
+                                Try another symbol, timeframe, or date range.
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+                      ) : (
+                        orderedEntries.map((entry) => (
+                          <tr
+                            key={entry.experiment_id}
+                            className={
+                              entry.experiment_id === selectedId
+                                ? "selected-row"
+                                : undefined
+                            }
                           >
-                            Use this range
-                          </button>
+                            <td>{entry.rank}</td>
+                            <td>
+                              <button
+                                className="experiment-select"
+                                type="button"
+                                aria-pressed={
+                                  entry.experiment_id === selectedId
+                                }
+                                aria-label={`Select experiment ${entry.experiment_id}`}
+                                onClick={() =>
+                                  selectExperiment(entry.experiment_id)
+                                }
+                              >
+                                {entry.strategy_definition_id.replaceAll(
+                                  "-",
+                                  " ",
+                                )}
+                              </button>
+                            </td>
+                            <td>{formatNumber(entry.score, 1)}</td>
+                            <td>{formatPercent(entry.metrics.total_return)}</td>
+                            <td>{formatMoney(entry.metrics.net_pnl)}</td>
+                            <td>{formatPercent(entry.metrics.win_rate)}</td>
+                            <td>{formatPercent(entry.metrics.max_drawdown)}</td>
+                            <td>{entry.metrics.trade_count ?? "—"}</td>
+                            <td>{formatNumber(entry.metrics.profit_factor)}</td>
+                            <td>{formatNumber(entry.metrics.sharpe_ratio)}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+
+              <details className="ranking-note">
+                <summary>How ranking works</summary>
+                <p>
+                  Score ranks eligible experiments in this context. Ties break
+                  by higher total return, then lower maximum drawdown, then
+                  earlier completion.
+                </p>
+              </details>
+              <p className="null-metric-note">
+                Experiments without profit factor or Sharpe ratio are not
+                eligible for ranking.
+              </p>
+            </>
+          ) : (
+            <section className="leaderboard-panel" aria-label="Runs in range">
+              {rangeError && (
+                <p className="discovery-error" role="alert">
+                  {rangeError}
+                </p>
+              )}
+              <div className="leaderboard-scroll">
+                <table className="leaderboard-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Strategy</th>
+                      <th scope="col">Date range (UTC)</th>
+                      <th scope="col">Total return</th>
+                      <th scope="col">Trades</th>
+                      <th scope="col">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rangeLoading ? (
+                      <tr>
+                        <td colSpan={5} className="empty-cell">
+                          Loading runs…
                         </td>
                       </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
+                    ) : !rangeExperiments || rangeExperiments.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="empty-cell">
+                          No completed experiments found inside {start} – {end}.
+                        </td>
+                      </tr>
+                    ) : (
+                      rangeExperiments.map((item) => {
+                        const itemStart = item.dataset_start.slice(0, 10);
+                        const itemEnd = item.dataset_end.slice(0, 10);
+                        return (
+                          <tr key={item.experiment_id}>
+                            <td>
+                              {item.strategy_definition_id} · v
+                              {item.strategy_version}
+                            </td>
+                            <td className="mono">
+                              {itemStart} – {itemEnd}
+                            </td>
+                            <td>
+                              {formatPercent(item.metrics.total_return ?? null)}
+                            </td>
+                            <td>{item.metrics.trade_count ?? "—"}</td>
+                            <td>
+                              <button
+                                type="button"
+                                className="button"
+                                onClick={() => {
+                                  selectExperiment(null);
+                                  setStart(itemStart);
+                                  setEnd(itemEnd);
+                                  setDiscoveryView("leaderboard");
+                                }}
+                              >
+                                Use this range
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
         </>
       )}
 

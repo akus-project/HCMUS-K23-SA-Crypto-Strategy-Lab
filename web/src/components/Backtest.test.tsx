@@ -44,78 +44,80 @@ describe("Backtest workspace", () => {
   it("loads definitions, runs a backtest, renders metrics, chart candles, and selects trades in place", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
-        const url = new URL(String(input), "http://localhost");
-        if (url.pathname === "/api/strategy-definitions") {
-          return Promise.resolve(jsonResponse(definitionsPayload));
-        }
-        if (url.pathname === "/api/experiments" && init?.method === "POST") {
-          return Promise.resolve(
-            jsonResponse({
-              id: "22222222-2222-4222-8222-222222222222",
-              dataset_hash: "hash-abc123",
-              metrics: {
-                total_return: 0.125,
-                net_pnl: 1250,
-                win_rate: 0.6,
-                max_drawdown: -0.045,
-                trade_count: 5,
-                profit_factor: 1.75,
-                sharpe_ratio: 1.32,
-              },
-            }),
-          );
-        }
-        if (
-          url.pathname ===
-          "/api/experiments/22222222-2222-4222-8222-222222222222/trades"
-        ) {
-          return Promise.resolve(
-            jsonResponse([
-              {
-                side: "long",
-                entry_time: "2026-12-19T01:00:00Z",
-                entry_price: 95000,
-                exit_time: "2026-12-19T02:00:00Z",
-                exit_price: 96000,
-                quantity: 0.1,
-                pnl: 100,
-                fees: 2,
-                exit_reason: "signal",
-              },
-            ]),
-          );
-        }
-        if (url.pathname === "/api/candles") {
-          return Promise.resolve(
-            jsonResponse([
-              {
-                symbol: "BTCUSDT",
-                timeframe: "5m",
-                open_time: "2026-12-19T01:00:00Z",
-                open: 95000,
-                high: 95500,
-                low: 94800,
-                close: 95400,
-                volume: 10,
-                is_final: true,
-              },
-              {
-                symbol: "BTCUSDT",
-                timeframe: "5m",
-                open_time: "2026-12-19T02:00:00Z",
-                open: 95400,
-                high: 96200,
-                low: 95300,
-                close: 96000,
-                volume: 12,
-                is_final: true,
-              },
-            ]),
-          );
-        }
-        return Promise.resolve(jsonResponse({ detail: "not found" }, 404));
-      }),
+      vi
+        .fn()
+        .mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = new URL(String(input), "http://localhost");
+          if (url.pathname === "/api/strategy-definitions") {
+            return Promise.resolve(jsonResponse(definitionsPayload));
+          }
+          if (url.pathname === "/api/experiments" && init?.method === "POST") {
+            return Promise.resolve(
+              jsonResponse({
+                id: "22222222-2222-4222-8222-222222222222",
+                dataset_hash: "hash-abc123",
+                metrics: {
+                  total_return: 0.125,
+                  net_pnl: 1250,
+                  win_rate: 0.6,
+                  max_drawdown: -0.045,
+                  trade_count: 5,
+                  profit_factor: 1.75,
+                  sharpe_ratio: 1.32,
+                },
+              }),
+            );
+          }
+          if (
+            url.pathname ===
+            "/api/experiments/22222222-2222-4222-8222-222222222222/trades"
+          ) {
+            return Promise.resolve(
+              jsonResponse([
+                {
+                  side: "long",
+                  entry_time: "2026-12-19T01:00:00Z",
+                  entry_price: 95000,
+                  exit_time: "2026-12-19T02:00:00Z",
+                  exit_price: 96000,
+                  quantity: 0.1,
+                  pnl: 100,
+                  fees: 2,
+                  exit_reason: "signal",
+                },
+              ]),
+            );
+          }
+          if (url.pathname === "/api/candles") {
+            return Promise.resolve(
+              jsonResponse([
+                {
+                  symbol: "BTCUSDT",
+                  timeframe: "5m",
+                  open_time: "2026-12-19T01:00:00Z",
+                  open: 95000,
+                  high: 95500,
+                  low: 94800,
+                  close: 95400,
+                  volume: 10,
+                  is_final: true,
+                },
+                {
+                  symbol: "BTCUSDT",
+                  timeframe: "5m",
+                  open_time: "2026-12-19T02:00:00Z",
+                  open: 95400,
+                  high: 96200,
+                  low: 95300,
+                  close: 96000,
+                  volume: 12,
+                  is_final: true,
+                },
+              ]),
+            );
+          }
+          return Promise.resolve(jsonResponse({ detail: "not found" }, 404));
+        }),
     );
 
     render(<Backtest />);
@@ -139,18 +141,23 @@ describe("Backtest workspace", () => {
   it("displays an error alert when the backtest request fails", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
-        const url = new URL(String(input), "http://localhost");
-        if (url.pathname === "/api/strategy-definitions") {
-          return Promise.resolve(jsonResponse(definitionsPayload));
-        }
-        if (url.pathname === "/api/experiments" && init?.method === "POST") {
-          return Promise.resolve(
-            jsonResponse({ detail: "missing candle in requested range" }, 400),
-          );
-        }
-        return Promise.resolve(jsonResponse({ detail: "not found" }, 404));
-      }),
+      vi
+        .fn()
+        .mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = new URL(String(input), "http://localhost");
+          if (url.pathname === "/api/strategy-definitions") {
+            return Promise.resolve(jsonResponse(definitionsPayload));
+          }
+          if (url.pathname === "/api/experiments" && init?.method === "POST") {
+            return Promise.resolve(
+              jsonResponse(
+                { detail: "missing candle in requested range" },
+                400,
+              ),
+            );
+          }
+          return Promise.resolve(jsonResponse({ detail: "not found" }, 404));
+        }),
     );
 
     render(<Backtest />);
