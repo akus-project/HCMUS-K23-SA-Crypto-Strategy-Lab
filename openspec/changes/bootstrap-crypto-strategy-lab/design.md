@@ -426,7 +426,8 @@ Implement the already planned read routes `/api/news`, `/api/sentiment`, and
 `/api/sentiment/distribution` in `backend/src/lab/api.py`, with database reads in
 `backend/src/lab/news/persistence.py`. Reads never fetch a provider or load a model.
 News returns the latest stored items with their pinned classification or null,
-publication/crawl times, and total/unclassified counts for the default 1h window.
+publication/crawl times, and total/unclassified counts for the requested window. The API defaults
+to 1h; the News workspace requests 24h.
 Use the approved publication/first-seen cutoff. Order by publication descending,
 then URL and source ascending; default to the existing repository limit of 50
 and cap the HTTP list at 100 (the existing classification batch size). Snapshot
@@ -754,7 +755,7 @@ REST:
 - `GET /api/search-runs/{id}`
 - `POST /api/search-runs/{id}/pause`
 - `POST /api/search-runs/{id}/resume`
-- `GET /api/news?coin=&limit=`
+- `GET /api/news?coin=&limit=&window=`
 - `GET /api/sentiment?coin=&window=`
 - `GET /api/sentiment/distribution?coin=&window=`
 - `GET /healthz`, `GET /readyz`
