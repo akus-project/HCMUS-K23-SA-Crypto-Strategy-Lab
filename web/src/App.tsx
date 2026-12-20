@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { Backtest } from "./components/Backtest";
 import { ChartPanel } from "./components/ChartPanel";
@@ -102,11 +108,29 @@ export function App() {
   const [commandFilter, setCommandFilter] = useState("");
   const commandDialog = useRef<HTMLDialogElement>(null);
   const commandInput = useRef<HTMLInputElement>(null);
-  const commandTrigger = useRef<HTMLButtonElement>(null);
-  const detailsDialog = useRef<HTMLDialogElement>(null);
-  const detailsTrigger = useRef<HTMLButtonElement>(null);
   const contextTrigger = useRef<HTMLButtonElement>(null);
   const contextClose = useRef<HTMLButtonElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const [navIndicator, setNavIndicator] = useState({
+    left: 0,
+    width: 0,
+    visible: false,
+  });
+
+  useLayoutEffect(() => {
+    const update = () => {
+      const active = navRef.current?.querySelector<HTMLElement>(".mode.active");
+      if (!active) return;
+      setNavIndicator({
+        left: active.offsetLeft,
+        width: active.offsetWidth,
+        visible: true,
+      });
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [activeView]);
   const openCommand = useCallback(() => {
     setCommandFilter("");
     if (!commandDialog.current?.open) commandDialog.current?.showModal();
@@ -136,12 +160,6 @@ export function App() {
 
   function closeCommand() {
     commandDialog.current?.close();
-    commandTrigger.current?.focus();
-  }
-
-  function closeDetails() {
-    detailsDialog.current?.close();
-    detailsTrigger.current?.focus();
   }
   const [feedConnected, setFeedConnected] = useState(false);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
@@ -521,7 +539,7 @@ export function App() {
             <Icon name="bars" />
             <span>Crypto Strategy Lab</span>
           </div>
-          <nav className="mode-tabs" aria-label="Workspace">
+          <nav ref={navRef} className="mode-tabs" aria-label="Workspace">
             <button
               className={`mode${activeView === "realtime" ? " active" : ""}`}
               type="button"
@@ -554,58 +572,31 @@ export function App() {
             >
               <Icon name="news" /> News
             </button>
+            <span
+              className="tab-indicator"
+              aria-hidden="true"
+              style={{
+                width: `${navIndicator.width}px`,
+                transform: `translateX(${navIndicator.left}px)`,
+                opacity: navIndicator.visible ? 1 : 0,
+              }}
+            />
           </nav>
-          <button
-            className="command-search"
-            type="button"
-            ref={commandTrigger}
-            aria-haspopup="dialog"
-            onClick={openCommand}
+          <Badge
+            variant={feedConnected ? "positive" : "warning"}
+            className="ml-auto"
           >
-            Go to workspace <kbd aria-hidden="true">Ctrl / ⌘ K</kbd>
-          </button>
-          <Badge variant={feedConnected ? "positive" : "warning"}>
             {feedConnected ? "Feed connected" : "Feed disconnected"}
           </Badge>
         </header>
-        <div className="context-bar" aria-label="Active research context">
-          <strong>
-            {activeView === "realtime"
-              ? "Realtime"
-              : activeView === "news"
-                ? "News"
-                : activeView === "backtest"
-                  ? "Backtest"
-                  : "Discovery"}
-          </strong>
-          <span>
-            {activeView === "realtime"
-              ? "Four independent market contexts"
-              : activeView === "news"
-                ? "BTCUSDT · recent 1h sentiment"
-                : activeView === "backtest"
-                  ? "Single-strategy simulation · metrics and trades"
-                  : "Completed experiments · context filters below"}
-          </span>
-          <Button
-            type="button"
-            variant="default"
-            size="sm"
-            ref={detailsTrigger}
-            hidden={activeView === "news" || activeView === "backtest"}
-            aria-haspopup="dialog"
-            onClick={() => detailsDialog.current?.showModal()}
-          >
-            Details
-          </Button>
-        </div>
 
         {activeView === "news" ? (
-          <News />
+          <News key="news" />
         ) : activeView === "backtest" ? (
-          <Backtest />
+          <Backtest key="backtest" />
         ) : activeView === "discovery" ? (
           <Discovery
+            key="discovery"
             onClearTrade={clearTrade}
             onClearTrace={clearTrace}
             onViewTrace={handleViewTrace}
@@ -616,7 +607,7 @@ export function App() {
             }}
           />
         ) : (
-          <main className="content">
+          <main key="realtime" className="content">
             <h1 className="sr-only">Crypto Strategy Lab realtime dashboard</h1>
             <section
               className={`workspace${inspectorOpen ? " with-inspector" : ""}`}
@@ -953,45 +944,6 @@ export function App() {
         {!["realtime", "discovery", "backtest", "news"].some((view) =>
           view.includes(commandFilter.toLowerCase()),
         ) && <p role="status">No matching workspace.</p>}
-      </dialog>
-      <dialog
-        ref={detailsDialog}
-        className="workspace-dialog"
-        aria-labelledby="context-title"
-        onCancel={(event) => {
-          event.preventDefault();
-          closeDetails();
-        }}
-      >
-        <div className="dialog-heading">
-          <h2 id="context-title">Research context</h2>
-          <Button type="button" size="sm" onClick={closeDetails}>
-            Close details
-          </Button>
-        </div>
-        {activeView === "realtime" ? (
-          <>
-            <p>Charts keep independent symbol and timeframe selections.</p>
-            <ul>
-              {charts.map((chart) => (
-                <li key={chart.id}>
-                  Chart {chart.id} · {chart.symbol} · {chart.timeframe}
-                </li>
-              ))}
-            </ul>
-            <p>
-              Source: Binance spot.{" "}
-              {feedConnected ? "Feed connected" : "Feed disconnected"}. Chart
-              labels report stale or unavailable data.
-            </p>
-          </>
-        ) : (
-          <p>
-            The leaderboard context filters define its symbol, timeframe, and
-            dataset window. Select a result to inspect its recorded inputs,
-            metrics, trades, and historical trace.
-          </p>
-        )}
       </dialog>
     </div>
   );

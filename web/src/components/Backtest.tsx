@@ -263,24 +263,25 @@ export function Backtest() {
     if (!host) return;
     const chart = createChart(host, {
       layout: {
-        background: { type: ColorType.Solid, color: "#fbfbf7" },
-        textColor: "#5c666b",
+        background: { type: ColorType.Solid, color: "#ffffff" },
+        textColor: "#5b616e",
+        fontFamily: '"JetBrains Mono", ui-monospace, monospace',
       },
       grid: {
-        vertLines: { color: "#eef0eb" },
-        horzLines: { color: "#eef0eb" },
+        vertLines: { color: "#eef0f3" },
+        horzLines: { color: "#eef0f3" },
       },
-      rightPriceScale: { borderColor: "#d2d7cf" },
-      timeScale: { borderColor: "#d2d7cf", timeVisible: true },
+      rightPriceScale: { borderColor: "#dee1e6" },
+      timeScale: { borderColor: "#dee1e6", timeVisible: true },
       width: host.clientWidth || 560,
       height: 320,
     });
     const series = chart.addSeries(CandlestickSeries, {
-      upColor: "#1e7a52",
-      downColor: "#b23a48",
+      upColor: "#05b169",
+      downColor: "#cf202f",
       borderVisible: false,
-      wickUpColor: "#1e7a52",
-      wickDownColor: "#b23a48",
+      wickUpColor: "#05b169",
+      wickDownColor: "#cf202f",
     });
     const markers = createSeriesMarkers(series, []);
     chartRef.current = chart;
@@ -345,7 +346,7 @@ export function Backtest() {
       nextMarkers.push({
         time: entrySeconds as UTCTimestamp,
         position: trade.side === "long" ? "belowBar" : "aboveBar",
-        color: "#1f6b66",
+        color: "#0052ff",
         shape: trade.side === "long" ? "arrowUp" : "arrowDown",
         text: `Entry ${formatNumber(trade.entry_price)}`,
       });
@@ -354,7 +355,7 @@ export function Backtest() {
       nextMarkers.push({
         time: exitSeconds as UTCTimestamp,
         position: trade.side === "long" ? "aboveBar" : "belowBar",
-        color: trade.pnl >= 0 ? "#1e7a52" : "#b23a48",
+        color: trade.pnl >= 0 ? "#05b169" : "#cf202f",
         shape: "circle",
         text: `Exit ${formatNumber(trade.exit_price)}`,
       });

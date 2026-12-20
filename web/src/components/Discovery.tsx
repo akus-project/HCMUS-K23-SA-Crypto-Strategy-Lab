@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { readJson } from "../api";
 
 import {
@@ -133,6 +139,7 @@ interface DiscoveryProps {
 }
 
 type DiscoveryView = "build" | "leaderboard" | "runs";
+const PAGE_SIZE = 20;
 
 function parseDiscoveryHash(hash: string): {
   view: DiscoveryView;
@@ -199,6 +206,40 @@ export function Discovery({
   >(null);
   const [rangeLoading, setRangeLoading] = useState(false);
   const [rangeError, setRangeError] = useState<string | null>(null);
+  const [runsPage, setRunsPage] = useState(1);
+  const [tradesPage, setTradesPage] = useState(1);
+  const subTabsRef = useRef<HTMLDivElement>(null);
+  const [subTabIndicator, setSubTabIndicator] = useState({
+    left: 0,
+    width: 0,
+    visible: false,
+  });
+
+  useLayoutEffect(() => {
+    if (selectedId !== null) return;
+    const update = () => {
+      const active = subTabsRef.current?.querySelector<HTMLElement>(
+        ".discovery-view-tab.active",
+      );
+      if (!active) return;
+      setSubTabIndicator({
+        left: active.offsetLeft,
+        width: active.offsetWidth,
+        visible: true,
+      });
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [discoveryView, selectedId]);
+
+  useEffect(() => {
+    setRunsPage(1);
+  }, [symbol, timeframe, start, end]);
+
+  useEffect(() => {
+    setTradesPage(1);
+  }, [selectedId]);
 
   const loadRangeExperiments = useCallback(async () => {
     if (!start || !end || start > end) return;
@@ -534,6 +575,7 @@ export function Discovery({
           </div>
           {selectedId === null && (
             <div
+              ref={subTabsRef}
               className="discovery-view-tabs"
               role="tablist"
               aria-label="Discovery views"
@@ -565,6 +607,15 @@ export function Discovery({
               >
                 Runs in range
               </button>
+              <span
+                className="tab-indicator"
+                aria-hidden="true"
+                style={{
+                  width: `${subTabIndicator.width}px`,
+                  transform: `translateX(${subTabIndicator.left}px)`,
+                  opacity: subTabIndicator.visible ? 1 : 0,
+                }}
+              />
             </div>
           )}
         </div>
@@ -850,45 +901,101 @@ export function Discovery({
                         </TableCell>
                       </TableRow>
                     ) : (
-                      rangeExperiments.map((item) => {
-                        const itemStart = item.dataset_start.slice(0, 10);
-                        const itemEnd = item.dataset_end.slice(0, 10);
-                        return (
-                          <TableRow key={item.experiment_id}>
-                            <TableCell>
-                              {item.strategy_definition_id} · v
-                              {item.strategy_version}
-                            </TableCell>
-                            <TableCell className="mono">
-                              {itemStart} – {itemEnd}
-                            </TableCell>
-                            <TableCell>
-                              {formatPercent(item.metrics.total_return ?? null)}
-                            </TableCell>
-                            <TableCell>
-                              {item.metrics.trade_count ?? "—"}
-                            </TableCell>
-                            <TableCell>
-                              <Button
-                                type="button"
-                                size="sm"
-                                onClick={() => {
-                                  selectExperiment(null);
-                                  setStart(itemStart);
-                                  setEnd(itemEnd);
-                                  setDiscoveryView("leaderboard");
-                                }}
-                              >
-                                Use this range
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })
+                      (() => {
+                        const runsStart = (runsPage - 1) * PAGE_SIZE;
+                        return rangeExperiments
+                          .slice(runsStart, runsStart + PAGE_SIZE)
+                          .map((item) => {
+                            const itemStart = item.dataset_start.slice(0, 10);
+                            const itemEnd = item.dataset_end.slice(0, 10);
+                            return (
+                              <TableRow key={item.experiment_id}>
+                                <TableCell>
+                                  {item.strategy_definition_id} · v
+                                  {item.strategy_version}
+                                </TableCell>
+                                <TableCell className="mono">
+                                  {itemStart} – {itemEnd}
+                                </TableCell>
+                                <TableCell>
+                                  {formatPercent(
+                                    item.metrics.total_return ?? null,
+                                  )}
+                                </TableCell>
+                                <TableCell>
+                                  {item.metrics.trade_count ?? "—"}
+                                </TableCell>
+                                <TableCell>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={() => {
+                                      selectExperiment(null);
+                                      setStart(itemStart);
+                                      setEnd(itemEnd);
+                                      setDiscoveryView("leaderboard");
+                                    }}
+                                  >
+                                    Use this range
+                                  </Button>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          });
+                      })()
                     )}
                   </TableBody>
                 </Table>
               </div>
+              {!rangeLoading &&
+                rangeExperiments &&
+                rangeExperiments.length > PAGE_SIZE && (
+                  <div
+                    className="pagination-bar"
+                    role="navigation"
+                    aria-label="Runs pagination"
+                  >
+                    <span className="mono">
+                      Showing {(runsPage - 1) * PAGE_SIZE + 1}–
+                      {Math.min(runsPage * PAGE_SIZE, rangeExperiments.length)}{" "}
+                      of {rangeExperiments.length} runs
+                    </span>
+                    <div className="pagination-actions">
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={runsPage <= 1}
+                        onClick={() =>
+                          setRunsPage((page) => Math.max(1, page - 1))
+                        }
+                      >
+                        Previous
+                      </Button>
+                      <span className="mono">
+                        Page {runsPage} of{" "}
+                        {Math.ceil(rangeExperiments.length / PAGE_SIZE)}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={
+                          runsPage >=
+                          Math.ceil(rangeExperiments.length / PAGE_SIZE)
+                        }
+                        onClick={() =>
+                          setRunsPage((page) =>
+                            Math.min(
+                              Math.ceil(rangeExperiments.length / PAGE_SIZE),
+                              page + 1,
+                            ),
+                          )
+                        }
+                      >
+                        Next
+                      </Button>
+                    </div>
+                  </div>
+                )}
             </section>
           )}
         </>
@@ -1013,59 +1120,115 @@ export function Discovery({
                       </tr>
                     </thead>
                     <tbody>
-                      {storedTrades.rows.map((trade, index) => (
-                        <tr
-                          key={index}
-                          className={
-                            index === selectedTradeIndex
-                              ? "selected-row"
-                              : undefined
-                          }
-                        >
-                          <td>
-                            <button
-                              type="button"
-                              className="experiment-select"
-                              aria-label={`Select trade ${index + 1}`}
-                              aria-pressed={index === selectedTradeIndex}
-                              onClick={() => setSelectedTradeIndex(index)}
-                            >
-                              {String(index + 1).padStart(2, "0")}
-                              {index === selectedTradeIndex
-                                ? " · Selected"
-                                : ""}
-                            </button>
-                          </td>
-                          <td>{trade.side}</td>
-                          <td>
-                            {new Date(trade.entry_time).toLocaleString(
-                              "en-US",
-                              { timeZone: "UTC" },
-                            )}{" "}
-                            UTC · {formatNumber(trade.entry_price)}
-                          </td>
-                          <td>
-                            {new Date(trade.exit_time).toLocaleString("en-US", {
-                              timeZone: "UTC",
-                            })}{" "}
-                            UTC · {formatNumber(trade.exit_price)}
-                          </td>
-                          <td>{formatMoney(trade.pnl)}</td>
-                          <td>
-                            {index === selectedTradeIndex && (
-                              <button
-                                type="button"
-                                className="button"
-                                onClick={viewTrade}
+                      {(() => {
+                        const pageStart = (tradesPage - 1) * PAGE_SIZE;
+                        return storedTrades.rows
+                          .slice(pageStart, pageStart + PAGE_SIZE)
+                          .map((trade, offset) => {
+                            const index = pageStart + offset;
+                            return (
+                              <tr
+                                key={index}
+                                className={
+                                  index === selectedTradeIndex
+                                    ? "selected-row"
+                                    : undefined
+                                }
                               >
-                                View on Realtime
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
+                                <td>
+                                  <button
+                                    type="button"
+                                    className="experiment-select"
+                                    aria-label={`Select trade ${index + 1}`}
+                                    aria-pressed={index === selectedTradeIndex}
+                                    onClick={() => setSelectedTradeIndex(index)}
+                                  >
+                                    {String(index + 1).padStart(2, "0")}
+                                    {index === selectedTradeIndex
+                                      ? " · Selected"
+                                      : ""}
+                                  </button>
+                                </td>
+                                <td>{trade.side}</td>
+                                <td>
+                                  {new Date(trade.entry_time).toLocaleString(
+                                    "en-US",
+                                    { timeZone: "UTC" },
+                                  )}{" "}
+                                  UTC · {formatNumber(trade.entry_price)}
+                                </td>
+                                <td>
+                                  {new Date(trade.exit_time).toLocaleString(
+                                    "en-US",
+                                    { timeZone: "UTC" },
+                                  )}{" "}
+                                  UTC · {formatNumber(trade.exit_price)}
+                                </td>
+                                <td>{formatMoney(trade.pnl)}</td>
+                                <td>
+                                  {index === selectedTradeIndex && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      onClick={viewTrade}
+                                    >
+                                      View on Realtime
+                                    </Button>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          });
+                      })()}
                     </tbody>
                   </table>
+                </div>
+              )}
+              {storedTrades.rows.length > PAGE_SIZE && (
+                <div
+                  className="pagination-bar"
+                  role="navigation"
+                  aria-label="Trades pagination"
+                >
+                  <span className="mono">
+                    Showing {(tradesPage - 1) * PAGE_SIZE + 1}–
+                    {Math.min(tradesPage * PAGE_SIZE, storedTrades.rows.length)}{" "}
+                    of {storedTrades.rows.length} trades
+                  </span>
+                  <div className="pagination-actions">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={tradesPage <= 1}
+                      onClick={() =>
+                        setTradesPage((page) => Math.max(1, page - 1))
+                      }
+                    >
+                      Previous
+                    </Button>
+                    <span className="mono">
+                      Page {tradesPage} of{" "}
+                      {Math.ceil(storedTrades.rows.length / PAGE_SIZE)}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={
+                        tradesPage >=
+                        Math.ceil(storedTrades.rows.length / PAGE_SIZE)
+                      }
+                      onClick={() =>
+                        setTradesPage((page) =>
+                          Math.min(
+                            Math.ceil(storedTrades.rows.length / PAGE_SIZE),
+                            page + 1,
+                          ),
+                        )
+                      }
+                    >
+                      Next
+                    </Button>
+                  </div>
                 </div>
               )}
             </section>

@@ -3,28 +3,28 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-[var(--r-control)] text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[var(--accent)] focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-55",
+  "inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full text-[13px] font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-[#0052ff] focus-visible:outline-offset-2 disabled:pointer-events-none disabled:opacity-60",
   {
     variants: {
       variant: {
         default:
-          "border border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-2)]",
-        ink: "border border-[var(--text)] bg-[var(--text)] text-[var(--surface)] hover:opacity-90",
+          "border border-transparent bg-[#eef0f3] text-[#0a0b0d] hover:bg-[#dee1e6]",
+        ink: "border border-[#0052ff] bg-[#0052ff] text-[#ffffff] hover:border-[#003ecc] hover:bg-[#003ecc] disabled:border-[#a8b8cc] disabled:bg-[#a8b8cc]",
         primary:
-          "border border-[var(--accent)] bg-[var(--accent)] text-[var(--accent-ink)] hover:opacity-90",
+          "border border-[#0052ff] bg-[#0052ff] text-[#ffffff] hover:border-[#003ecc] hover:bg-[#003ecc] disabled:border-[#a8b8cc] disabled:bg-[#a8b8cc]",
         outline:
-          "border border-[var(--border)] bg-transparent text-[var(--text)] hover:bg-[var(--surface-2)]",
+          "border border-[#dee1e6] bg-[#ffffff] text-[#0a0b0d] hover:bg-[#f7f7f7]",
         ghost:
-          "border border-transparent bg-transparent text-[var(--text-2)] hover:bg-[var(--surface-2)] hover:text-[var(--text)]",
+          "border border-transparent bg-transparent text-[#5b616e] hover:bg-[#eef0f3] hover:text-[#0a0b0d]",
         destructive:
-          "border border-[var(--negative)] bg-[var(--negative)] text-[var(--accent-ink)] hover:opacity-90",
-        link: "border-0 bg-transparent p-0 text-[var(--accent)] underline-offset-4 hover:underline",
+          "border border-[#cf202f] bg-[#cf202f] text-[#ffffff] hover:opacity-90",
+        link: "border-0 bg-transparent p-0 text-[#0052ff] underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-[30px] px-2.5 py-1",
-        sm: "h-[26px] px-2 py-0.5 text-xs",
-        lg: "h-9 px-3.5 text-sm",
-        icon: "h-[30px] w-[30px] p-0",
+        default: "h-9 px-4 py-1.5",
+        sm: "h-7 px-3 py-1 text-xs",
+        lg: "h-11 px-5 text-sm",
+        icon: "h-9 w-9 p-0",
       },
     },
     defaultVariants: {

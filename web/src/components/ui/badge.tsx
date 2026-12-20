@@ -3,20 +3,16 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const badgeVariants = cva(
-  "inline-flex items-center gap-1 rounded-[var(--r-control)] border px-2 py-0.5 font-[var(--mono)] text-[11px] font-medium leading-tight whitespace-nowrap",
+  "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-[var(--mono)] text-[11px] font-semibold leading-tight whitespace-nowrap tabular-nums",
   {
     variants: {
       variant: {
-        default:
-          "border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-2)]",
-        positive:
-          "border-[color-mix(in_srgb,var(--positive)_35%,transparent)] bg-[color-mix(in_srgb,var(--positive)_10%,transparent)] text-[var(--positive)]",
-        negative:
-          "border-[color-mix(in_srgb,var(--negative)_35%,transparent)] bg-[color-mix(in_srgb,var(--negative)_10%,transparent)] text-[var(--negative)]",
-        warning:
-          "border-[color-mix(in_srgb,var(--warning)_35%,transparent)] bg-[color-mix(in_srgb,var(--warning)_10%,transparent)] text-[var(--warning)]",
-        info: "border-[color-mix(in_srgb,var(--info)_35%,transparent)] bg-[color-mix(in_srgb,var(--info)_10%,transparent)] text-[var(--info)]",
-        ink: "border-[var(--text)] bg-[var(--text)] text-[var(--surface)]",
+        default: "border-transparent bg-[#eef0f3] text-[#0a0b0d]",
+        positive: "border-[#dee1e6] bg-[#ffffff] text-[#05b169]",
+        negative: "border-[#dee1e6] bg-[#ffffff] text-[#cf202f]",
+        warning: "border-[#dee1e6] bg-[#ffffff] text-[#9a6e00]",
+        info: "border-[#dee1e6] bg-[#ffffff] text-[#0052ff]",
+        ink: "border-[#0052ff] bg-[#0052ff] text-[#ffffff]",
       },
     },
     defaultVariants: {
