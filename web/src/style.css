@@ -26,7 +26,7 @@
   --r-panel: 16px;
   color-scheme: light;
 
-  /* shadcn/ui semantic tokens mapped to v0.2 drafting-paper palette */
+  /* shadcn/ui semantic tokens */
   --background: var(--bg);
   --foreground: var(--text);
   --card: var(--surface);
@@ -46,6 +46,27 @@
   --input: var(--border);
   --ring: var(--accent);
   --radius: var(--r-control);
+}
+
+:root.dark {
+  --bg: #0a0b0d;
+  --surface: #121417;
+  --surface-2: #16181c;
+  --surface-3: #1e2127;
+  --border: #262a33;
+  --border-strong: #383e4b;
+  --text: #ffffff;
+  --text-2: #a8acb3;
+  --text-3: #7c828a;
+  --accent: #0052ff;
+  --accent-active: #003ecc;
+  --accent-disabled: #2a3c66;
+  --accent-ink: #ffffff;
+  --positive: #05b169;
+  --negative: #cf202f;
+  --warning: #f4b000;
+  --info: #3b82f6;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -1447,6 +1468,33 @@ kbd {
   }
 }
 
+:root.dark .workspace-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+}
+
+:root.dark .chart-card:hover,
+:root.dark .metric-tile:hover {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
+}
+
+body,
+.command-bar,
+.chart-card,
+.workbench-pane,
+.metric-tile,
+.leaderboard-panel,
+.experiment-details,
+.backtest-controls,
+.discovery-context,
+.article-list,
+.reader,
+.inspector {
+  transition:
+    background-color 200ms ease,
+    color 200ms ease,
+    border-color 200ms ease;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1916,6 +1964,33 @@ kbd {
   transition:
     color 200ms ease,
     background-color 200ms ease,
+    border-color 200ms ease;
+}
+
+:root.dark .workspace-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+}
+
+:root.dark .chart-card:hover,
+:root.dark .metric-tile:hover {
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
+}
+
+body,
+.command-bar,
+.chart-card,
+.workbench-pane,
+.metric-tile,
+.leaderboard-panel,
+.experiment-details,
+.backtest-controls,
+.discovery-context,
+.article-list,
+.reader,
+.inspector {
+  transition:
+    background-color 200ms ease,
+    color 200ms ease,
     border-color 200ms ease;
 }
 

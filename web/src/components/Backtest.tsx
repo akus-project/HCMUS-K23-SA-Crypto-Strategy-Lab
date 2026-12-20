@@ -29,6 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from "./ui/table";
+import { useDocumentTheme } from "../lib/theme";
 
 type StrategyDefinitionOption = {
   strategy_id: string;
@@ -115,6 +116,7 @@ function definitionKey(item: StrategyDefinitionOption): string {
 }
 
 export function Backtest() {
+  const theme = useDocumentTheme();
   const [definitions, setDefinitions] = useState<StrategyDefinitionOption[]>(
     [],
   );
@@ -293,7 +295,7 @@ export function Backtest() {
         ? new ResizeObserver((entries) => {
             const width = entries[0]?.contentRect.width;
             if (width && width > 0) {
-              chart.applyOptions({ width });
+              chart.applyOptions?.({ width });
             }
           })
         : null;
@@ -308,6 +310,27 @@ export function Backtest() {
       markersRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return;
+    const isDark = theme === "dark";
+    chart.applyOptions?.({
+      layout: {
+        background: {
+          type: ColorType.Solid,
+          color: isDark ? "#121417" : "#ffffff",
+        },
+        textColor: isDark ? "#a8acb3" : "#5b616e",
+      },
+      grid: {
+        vertLines: { color: isDark ? "#1e2127" : "#eef0f3" },
+        horzLines: { color: isDark ? "#1e2127" : "#eef0f3" },
+      },
+      rightPriceScale: { borderColor: isDark ? "#262a33" : "#dee1e6" },
+      timeScale: { borderColor: isDark ? "#262a33" : "#dee1e6" },
+    });
+  }, [theme]);
 
   useEffect(() => {
     const series = seriesRef.current;

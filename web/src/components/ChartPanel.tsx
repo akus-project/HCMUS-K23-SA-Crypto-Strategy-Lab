@@ -38,6 +38,7 @@ import {
   type StoredTrade,
 } from "../market/marketData";
 import { Select } from "./ui/select";
+import { useDocumentTheme } from "../lib/theme";
 import {
   adjacentTracePageIndex,
   initialTracePageIndexes,
@@ -241,6 +242,7 @@ export function ChartPanel({
   onSymbolChange,
   onTimeframeChange,
 }: ChartPanelProps) {
+  const theme = useDocumentTheme();
   const titleId = `chart-${chart.id}-title`;
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -710,6 +712,31 @@ export function ChartPanel({
       renderedCandlesRef.current = [];
     };
   }, []);
+
+  useEffect(() => {
+    const instance = chartRef.current;
+    if (!instance) return;
+    const isDark = theme === "dark";
+    instance.applyOptions?.({
+      layout: {
+        background: {
+          type: ColorType.Solid,
+          color: isDark ? "#121417" : "#ffffff",
+        },
+        textColor: isDark ? "#a8acb3" : "#5b616e",
+      },
+      grid: {
+        vertLines: { color: isDark ? "#1e2127" : "#eef0f3" },
+        horzLines: { color: isDark ? "#1e2127" : "#eef0f3" },
+      },
+      rightPriceScale: { borderColor: isDark ? "#262a33" : "#dee1e6" },
+      timeScale: { borderColor: isDark ? "#262a33" : "#dee1e6" },
+      crosshair: {
+        vertLine: { color: isDark ? "#383e4b" : "#c7ccd4" },
+        horzLine: { color: isDark ? "#383e4b" : "#c7ccd4" },
+      },
+    });
+  }, [theme]);
 
   useEffect(() => {
     const candleSeries = candleSeriesRef.current;

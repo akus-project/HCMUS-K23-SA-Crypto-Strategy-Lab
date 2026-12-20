@@ -6,6 +6,8 @@ import {
   useState,
 } from "react";
 
+import { Moon, Sun } from "lucide-react";
+
 import { Backtest } from "./components/Backtest";
 import { ChartPanel } from "./components/ChartPanel";
 import { Discovery } from "./components/Discovery";
@@ -15,6 +17,7 @@ import { Badge } from "./components/ui/badge";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { Separator } from "./components/ui/separator";
+import { useTheme } from "./lib/theme";
 import {
   DEFAULT_CHART_CONTEXTS,
   isSupportedSymbol,
@@ -100,6 +103,7 @@ function workspaceFromHash(): Workspace {
 }
 
 export function App() {
+  const { theme, toggleTheme } = useTheme();
   const [activeView, setActiveView] = useState(workspaceFromHash);
   const [charts, setCharts] = useState<ChartContext[]>(() =>
     DEFAULT_CHART_CONTEXTS.map((chart) => ({ ...chart })),
@@ -588,6 +592,21 @@ export function App() {
           >
             {feedConnected ? "Feed connected" : "Feed disconnected"}
           </Badge>
+          <Button
+            type="button"
+            variant="default"
+            size="icon"
+            aria-label={
+              theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+            }
+            onClick={toggleTheme}
+          >
+            {theme === "dark" ? (
+              <Sun className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4" aria-hidden="true" />
+            )}
+          </Button>
         </header>
 
         {activeView === "news" ? (

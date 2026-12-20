@@ -93,6 +93,28 @@ beforeEach(() => {
 });
 
 describe("realtime dashboard", () => {
+  it("toggles between light and dark mode and persists the choice", () => {
+    window.localStorage.removeItem("csl-theme");
+    document.documentElement.classList.remove("dark");
+    document.documentElement.removeAttribute("data-theme");
+    render(<App />);
+
+    const toggle = screen.getByRole("button", { name: "Switch to dark mode" });
+    fireEvent.click(toggle);
+    expect(document.documentElement).toHaveClass("dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(window.localStorage.getItem("csl-theme")).toBe("dark");
+    expect(
+      screen.getByRole("button", { name: "Switch to light mode" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Switch to light mode" }),
+    );
+    expect(document.documentElement).not.toHaveClass("dark");
+    expect(window.localStorage.getItem("csl-theme")).toBe("light");
+  });
+
   it("opens News through the navigation bar and preserves independent chart selections", async () => {
     render(<App />);
     fireEvent.change(getSymbolSelect(1), { target: { value: "ETHUSDT" } });
