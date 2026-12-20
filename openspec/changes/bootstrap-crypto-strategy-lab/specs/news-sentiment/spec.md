@@ -136,7 +136,8 @@ or backtests.
 ### Requirement: Stored news reads
 
 The system SHALL expose stored news for BTCUSDT or ETHUSDT without invoking collection or
-inference, defaulting to BTCUSDT over the most recent hour. The response SHALL include full-window
+inference. The read route accepts a positive window in seconds and defaults to the most recent
+hour; the News workspace requests 24 hours. The response SHALL include full-window
 article and unclassified counts and the latest eligible crawl time. Classification SHALL be
 absent explicitly when no result exists for the pinned model and mapping.
 
@@ -155,7 +156,7 @@ absent explicitly when no result exists for the pinned model and mapping.
 
 #### Scenario: Publication and crawl cutoffs
 
-- **GIVEN** the recent-hour context ending at time `T`
+- **GIVEN** the requested-window context ending at time `T`
 - **WHEN** an article was published at or before `T - 1 hour`, after `T`, or first crawled after `T`
 - **THEN** it is excluded from the list and its full-window counts
 
@@ -173,7 +174,7 @@ absent explicitly when no result exists for the pinned model and mapping.
 
 ### Requirement: News workspace
 
-The News workspace SHALL show its BTCUSDT recent-hour context, stored article list and reader,
+The News workspace SHALL show its BTCUSDT 24-hour context, stored article list and reader,
 classification filters with full-window counts, and classified percentages. Unclassified articles
 SHALL have a separate count and SHALL NOT receive an invented score or confidence. Capped lists
 SHALL disclose their size relative to the full window. Classification direction and confidence
