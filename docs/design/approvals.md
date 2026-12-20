@@ -2,8 +2,18 @@
 
 The full UI gate is open for the version and revisions recorded below.
 
-Current status: **approved** — UI v0.2 and its listed revisions approved on 2026-12-13
-Current implementation target: **UI v0.2**
+Current status: **approved** — Coinbase design system + UI enhancement approved on 2026-12-20
+Current implementation target: **Coinbase design system (Light / Dark) on UI v0.2 structure**
+
+## Approval on 2026-12-20
+
+- Approved by: Repository owner (explicit in-chat requests).
+- Scope:
+  - Adopt Tailwind CSS v4, shadcn/ui primitives (`web/src/components/ui/`), and `lucide-react` icons in `web/`.
+  - Apply the Coinbase institutional design system documented in [Coinbase design](coinbase-design.md) (`#ffffff` / `#f7f7f7` light surfaces, `#0a0b0d` / `#121417` dark mode surfaces, `#0052ff` Coinbase Blue accent, `#05b169` / `#cf202f` semantic trading colors, `Inter` + tabular `JetBrains Mono`, pill CTAs, and `16px` rounded cards with `20px` spacing).
+  - Add persistent Light / Dark mode toggle (`csl-theme` in `localStorage` + `prefers-color-scheme` fallback) with dynamic Lightweight Charts re-theming.
+  - Enable natural vertical page scrolling, sliding active tab/sub-tab underlines, slower page/modal fade transitions, standalone **Backtest** workspace (`#backtest`), and client-side pagination on **Runs in range** and **Experiment details** trades; remove the secondary context bar and `"Go to workspace"` header button.
+- Historical v0.2 and v0.1 records are retained below.
 
 ## Approval on 2026-12-13
 

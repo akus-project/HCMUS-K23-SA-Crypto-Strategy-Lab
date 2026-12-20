@@ -32,9 +32,8 @@ This runtime view places the proposed libraries in the browser, API, worker, and
 | Observability | Python logging and prometheus-client | Structured correlation IDs, queue/ingestion/model metrics, health/readiness |
 | Verification | pytest, pytest-asyncio, Ruff, mypy, Import Linter | Behavior, async flows, typing, lint, and module boundaries |
 
-- These dependencies are planned; they are not installed or pinned.
-- shadcn/ui copies component source; record actual imports and dependencies when scaffolded.
-- Approved mockup: `docs/design/mockups/crypto-strategy-lab-v0.2.html`; tokens and approval are under `docs/design/`. Library choice does not authorize UI changes.
+- Frontend UI dependencies (`tailwindcss`, `@tailwindcss/vite`, `lucide-react`, `clsx`, `tailwind-merge`, `class-variance-authority`) are installed and pinned in `web/package.json`; copied shadcn/ui primitives live under `web/src/components/ui/` (`badge`, `button`, `card`, `input`, `select`, `separator`, `table`).
+- Visual design system: `docs/design/coinbase-design.md` (with Light/Dark mode tokens) layered onto the `docs/design/mockups/crypto-strategy-lab-v0.2.html` workspace structure; approvals are recorded in `docs/design/approvals.md`.
 
 ## Runtime and Durable Work
 

@@ -1,8 +1,7 @@
 # Product design
 
-Start with the [product mockup](mockups/crypto-strategy-lab-v0.2.html) and
-[approval record](approvals.md). UI v0.2 revisions remain `changes-requested` for
-production implementation; the owner separately authorized merging the design PR.
+Start with the [Coinbase design system](coinbase-design.md) (current visual tokens, Light/Dark palette, and components), the [product mockup](mockups/crypto-strategy-lab-v0.2.html) (workspace structure), and the
+[approval record](approvals.md).
 
 | Directory | Contents |
 |---|---|

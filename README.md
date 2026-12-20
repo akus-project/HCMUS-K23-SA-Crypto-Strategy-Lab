@@ -4,7 +4,7 @@ Crypto Strategy Lab is a proposed single-user research dashboard for live crypto
 
 Start with the [product and architecture documentation hub](docs/README.md). It links the diagrams, approved UI, OpenSpec requirements, and architectural decisions in reading order.
 
-**Status:** The core MVP (`bootstrap-crypto-strategy-lab`) is implemented and archived: Python/FastAPI API and worker, PostgreSQL with Alembic migrations and least-privilege roles, seven CI quality gates, live Binance ingestion, backtesting, bounded random search, leaderboard, stored news/sentiment, and the approved UI v0.2 dashboard (Realtime four-chart view, Discovery Build & run workbench and leaderboard, and News). Remaining work focuses on live Azure AKS deployment verification and approved deferrals (runtime FinBERT inference packaging).
+**Status:** The core MVP (`bootstrap-crypto-strategy-lab`) is implemented and archived: Python/FastAPI API and worker, PostgreSQL with Alembic migrations and least-privilege roles, seven CI quality gates, live Binance ingestion, backtesting, bounded random search, leaderboard, stored news/sentiment, and the Coinbase-styled Light/Dark UI (Realtime four-chart view, Discovery Build & run workbench, leaderboard, runs in range, standalone Backtest view, and News, built with Tailwind CSS v4, shadcn/ui, and Lucide icons). Remaining work focuses on live Azure AKS deployment verification and approved deferrals (runtime FinBERT inference packaging).
 
 ## Developer setup
 
@@ -27,3 +27,11 @@ COMPOSE_PROJECT_NAME=csl-validation HOST_BIND_IP=127.0.0.2 make validate
 This keeps the default service URLs unchanged for normal setup while giving the validation stack separate containers, volumes, and host bindings. Use the same `COMPOSE_PROJECT_NAME` with `make down` to remove only that stack.
 
 In WSL, keep the checkout under the Linux filesystem (for example, `~/src/HCMUS-K23-SA-Crypto-Strategy-Lab`) rather than `/mnt/<drive>`. The full recursive Make workflow is verified there; this environment loses Make's working directory when the checkout is on DrvFS.
+
+On Windows PowerShell (with Docker Desktop running PostgreSQL and `backend\.venv` + `web\node_modules` installed), you can launch PostgreSQL, the FastAPI server (`SelectorEventLoop`), the Python worker, and the Vite dev server together via:
+
+```powershell
+.\scripts\dev.ps1
+# Or skip db-bootstrap if migrations are already initialized:
+.\scripts\dev.ps1 -SkipBootstrap
+```
