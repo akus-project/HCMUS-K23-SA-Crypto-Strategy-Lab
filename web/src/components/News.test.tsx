@@ -47,7 +47,7 @@ const articles = [
 }));
 const news = {
   coin: "BTCUSDT",
-  window_seconds: 3600,
+  window_seconds: 86400,
   as_of_time: "2026-12-16T12:00:00Z",
   total_count: 3,
   unclassified_count: 1,
@@ -56,7 +56,7 @@ const news = {
 };
 const snapshot = {
   coin: "BTCUSDT",
-  window_seconds: 3600,
+  window_seconds: 86400,
   as_of_time: "2026-12-16T12:00:00Z",
   created_at: "2026-12-16T12:00:00Z",
   score: 0.1,
@@ -87,6 +87,19 @@ beforeEach(() => {
   );
 });
 afterEach(() => vi.unstubAllGlobals());
+
+it("requests and displays the 24-hour news window", async () => {
+  render(<News />);
+  await screen.findByRole("article", { name: "Article" });
+  expect(vi.mocked(fetch).mock.calls.map(([input]) => String(input))).toEqual(
+    expect.arrayContaining([
+      "/api/news?coin=BTCUSDT&limit=50&window=86400",
+      "/api/sentiment?coin=BTCUSDT&window=86400",
+    ]),
+  );
+  expect(screen.getByText("BTCUSDT, 24h window")).toBeVisible();
+  expect(screen.getByText(/full 24h window/)).toBeVisible();
+});
 
 it("shows stored articles, signed scores, confidence, and pinned snapshot provenance", async () => {
   render(<News />);

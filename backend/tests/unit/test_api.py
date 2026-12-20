@@ -25,6 +25,8 @@ async def test_news_reads_report_database_failure_without_fabricated_data(
         ("/api/news", {"coin": "XRPUSDT"}),
         ("/api/news", {"limit": 0}),
         ("/api/news", {"limit": 101}),
+        ("/api/news", {"window": 0}),
+        ("/api/news", {"window": -1}),
         ("/api/sentiment", {"window": 0}),
         ("/api/sentiment/distribution", {"window": -1}),
     ],

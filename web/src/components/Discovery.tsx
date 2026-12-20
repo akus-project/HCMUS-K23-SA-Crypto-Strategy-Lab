@@ -4,8 +4,13 @@ import { readJson } from "../api";
 import {
   isSupportedSymbol,
   isSupportedTimeframe,
+  type SupportedTimeframe,
 } from "../market/chartContext";
-import type { SelectedTrade, StoredTrade } from "../market/marketData";
+import {
+  lastCandleOpen,
+  type SelectedTrade,
+  type StoredTrade,
+} from "../market/marketData";
 import type { TraceIdentity } from "../market/traceData";
 
 type SortMetric =
@@ -55,20 +60,6 @@ type ExperimentDetails = {
 
 const DEFAULT_START = "2026-01-01";
 const DEFAULT_END = "2026-03-31";
-const CANDLE_MINUTES: Record<string, number> = {
-  "5m": 5,
-  "15m": 15,
-  "1h": 60,
-  "4h": 240,
-};
-
-function lastCandleOpen(date: string, timeframe: string) {
-  const nextMidnight = new Date(`${date}T00:00:00.000Z`);
-  nextMidnight.setUTCDate(nextMidnight.getUTCDate() + 1);
-  return new Date(
-    nextMidnight.getTime() - CANDLE_MINUTES[timeframe] * 60_000,
-  ).toISOString();
-}
 
 function formatPercent(value: number | null) {
   return value === null ? "—" : `${(value * 100).toFixed(1)}%`;
@@ -114,7 +105,7 @@ export function Discovery({
   onViewTrace,
 }: DiscoveryProps) {
   const [symbol, setSymbol] = useState("BTCUSDT");
-  const [timeframe, setTimeframe] = useState("5m");
+  const [timeframe, setTimeframe] = useState<SupportedTimeframe>("5m");
   const [start, setStart] = useState(DEFAULT_START);
   const [end, setEnd] = useState(DEFAULT_END);
   const [sortBy, setSortBy] = useState<SortMetric>("score");
@@ -445,7 +436,7 @@ export function Discovery({
             value={timeframe}
             onChange={(event) => {
               selectExperiment(null);
-              setTimeframe(event.target.value);
+              setTimeframe(event.target.value as SupportedTimeframe);
             }}
           >
             <option>5m</option>

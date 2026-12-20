@@ -66,6 +66,48 @@ describe("same-origin API routing", () => {
     expect(received).toHaveLength(3);
   });
 
+  it("forwards experiment creation without opening other experiment writes", async () => {
+    const received = [];
+    const api = createHttpServer((request, response) => {
+      received.push({
+        method: request.method,
+        url: request.url,
+        contentType: request.headers["content-type"],
+      });
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end('{"id":"experiment-id"}');
+    });
+    const apiPort = await listen(api);
+    const webPort = await listen(
+      createWebServer(`http://127.0.0.1:${apiPort}`),
+    );
+
+    const created = await fetch(`http://127.0.0.1:${webPort}/api/experiments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ symbol: "BTCUSDT" }),
+    });
+    const collectionRead = await fetch(
+      `http://127.0.0.1:${webPort}/api/experiments`,
+    );
+    const unrelatedWrite = await fetch(
+      `http://127.0.0.1:${webPort}/api/experiments/fixture-id`,
+      { method: "POST" },
+    );
+
+    expect(created.status).toBe(200);
+    expect(await created.json()).toEqual({ id: "experiment-id" });
+    expect(collectionRead.status).toBe(405);
+    expect(unrelatedWrite.status).toBe(405);
+    expect(received).toEqual([
+      {
+        method: "POST",
+        url: "/api/experiments",
+        contentType: "application/json",
+      },
+    ]);
+  });
+
   it("forwards candle history through the API service", async () => {
     let received;
     const api = createHttpServer((request, response) => {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { Backtest } from "./components/Backtest";
 import { ChartPanel } from "./components/ChartPanel";
 import { Discovery } from "./components/Discovery";
 import { Icon } from "./components/Icon";
@@ -78,10 +79,11 @@ function traceCandleCount(identity: TraceIdentity): number {
   );
 }
 
-type Workspace = "realtime" | "discovery" | "news";
+type Workspace = "realtime" | "discovery" | "backtest" | "news";
 
 function workspaceFromHash(): Workspace {
   if (window.location.hash.startsWith("#news")) return "news";
+  if (window.location.hash.startsWith("#backtest")) return "backtest";
   return window.location.hash.startsWith("#discovery")
     ? "discovery"
     : "realtime";
@@ -528,7 +530,12 @@ export function App() {
             >
               <Icon name="spark" /> Discovery
             </button>
-            <button className="mode" type="button" disabled>
+            <button
+              className={`mode${activeView === "backtest" ? " active" : ""}`}
+              type="button"
+              aria-current={activeView === "backtest" ? "page" : undefined}
+              onClick={() => navigateTo("backtest")}
+            >
               <Icon name="bars" /> Backtest
             </button>
             <button
@@ -559,19 +566,23 @@ export function App() {
               ? "Realtime"
               : activeView === "news"
                 ? "News"
-                : "Discovery"}
+                : activeView === "backtest"
+                  ? "Backtest"
+                  : "Discovery"}
           </strong>
           <span>
             {activeView === "realtime"
               ? "Four independent market contexts"
               : activeView === "news"
-                ? "BTCUSDT · recent 1h sentiment"
-                : "Completed experiments · context filters below"}
+                ? "BTCUSDT · recent 24h sentiment"
+                : activeView === "backtest"
+                  ? "Stored strategies · real historical experiments"
+                  : "Completed experiments · context filters below"}
           </span>
           <button
             type="button"
             ref={detailsTrigger}
-            hidden={activeView === "news"}
+            hidden={activeView === "news" || activeView === "backtest"}
             aria-haspopup="dialog"
             onClick={() => detailsDialog.current?.showModal()}
           >
@@ -581,6 +592,8 @@ export function App() {
 
         {activeView === "news" ? (
           <News />
+        ) : activeView === "backtest" ? (
+          <Backtest />
         ) : activeView === "discovery" ? (
           <Discovery
             onClearTrade={clearTrade}
@@ -900,7 +913,7 @@ export function App() {
           value={commandFilter}
           onChange={(event) => setCommandFilter(event.target.value)}
         />
-        {(["Realtime", "Discovery", "News"] as const)
+        {(["Realtime", "Discovery", "Backtest", "News"] as const)
           .filter((view) =>
             view.toLowerCase().includes(commandFilter.toLowerCase()),
           )
@@ -916,14 +929,16 @@ export function App() {
                     ? "realtime"
                     : view === "News"
                       ? "news"
-                      : "discovery",
+                      : view === "Backtest"
+                        ? "backtest"
+                        : "discovery",
                 );
               }}
             >
               {view}
             </button>
           ))}
-        {!["realtime", "discovery", "news"].some((view) =>
+        {!["realtime", "discovery", "backtest", "news"].some((view) =>
           view.includes(commandFilter.toLowerCase()),
         ) && <p role="status">No matching workspace.</p>}
       </dialog>

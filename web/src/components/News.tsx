@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { readJson } from "../api";
 
+const NEWS_WINDOW_SECONDS = 86400;
+
 type Label = "POSITIVE" | "NEUTRAL" | "NEGATIVE";
 type Filter = "all" | Label | "unclassified";
 interface Classification {
@@ -80,11 +82,11 @@ export function News() {
     setError(null);
     setData(null);
     void Promise.all([
-      fetch("/api/news?coin=BTCUSDT&limit=50", {
+      fetch(`/api/news?coin=BTCUSDT&limit=50&window=${NEWS_WINDOW_SECONDS}`, {
         signal: controller.signal,
         cache: "no-store",
       }).then(readJson<NewsWindow>),
-      fetch("/api/sentiment?coin=BTCUSDT&window=3600", {
+      fetch(`/api/sentiment?coin=BTCUSDT&window=${NEWS_WINDOW_SECONDS}`, {
         signal: controller.signal,
         cache: "no-store",
       }).then(readJson<Snapshot>),
@@ -166,7 +168,7 @@ export function News() {
       <div className="view-heading">
         <h1>News</h1>
         <div className="news-context">
-          <span>BTCUSDT, 1h window</span>
+          <span>BTCUSDT, 24h window</span>
           <button
             type="button"
             ref={pipelineTrigger}
@@ -225,7 +227,7 @@ export function News() {
             </div>
           </div>
           <p className="news-scope">
-            Percentages cover classified articles in the full 1h window.{" "}
+            Percentages cover classified articles in the full 24h window.{" "}
             {data.news.items.length < data.news.total_count &&
               `Showing the ${data.news.items.length} most recent of ${data.news.total_count} stored articles.`}
           </p>

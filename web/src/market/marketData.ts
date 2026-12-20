@@ -46,6 +46,17 @@ export const TIMEFRAME_MILLISECONDS: Record<SupportedTimeframe, number> = {
 
 export const HISTORY_CANDLE_COUNT = 20;
 
+export function lastCandleOpen(
+  date: string,
+  timeframe: SupportedTimeframe,
+): string {
+  const nextMidnight = new Date(`${date}T00:00:00.000Z`);
+  nextMidnight.setUTCDate(nextMidnight.getUTCDate() + 1);
+  return new Date(
+    nextMidnight.getTime() - TIMEFRAME_MILLISECONDS[timeframe],
+  ).toISOString();
+}
+
 export function historyUrl(
   symbol: SupportedSymbol,
   timeframe: SupportedTimeframe,

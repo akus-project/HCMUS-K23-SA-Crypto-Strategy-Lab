@@ -26,6 +26,13 @@ Current implementation target: **UI v0.2**
   [the trace API design](review/historical-overlay-trace-api-contract.md).
   No second overlay API or replay in the experiment-detail handler is introduced.
 
+### News 24-hour real-data window — approved 2026-12-20
+
+- Approved by: Repository owner (in-chat response: "Use 24 hours").
+- Scope: the News workspace requests and displays a 24-hour window. Stored articles retain
+  their actual publication times and remain explicitly unclassified when the model is unavailable.
+- Mockup: the existing UI v0.2 artifact with the News window label updated to 24h.
+
 The dated decisions below are historical records of their original approval scope.
 
 On 2026-12-10, the owner explicitly requested design-folder cleanup and merging PR #22

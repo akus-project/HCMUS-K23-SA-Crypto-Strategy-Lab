@@ -115,6 +115,16 @@ describe("realtime dashboard", () => {
     expect(getSymbolSelect(1)).toHaveValue("ETHUSDT");
   });
 
+  it("opens the Backtest workspace from its navigation tab", async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: "Backtest" }));
+
+    expect(window.location.hash).toBe("#backtest");
+    expect(
+      await screen.findByRole("heading", { name: "Backtest", level: 1 }),
+    ).toBeVisible();
+  });
+
   it("uses one workspace navigation and opens a filtered command dialog by keyboard", () => {
     render(<App />);
 

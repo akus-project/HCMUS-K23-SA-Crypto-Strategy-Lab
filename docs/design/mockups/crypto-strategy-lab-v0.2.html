@@ -852,7 +852,7 @@
               <p class="sr-only">Published context and point-in-time sentiment for the selected coin.</p>
             </div>
             <div class="workspace-actions">
-              <span class="context-value">BTCUSDT, 1h window</span>
+              <span class="context-value">BTCUSDT, 24h window</span>
               <button class="btn btn-secondary" type="button" id="pipelineButton" aria-expanded="false" aria-controls="pipelineDrawer">Pipeline</button>
             </div>
           </div>
@@ -1293,7 +1293,7 @@
       function setView(view) {
         if (!views.includes(view)) return;
         document.body.dataset.view = view;
-        document.querySelector(".context-range").textContent = view === "realtime" ? "5m–4h" : view === "news" ? "1h window" : "5m";
+        document.querySelector(".context-range").textContent = view === "realtime" ? "5m–4h" : view === "news" ? "24h window" : "5m";
         if (view === "news" || view === "discovery") {
           document.getElementById("contextDetails").hidden = true;
           document.getElementById("detailsToggle").setAttribute("aria-expanded", "false");

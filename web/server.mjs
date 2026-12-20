@@ -36,7 +36,9 @@ export function createWebServer(
       /^\/api\/experiments\/[A-Za-z0-9-]+\/trace(?:\/pages\/\d+)?$/.test(
         pathname,
       );
+    const experimentWrite = pathname === "/api/experiments";
     const allowedApiRead =
+      experimentWrite ||
       pathname === "/api/candles" ||
       pathname === "/api/leaderboard" ||
       pathname === "/api/news" ||
@@ -45,7 +47,11 @@ export function createWebServer(
       /^\/api\/experiments\/[A-Za-z0-9-]+(?:\/trades)?$/.test(pathname) ||
       traceRead;
     if (pathname.startsWith("/api/") && allowedApiRead) {
-      const allowedMethods = traceRequest ? ["GET", "POST"] : ["GET"];
+      const allowedMethods = traceRequest
+        ? ["GET", "POST"]
+        : experimentWrite
+          ? ["POST"]
+          : ["GET"];
       if (!allowedMethods.includes(request.method)) {
         response.writeHead(405, { Allow: allowedMethods.join(", ") }).end();
         return;
@@ -54,7 +60,15 @@ export function createWebServer(
         new URL(`${incomingUrl.pathname}${incomingUrl.search}`, api),
         {
           method: request.method,
-          headers: { accept: request.headers.accept ?? "*/*" },
+          headers: {
+            accept: request.headers.accept ?? "*/*",
+            ...(experimentWrite
+              ? {
+                  "content-type":
+                    request.headers["content-type"] ?? "application/json",
+                }
+              : {}),
+          },
         },
         (upstreamResponse) => {
           response.writeHead(
@@ -69,11 +83,14 @@ export function createWebServer(
           upstreamResponse.pipe(response);
         },
       );
-      const timeout = setTimeout(() => {
-        const error = new Error("API request timed out");
-        error.code = "ETIMEDOUT";
-        upstream.destroy(error);
-      }, UPSTREAM_TIMEOUT_MS);
+      const timeout = setTimeout(
+        () => {
+          const error = new Error("API request timed out");
+          error.code = "ETIMEDOUT";
+          upstream.destroy(error);
+        },
+        experimentWrite ? 120_000 : UPSTREAM_TIMEOUT_MS,
+      );
       timeout.unref();
       upstream.on("error", (error) => {
         clearTimeout(timeout);

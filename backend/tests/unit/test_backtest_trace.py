@@ -311,4 +311,12 @@ def test_observer_replay_uses_immutable_shared_history_prefixes() -> None:
         fees_bps=0,
         slippage_bps=0,
     )
-    assert all(type(context.candles) is tuple for context in ordinary_strategy.contexts)
+    ordinary_shared_history = getattr(ordinary_strategy.contexts[0].candles, "_source", None)
+    assert ordinary_shared_history is not None, (
+        "ordinary replay should also share append-only prefix storage"
+    )
+    assert all(
+        getattr(context.candles, "_source", None) is ordinary_shared_history
+        for context in ordinary_strategy.contexts
+    )
+    assert [len(context.candles) for context in ordinary_strategy.contexts] == [1, 2, 3, 4]

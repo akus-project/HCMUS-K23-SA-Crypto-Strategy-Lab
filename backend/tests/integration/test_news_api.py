@@ -101,6 +101,11 @@ async def test_news_reads_preserve_window_counts_order_and_nullable_classificati
             assert articles[0]["sentiment"]["confidence"] == pytest.approx(0.8)
             assert articles[2]["sentiment"] is None
 
+            response = await client.get("/api/news", params={"window": 1800})
+            assert response.status_code == 200
+            assert response.json()["window_seconds"] == 1800
+            assert response.json()["total_count"] == 2
+
             response = await client.get("/api/sentiment")
             assert response.status_code == 200
             snapshot = response.json()

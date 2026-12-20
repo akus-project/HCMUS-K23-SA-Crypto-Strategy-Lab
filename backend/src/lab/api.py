@@ -133,6 +133,7 @@ class ExperimentRequest(BaseModel):
 async def news(
     coin: Literal["BTCUSDT", "ETHUSDT"] = "BTCUSDT",
     limit: int = Query(default=50, ge=1, le=100),
+    window: int = Query(default=3600, gt=0),
 ) -> dict[str, object]:
     now = datetime.now(UTC)
     try:
@@ -140,14 +141,14 @@ async def news(
             items, total, unclassified, last_crawl = await NewsRepository(connection).read_window(
                 coin=coin,
                 as_of_time=now,
-                window_seconds=3600,
+                window_seconds=window,
                 limit=limit,
                 model_version=FINBERT_MODEL_VERSION,
                 score_mapping_version=SCORE_MAPPING_VERSION,
             )
         return {
             "coin": coin,
-            "window_seconds": 3600,
+            "window_seconds": window,
             "as_of_time": now,
             "total_count": total,
             "unclassified_count": unclassified,
@@ -252,14 +253,15 @@ async def create_experiment(request: ExperimentRequest) -> dict[str, object]:
             strategy = await StrategyDefinitionResolver(definitions, strategy_registry).resolve(
                 request.strategy_definition_id, request.strategy_version
             )
-            result = simulate(
+            result = await run_in_threadpool(
+                simulate,
                 candles,
                 strategy,
                 initial_equity=request.initial_equity,
                 fees_bps=request.fees_bps,
                 slippage_bps=request.slippage_bps,
             )
-            metrics = evaluate(result, timeframe=request.timeframe)
+            metrics = await run_in_threadpool(evaluate, result, timeframe=request.timeframe)
             inputs = ExperimentInput(
                 request.symbol,
                 request.timeframe,
