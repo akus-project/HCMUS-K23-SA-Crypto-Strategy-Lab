@@ -64,6 +64,10 @@ async def serve_worker_health(
 ) -> AsyncIterator[None]:
     import asyncio
 
+    if not hasattr(asyncio, "start_unix_server"):
+        yield
+        return
+
     async def respond(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
             writer.write(b"ready\n" if health.ready() else b"not_ready\n")
@@ -104,6 +108,8 @@ async def serve_worker_health(
 
 
 def probe_worker_health(*, live: bool = False, path: Path = SOCKET_PATH) -> bool:
+    if not hasattr(socket, "AF_UNIX"):
+        return False
     deadline = monotonic() + PROBE_TIMEOUT_SECONDS
     try:
         with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:

@@ -48,7 +48,13 @@ async def run() -> None:
         stop.set()
 
     for shutdown_signal in (signal.SIGINT, signal.SIGTERM):
-        loop.add_signal_handler(shutdown_signal, request_stop)
+        try:
+            loop.add_signal_handler(shutdown_signal, request_stop)
+        except NotImplementedError:
+            signal.signal(
+                shutdown_signal,
+                lambda _signum, _frame: loop.call_soon_threadsafe(request_stop),
+            )
     worker_id = f"{socket.gethostname()}:{os.getpid()}:{uuid4()}"
     logger.info("worker_started", extra={"worker_id": worker_id})
     async with (
@@ -291,6 +297,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.check or args.check_live:
         raise SystemExit(0 if probe_worker_health(live=args.check_live) else 1)
+    elif sys.platform == "win32":
+        asyncio.run(run(), loop_factory=asyncio.SelectorEventLoop)
     else:
         asyncio.run(run())
 

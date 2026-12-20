@@ -151,25 +151,26 @@ def _receive_trace_messages(
 
 async def _terminate_and_reap(process: Any, grace_seconds: float) -> None:
     if process.is_alive():
-        _signal_child(process, signal.SIGTERM)
+        _signal_child(process, force=False)
         grace_deadline = time.monotonic() + grace_seconds
         while process.is_alive() and time.monotonic() < grace_deadline:
             await asyncio.sleep(0.05)
         if process.is_alive():
-            _signal_child(process, signal.SIGKILL)
+            _signal_child(process, force=True)
     while process.is_alive():
         await asyncio.sleep(0.05)
     process.join()
 
 
-def _signal_child(process: Any, signum: int) -> None:
+def _signal_child(process: Any, *, force: bool) -> None:
     if os.name == "posix" and process.pid is not None:
+        signum = signal.SIGKILL if force else signal.SIGTERM
         try:
             os.killpg(process.pid, signum)
             return
         except ProcessLookupError:
             pass
-    if signum == signal.SIGKILL and hasattr(process, "kill"):
+    if force and hasattr(process, "kill"):
         process.kill()
     else:
         process.terminate()
@@ -190,7 +191,13 @@ def _trace_child_entry(
     configure_logging()
     with correlation_context(job_id=str(job.id), experiment_id=str(job.experiment_id)):
         try:
-            manifest = asyncio.run(_replay_and_stage(dsn, job, worker_id, report_phase))
+            if os.name == "nt":
+                manifest = asyncio.run(
+                    _replay_and_stage(dsn, job, worker_id, report_phase),
+                    loop_factory=asyncio.SelectorEventLoop,
+                )
+            else:
+                manifest = asyncio.run(_replay_and_stage(dsn, job, worker_id, report_phase))
         except TraceUnavailable as error:
             result_pipe.send(("unavailable", error.reason.value))
         except TraceLeaseLost:
