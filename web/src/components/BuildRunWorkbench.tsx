@@ -132,7 +132,6 @@ function definitionKey(item: StrategyDefinitionItem): string {
 }
 
 interface BuildRunWorkbenchProps {
-  hidden: boolean;
   symbol: string;
   timeframe: string;
   start: string;
@@ -141,11 +140,10 @@ interface BuildRunWorkbenchProps {
   onTimeframeChange: (value: string) => void;
   onStartChange: (value: string) => void;
   onEndChange: (value: string) => void;
-  onRunCompleted: () => void;
+  onRunCompleted?: () => void;
 }
 
 export function BuildRunWorkbench({
-  hidden,
   symbol,
   timeframe,
   start,
@@ -240,11 +238,10 @@ export function BuildRunWorkbench({
   }, []);
 
   useEffect(() => {
-    if (hidden) return;
     const controller = new AbortController();
     void loadCatalog(controller.signal);
     return () => controller.abort();
-  }, [hidden, loadCatalog]);
+  }, [loadCatalog]);
 
   const activeRunId = activeRun?.run_id ?? null;
   const activeRunStatus = activeRun?.status ?? null;
@@ -274,7 +271,7 @@ export function BuildRunWorkbench({
           completedNotifiedRun.current !== next.run_id
         ) {
           completedNotifiedRun.current = next.run_id;
-          onRunCompleted();
+          onRunCompleted?.();
         }
       } catch {
         // Keep polling on transient read errors.
@@ -387,7 +384,7 @@ export function BuildRunWorkbench({
       const result = await readJson<ExperimentResult>(response);
       setLastExperiment(result);
       setActiveRun(null);
-      onRunCompleted();
+      onRunCompleted?.();
     } catch (cause) {
       setRunError(
         cause instanceof Error ? cause.message : "Backtest request failed",
@@ -479,7 +476,6 @@ export function BuildRunWorkbench({
     <section
       className="workbench-shell"
       aria-label="Build and run workbench"
-      hidden={hidden}
     >
       <div className="workbench-pane-tabs" role="tablist" aria-label="Workbench panes">
         {(
@@ -508,7 +504,7 @@ export function BuildRunWorkbench({
           aria-label="Strategy library"
         >
           <header className="pane-header">
-            <h2>Library</h2>
+            <h2>Strategy library</h2>
             <span className="muted-meta">{definitions.length} saved</span>
           </header>
           <div className="pane-body">
@@ -640,9 +636,9 @@ export function BuildRunWorkbench({
           aria-label="Run composer"
         >
           <header className="pane-header">
-            <h2>Composer</h2>
+            <h2>Composite strategy</h2>
             <span className="muted-meta">
-              {selectedDefinitions.length} selected
+              {selectedDefinitions.length} selected · {symbol} {timeframe}
             </span>
           </header>
           <div className="pane-body">
@@ -795,29 +791,31 @@ export function BuildRunWorkbench({
             )}
           </div>
           <footer className="pane-footer">
-            <button type="button" className="button" onClick={handleReset}>
+            <button type="button" className="text-button" onClick={handleReset}>
               Reset
             </button>
-            <button
-              type="button"
-              className="button"
-              disabled={submittingRun || selectedDefinitions.length === 0}
-              onClick={handleRunBacktest}
-            >
-              Run backtest
-            </button>
-            <button
-              type="button"
-              className="button button-primary"
-              disabled={
-                submittingRun ||
-                distinctSelectedIds.size < 2 ||
-                !hasStopCondition
-              }
-              onClick={handleRunSearch}
-            >
-              {submittingRun ? "Starting…" : "Run search"}
-            </button>
+            <div className="pane-footer-actions">
+              <button
+                type="button"
+                className="button"
+                disabled={submittingRun || selectedDefinitions.length === 0}
+                onClick={handleRunBacktest}
+              >
+                Run backtest
+              </button>
+              <button
+                type="button"
+                className="button button-ink"
+                disabled={
+                  submittingRun ||
+                  distinctSelectedIds.size < 2 ||
+                  !hasStopCondition
+                }
+                onClick={handleRunSearch}
+              >
+                {submittingRun ? "Starting…" : "Run search"}
+              </button>
+            </div>
           </footer>
         </section>
 

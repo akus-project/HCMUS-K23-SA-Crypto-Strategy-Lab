@@ -120,14 +120,45 @@ interface DiscoveryProps {
   ) => void;
 }
 
+type DiscoveryView = "build" | "leaderboard" | "runs";
+
+function parseDiscoveryHash(hash: string): {
+  view: DiscoveryView;
+  experimentId: string | null;
+} {
+  if (hash.startsWith("#discovery/build")) {
+    return { view: "build", experimentId: null };
+  }
+  if (hash.startsWith("#discovery/runs")) {
+    return { view: "runs", experimentId: null };
+  }
+  if (hash.startsWith("#discovery/experiments/")) {
+    const id = decodeURIComponent(
+      hash.slice("#discovery/experiments/".length),
+    ).trim();
+    return { view: "leaderboard", experimentId: id || null };
+  }
+  return { view: "leaderboard", experimentId: null };
+}
+
+function pushDiscoveryHash(hash: string) {
+  const current = window.location.hash;
+  if (
+    (!current || current.startsWith("#discovery")) &&
+    current !== hash
+  ) {
+    window.history.pushState(null, "", hash);
+  }
+}
+
 export function Discovery({
   onViewTrade,
   onClearTrade,
   onClearTrace,
   onViewTrace,
 }: DiscoveryProps) {
-  const [discoveryView, setDiscoveryView] = useState<"leaderboard" | "build">(
-    "leaderboard",
+  const [discoveryView, setDiscoveryView] = useState<DiscoveryView>(
+    () => parseDiscoveryHash(window.location.hash).view,
   );
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState("5m");
@@ -138,7 +169,9 @@ export function Discovery({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [fixture, setFixture] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => parseDiscoveryHash(window.location.hash).experimentId,
+  );
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
   const [details, setDetails] = useState<ExperimentDetails | null>(null);
@@ -158,7 +191,7 @@ export function Discovery({
   const [rangeLoading, setRangeLoading] = useState(false);
   const [rangeError, setRangeError] = useState<string | null>(null);
 
-  async function loadRangeExperiments() {
+  const loadRangeExperiments = useCallback(async () => {
     if (!start || !end || start > end) return;
     setRangeLoading(true);
     setRangeError(null);
@@ -183,7 +216,13 @@ export function Discovery({
     } finally {
       setRangeLoading(false);
     }
-  }
+  }, [end, start, symbol, timeframe]);
+
+  useEffect(() => {
+    if (discoveryView === "runs" && selectedId === null) {
+      void loadRangeExperiments();
+    }
+  }, [discoveryView, loadRangeExperiments, selectedId]);
 
   const refreshLeaderboard = useRef<(() => void) | undefined>(undefined);
   const loadLeaderboard = useCallback(
@@ -396,6 +435,25 @@ export function Discovery({
     return () => controller.abort();
   }, [onClearTrade, selectedId]);
 
+  useEffect(() => {
+    const syncDiscovery = () => {
+      const next = parseDiscoveryHash(window.location.hash);
+      setDiscoveryView(next.view);
+      setSelectedId(next.experimentId);
+    };
+    window.addEventListener("hashchange", syncDiscovery);
+    window.addEventListener("popstate", syncDiscovery);
+    return () => {
+      window.removeEventListener("hashchange", syncDiscovery);
+      window.removeEventListener("popstate", syncDiscovery);
+    };
+  }, []);
+
+  function switchDiscoveryView(nextView: DiscoveryView) {
+    setDiscoveryView(nextView);
+    pushDiscoveryHash(`#discovery/${nextView}`);
+  }
+
   function selectExperiment(id: string | null) {
     if (id !== selectedId || id === null) {
       onClearTrade?.();
@@ -405,6 +463,11 @@ export function Discovery({
       setDetails(null);
     }
     setSelectedId(id);
+    pushDiscoveryHash(
+      id
+        ? `#discovery/experiments/${encodeURIComponent(id)}`
+        : `#discovery/${discoveryView}`,
+    );
   }
 
   function viewTrade() {
@@ -450,105 +513,96 @@ export function Discovery({
         }
       : null;
 
-  function handleViewTabKeyDown(event: React.KeyboardEvent<HTMLButtonElement>) {
-    if (
-      event.key === "ArrowLeft" ||
-      event.key === "ArrowRight" ||
-      event.key === "Home" ||
-      event.key === "End"
-    ) {
-      event.preventDefault();
-      const next =
-        event.key === "Home"
-          ? "build"
-          : event.key === "End"
-            ? "leaderboard"
-            : discoveryView === "build"
-              ? "leaderboard"
-              : "build";
-      setDiscoveryView(next);
-    }
-  }
-
   return (
     <main className="content discovery-content">
       <div className="discovery-heading">
-        <div>
-          <h1>Discovery</h1>
-          <p className="discovery-description">
-            Compare completed experiments in one market context.
-          </p>
+        <div className="discovery-title-row">
+          <div>
+            <h1>Discovery</h1>
+            <p className="discovery-description">
+              Compare completed experiments in one market context.
+            </p>
+          </div>
+          {selectedId === null && (
+            <div
+              className="discovery-view-tabs"
+              role="tablist"
+              aria-label="Discovery views"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={discoveryView === "build"}
+                className={`discovery-view-tab ${discoveryView === "build" ? "active" : ""}`}
+                onClick={() => switchDiscoveryView("build")}
+              >
+                Build &amp; run
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={discoveryView === "leaderboard"}
+                className={`discovery-view-tab ${discoveryView === "leaderboard" ? "active" : ""}`}
+                onClick={() => switchDiscoveryView("leaderboard")}
+              >
+                Leaderboard
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={discoveryView === "runs"}
+                className={`discovery-view-tab ${discoveryView === "runs" ? "active" : ""}`}
+                onClick={() => switchDiscoveryView("runs")}
+              >
+                Runs in range
+              </button>
+            </div>
+          )}
         </div>
         <div className="discovery-actions">
-          <div
-            className="discovery-view-tabs"
-            role="tablist"
-            aria-label="Discovery views"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={discoveryView === "build"}
-              tabIndex={discoveryView === "build" ? 0 : -1}
-              className={`discovery-view-tab ${discoveryView === "build" ? "active" : ""}`}
-              onClick={() => setDiscoveryView("build")}
-              onKeyDown={handleViewTabKeyDown}
-            >
-              Build &amp; run
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={discoveryView === "leaderboard"}
-              tabIndex={discoveryView === "leaderboard" ? 0 : -1}
-              className={`discovery-view-tab ${discoveryView === "leaderboard" ? "active" : ""}`}
-              onClick={() => setDiscoveryView("leaderboard")}
-              onKeyDown={handleViewTabKeyDown}
-            >
-              Leaderboard
-            </button>
-          </div>
+          <span className="muted-meta mono">
+            {symbol} {timeframe}, {start} to {end}
+          </span>
           <span className="badge">Top 10</span>
-          {discoveryView === "leaderboard" && (
-            <button
-              className="button"
-              type="button"
-              onClick={() => refreshLeaderboard.current?.()}
-              disabled={loading}
-              aria-label={error ? "Retry leaderboard" : "Refresh leaderboard"}
-            >
-              {loading ? "Loading…" : error ? "Retry" : "Refresh"}
-            </button>
-          )}
+          <button
+            className="button"
+            type="button"
+            onClick={() => refreshLeaderboard.current?.()}
+            disabled={loading}
+            aria-label={error ? "Retry leaderboard" : "Refresh leaderboard"}
+          >
+            {loading ? "Loading…" : error ? "Retry" : "Refresh"}
+          </button>
         </div>
       </div>
 
-      <BuildRunWorkbench
-        hidden={discoveryView !== "build"}
-        symbol={symbol}
-        timeframe={timeframe}
-        start={start}
-        end={end}
-        onSymbolChange={(value) => {
-          selectExperiment(null);
-          setSymbol(value);
-        }}
-        onTimeframeChange={(value) => {
-          selectExperiment(null);
-          setTimeframe(value);
-        }}
-        onStartChange={(value) => {
-          selectExperiment(null);
-          setStart(value);
-        }}
-        onEndChange={(value) => {
-          selectExperiment(null);
-          setEnd(value);
-        }}
-        onRunCompleted={() => refreshLeaderboard.current?.()}
-      />
+      {selectedId === null && discoveryView === "build" && (
+        <BuildRunWorkbench
+          symbol={symbol}
+          timeframe={timeframe}
+          start={start}
+          end={end}
+          onSymbolChange={(value) => {
+            selectExperiment(null);
+            setSymbol(value);
+          }}
+          onTimeframeChange={(value) => {
+            selectExperiment(null);
+            setTimeframe(value);
+          }}
+          onStartChange={(value) => {
+            selectExperiment(null);
+            setStart(value);
+          }}
+          onEndChange={(value) => {
+            selectExperiment(null);
+            setEnd(value);
+          }}
+          onRunCompleted={() => refreshLeaderboard.current?.()}
+        />
+      )}
 
-      {discoveryView === "leaderboard" && (
+      {selectedId === null && discoveryView !== "build" && (
         <>
           <section className="discovery-context" aria-label="Leaderboard context">
         <label>
@@ -625,7 +679,9 @@ export function Discovery({
         </p>
       )}
 
-      <section className="leaderboard-panel" aria-label="Leaderboard">
+      {discoveryView === "leaderboard" ? (
+        <>
+          <section className="leaderboard-panel" aria-label="Leaderboard">
         <div
           className="leaderboard-scroll"
           role="region"
@@ -716,28 +772,14 @@ export function Discovery({
         Experiments without profit factor or Sharpe ratio are not eligible for
         ranking.
       </p>
-
-      <section
-        className="leaderboard-panel"
-        aria-label="Experiments in range"
-      >
-        <div className="pane-header">
-          <h2>Experiments in range (unranked)</h2>
-          <button
-            type="button"
-            className="button"
-            onClick={() => void loadRangeExperiments()}
-            disabled={rangeLoading}
-          >
-            {rangeLoading ? "Loading…" : "Browse runs in range"}
-          </button>
-        </div>
-        {rangeError && (
-          <p className="discovery-error" role="alert">
-            {rangeError}
-          </p>
-        )}
-        {rangeExperiments !== null && (
+        </>
+      ) : (
+        <section className="leaderboard-panel" aria-label="Runs in range">
+          {rangeError && (
+            <p className="discovery-error" role="alert">
+              {rangeError}
+            </p>
+          )}
           <div className="leaderboard-scroll">
             <table className="leaderboard-table">
               <thead>
@@ -750,7 +792,13 @@ export function Discovery({
                 </tr>
               </thead>
               <tbody>
-                {rangeExperiments.length === 0 ? (
+                {rangeLoading ? (
+                  <tr>
+                    <td colSpan={5} className="empty-cell">
+                      Loading runs…
+                    </td>
+                  </tr>
+                ) : !rangeExperiments || rangeExperiments.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="empty-cell">
                       No completed experiments found inside {start} – {end}.
@@ -781,6 +829,7 @@ export function Discovery({
                               selectExperiment(null);
                               setStart(itemStart);
                               setEnd(itemEnd);
+                              setDiscoveryView("leaderboard");
                             }}
                           >
                             Use this range
@@ -793,8 +842,10 @@ export function Discovery({
               </tbody>
             </table>
           </div>
-        )}
-      </section>
+        </section>
+      )}
+        </>
+      )}
 
       {selectedId && (
         <section
@@ -803,7 +854,16 @@ export function Discovery({
           aria-live="polite"
         >
           <div className="details-heading">
-            <h2>Experiment details</h2>
+            <div className="discovery-actions">
+              <button
+                type="button"
+                className="button"
+                onClick={() => selectExperiment(null)}
+              >
+                ← Back to Leaderboard
+              </button>
+              <h2>Experiment details</h2>
+            </div>
             <span>{selectedId}</span>
           </div>
           {detailLoading && <p role="status">Loading experiment details…</p>}
@@ -969,8 +1029,6 @@ export function Discovery({
             </section>
           )}
         </section>
-      )}
-        </>
       )}
     </main>
   );
