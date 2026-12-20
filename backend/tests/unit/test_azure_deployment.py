@@ -109,8 +109,10 @@ def test_deployment_installs_charts_in_order() -> None:
     smoke_run = step_named(workflow, "Run runtime smoke tests")["run"]
     for release in ("postgres", "api", "web"):
         assert f"helm test {release}" in smoke_run
+    assert "--logs" not in smoke_run
     report_run = step_named(workflow, "Verify rollout and report public URL")["run"]
     assert "loadBalancer.ingress" in report_run
+    assert "spec.ports[0].port" in report_run
     assert "GITHUB_STEP_SUMMARY" in report_run
 
 

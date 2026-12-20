@@ -71,3 +71,7 @@ Keep a single workflow file. `workflow_dispatch` inputs select the target enviro
 - Service principal versus workload identity federation for Azure authentication.
 - `main` now trails `dev`; fast-forwarding `main` or deploying prod from an explicit revision is an owner decision.
 - When `publish-runtime-images` and `deploy-killercoda-k8s` are archived, reconcile their Killercoda specs with this replacement.
+
+## Live verification note (2026-12-20)
+
+While validating the VM deployment, the same two workflow issues were found and fixed here as well: `helm test --logs` fails after successful tests because hook pods are deleted, and the web URL check must use the Service's actual port (4173) rather than port 80.

@@ -143,9 +143,9 @@ jobs:
       - name: Run runtime smoke tests
         shell: bash
         run: |
-          helm test postgres --namespace "$NAMESPACE" --logs
-          helm test api --namespace "$NAMESPACE" --logs
-          helm test web --namespace "$NAMESPACE" --logs
+          helm test postgres --namespace "$NAMESPACE"
+          helm test api --namespace "$NAMESPACE"
+          helm test web --namespace "$NAMESPACE"
       - name: Verify rollout and report public URL
         shell: bash
         run: |
@@ -157,5 +157,7 @@ jobs:
             url="$(kubectl -n "$NAMESPACE" get service web -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')"
           fi
           : "${url:?LoadBalancer URL not available}"
-          curl --fail --silent --show-error --max-time 10 --retry 3 --retry-connrefused "http://$url/" > /dev/null
-          printf '[Open application](http://%s/)\n' "$url" >> "$GITHUB_STEP_SUMMARY"
+          port="$(kubectl -n "$NAMESPACE" get service web -o jsonpath='{.spec.ports[0].port}')"
+          : "${port:?web service port not available}"
+          curl --fail --silent --show-error --max-time 10 --retry 3 --retry-connrefused "http://$url:$port/" > /dev/null
+          printf '[Open application](http://%s:%s/)\n' "$url" "$port" >> "$GITHUB_STEP_SUMMARY"
