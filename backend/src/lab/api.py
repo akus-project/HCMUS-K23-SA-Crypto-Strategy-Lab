@@ -247,15 +247,50 @@ async def list_experiments(
     limit: int = Query(default=50, ge=1, le=200),
 ) -> list[dict[str, object]]:
     """List completed experiments inside the requested date bounds (unranked)."""
+    clauses = ["status = 'completed'"]
+    params: list[object] = []
+    if symbol is not None:
+        clauses.append("symbol = %s")
+        params.append(symbol)
+    if timeframe is not None:
+        clauses.append("timeframe = %s")
+        params.append(timeframe)
+    if start is not None:
+        clauses.append("dataset_start >= %s")
+        params.append(start)
+    if end is not None:
+        clauses.append("dataset_end <= %s")
+        params.append(end)
+    params.append(limit)
+    where_sql = " AND ".join(clauses)
     try:
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
-            return await ExperimentRepository(connection).list_in_range(
-                symbol=symbol,
-                timeframe=timeframe,
-                start=start,
-                end=end,
-                limit=limit,
+            cursor = await connection.execute(
+                f"""
+                SELECT id, symbol, timeframe, dataset_start, dataset_end,
+                       strategy_definition_id, strategy_version, metrics, completed_at
+                FROM experiments
+                WHERE {where_sql}
+                ORDER BY completed_at DESC, id DESC
+                LIMIT %s
+                """,
+                params,
             )
+            rows = await cursor.fetchall()
+            return [
+                {
+                    "experiment_id": str(row[0]),
+                    "symbol": row[1],
+                    "timeframe": row[2],
+                    "dataset_start": row[3],
+                    "dataset_end": row[4],
+                    "strategy_definition_id": str(row[5]),
+                    "strategy_version": row[6],
+                    "metrics": row[7],
+                    "completed_at": row[8],
+                }
+                for row in rows
+            ]
     except (ConfigurationError, PsycopgError, OSError) as error:
         raise HTTPException(status_code=503, detail="experiment service unavailable") from error
 
@@ -638,9 +673,7 @@ async def create_strategy_definition(
             repository = StrategyDefinitionRepository(connection)
             strategy_id = request.strategy_id or uuid4()
             version = (
-                await repository.next_version(strategy_id)
-                if request.strategy_id is not None
-                else 1
+                await repository.next_version(strategy_id) if request.strategy_id is not None else 1
             )
             definition = StrategyDefinition(
                 strategy_id=strategy_id,
