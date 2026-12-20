@@ -150,14 +150,14 @@ describe("Discovery leaderboard", () => {
       new URL(String(vi.mocked(fetch).mock.lastCall?.[0]), "http://localhost")
         .searchParams;
     await waitFor(() => {
-      expect(query().get("start")).toBe("2026-01-01T00:00:00.000Z");
-      expect(query().get("end")).toBe("2026-03-31T23:55:00.000Z");
+      expect(query().get("start")).toBe("2026-11-01T00:00:00.000Z");
+      expect(query().get("end")).toBe("2026-12-31T23:55:00.000Z");
     });
     fireEvent.change(screen.getByRole("combobox", { name: "Timeframe" }), {
       target: { value: "4h" },
     });
     await waitFor(() => {
-      expect(query().get("end")).toBe("2026-03-31T20:00:00.000Z");
+      expect(query().get("end")).toBe("2026-12-31T20:00:00.000Z");
     });
   });
 
@@ -297,8 +297,8 @@ describe("Discovery leaderboard", () => {
         topic: "leaderboard",
         symbol: "BTCUSDT",
         timeframe: "5m",
-        start: "2026-01-01T00:00:00.000Z",
-        end: "2026-03-31T23:55:00.000Z",
+        start: "2026-11-01T00:00:00.000Z",
+        end: "2026-12-31T23:55:00.000Z",
       }),
     );
     vi.mocked(fetch).mockResolvedValueOnce(
@@ -496,5 +496,176 @@ describe("Discovery leaderboard", () => {
     expect(
       screen.queryByRole("button", { name: /select trade 1/i }),
     ).toBeNull();
+  });
+});
+
+describe("Discovery Build & run workbench", () => {
+  const strategiesPayload = {
+    strategies: [
+      {
+        id: "moving_average",
+        parameter_schema: {
+          properties: {
+            fast_window: { type: "integer", minimum: 1, maximum: 500 },
+            slow_window: { type: "integer", minimum: 2, maximum: 500 },
+          },
+          required: ["fast_window", "slow_window"],
+        },
+      },
+      {
+        id: "rsi",
+        parameter_schema: {
+          properties: {
+            period: { type: "integer", minimum: 2, maximum: 200 },
+          },
+          required: ["period"],
+        },
+      },
+    ],
+  };
+
+  const initialDefinitions = [
+    {
+      strategy_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1",
+      version: 1,
+      strategy_type: "rsi",
+      name: "RSI 14",
+      category: "technical",
+      parameters: { period: 14 },
+      params_schema: strategiesPayload.strategies[1].parameter_schema,
+    },
+  ];
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("switches views with tabs and keyboard, creates a definition, and runs/pauses/resumes a search", async () => {
+    const definitions = [...initialDefinitions];
+    let runStatus = "running";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), "http://localhost");
+        if (url.pathname === "/api/leaderboard") {
+          return Promise.resolve(response([]));
+        }
+        if (url.pathname === "/api/strategies") {
+          return Promise.resolve(response(strategiesPayload));
+        }
+        if (
+          url.pathname === "/api/strategy-definitions" &&
+          (!init?.method || init.method === "GET")
+        ) {
+          return Promise.resolve(response({ definitions }));
+        }
+        if (
+          url.pathname === "/api/strategy-definitions" &&
+          init?.method === "POST"
+        ) {
+          const payload = JSON.parse(String(init.body));
+          const created = {
+            strategy_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbb2",
+            version: 1,
+            strategy_type: payload.strategy_type,
+            name: payload.name,
+            category: "technical",
+            parameters: payload.parameters,
+            params_schema: strategiesPayload.strategies[0].parameter_schema,
+          };
+          definitions.unshift(created);
+          return Promise.resolve(response(created, 201));
+        }
+        if (url.pathname === "/api/search-runs" && init?.method === "POST") {
+          return Promise.resolve(
+            response(
+              {
+                run_id: "cccccccc-cccc-4ccc-8ccc-ccccccccccc3",
+                status: "running",
+                stop_reason: null,
+                error: null,
+              },
+              202,
+            ),
+          );
+        }
+        if (
+          url.pathname ===
+            "/api/search-runs/cccccccc-cccc-4ccc-8ccc-ccccccccccc3/pause" &&
+          init?.method === "POST"
+        ) {
+          runStatus = "paused";
+          return Promise.resolve(
+            response({
+              run_id: "cccccccc-cccc-4ccc-8ccc-ccccccccccc3",
+              status: "paused",
+              stop_reason: null,
+              error: null,
+            }),
+          );
+        }
+        if (
+          url.pathname ===
+            "/api/search-runs/cccccccc-cccc-4ccc-8ccc-ccccccccccc3/resume" &&
+          init?.method === "POST"
+        ) {
+          runStatus = "running";
+          return Promise.resolve(
+            response({
+              run_id: "cccccccc-cccc-4ccc-8ccc-ccccccccccc3",
+              status: "running",
+              stop_reason: null,
+              error: null,
+            }),
+          );
+        }
+        if (
+          url.pathname ===
+          "/api/search-runs/cccccccc-cccc-4ccc-8ccc-ccccccccccc3"
+        ) {
+          return Promise.resolve(
+            response({
+              run_id: "cccccccc-cccc-4ccc-8ccc-ccccccccccc3",
+              status: runStatus,
+              stop_reason: null,
+              error: null,
+            }),
+          );
+        }
+        return Promise.resolve(response({ detail: "not found" }, 404));
+      }),
+    );
+
+    render(<Discovery />);
+    const buildTab = screen.getByRole("tab", { name: "Build & run" });
+    const leaderboardTab = screen.getByRole("tab", { name: "Leaderboard" });
+    expect(leaderboardTab).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(leaderboardTab, { key: "ArrowLeft" });
+    expect(buildTab).toHaveAttribute("aria-selected", "true");
+
+    await screen.findByText("RSI 14");
+    fireEvent.click(screen.getByRole("checkbox", { name: /RSI 14/i }));
+
+    fireEvent.change(screen.getByLabelText("Definition name"), {
+      target: { value: "MA 9/21" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save definition" }));
+
+    await screen.findByText("MA 9/21");
+    const runSearchButton = screen.getByRole("button", { name: "Run search" });
+    expect(runSearchButton).not.toBeDisabled();
+    fireEvent.click(runSearchButton);
+
+    await screen.findByText("cccccccc-cccc-4ccc-8ccc-ccccccccccc3");
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    await screen.findByRole("button", { name: "Resume" });
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    await screen.findByRole("button", { name: "Pause" });
+
+    // Switching to Leaderboard and back preserves Composer selection.
+    fireEvent.click(leaderboardTab);
+    fireEvent.click(buildTab);
+    expect(screen.getByLabelText("Remove MA 9/21")).toBeInTheDocument();
   });
 });

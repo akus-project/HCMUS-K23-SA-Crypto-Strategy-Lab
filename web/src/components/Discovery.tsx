@@ -7,6 +7,7 @@ import {
 } from "../market/chartContext";
 import type { SelectedTrade, StoredTrade } from "../market/marketData";
 import type { TraceIdentity } from "../market/traceData";
+import { BuildRunWorkbench } from "./BuildRunWorkbench";
 
 type SortMetric =
   "score" | "total_return" | "win_rate" | "max_drawdown" | "sharpe_ratio";
@@ -33,6 +34,18 @@ type LeaderboardEntry = {
   metrics: Metrics;
 };
 
+type RangeExperimentEntry = {
+  experiment_id: string;
+  symbol: string;
+  timeframe: string;
+  dataset_start: string;
+  dataset_end: string;
+  strategy_definition_id: string;
+  strategy_version: number;
+  metrics: Partial<Metrics>;
+  completed_at: string;
+};
+
 type ExperimentDetails = {
   id: string;
   inputs: {
@@ -53,8 +66,8 @@ type ExperimentDetails = {
   };
 };
 
-const DEFAULT_START = "2026-01-01";
-const DEFAULT_END = "2026-03-31";
+const DEFAULT_START = "2026-11-01";
+const DEFAULT_END = "2026-12-31";
 const CANDLE_MINUTES: Record<string, number> = {
   "5m": 5,
   "15m": 15,
@@ -113,6 +126,9 @@ export function Discovery({
   onClearTrace,
   onViewTrace,
 }: DiscoveryProps) {
+  const [discoveryView, setDiscoveryView] = useState<"leaderboard" | "build">(
+    "leaderboard",
+  );
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState("5m");
   const [start, setStart] = useState(DEFAULT_START);
@@ -136,6 +152,38 @@ export function Discovery({
   const [selectedTradeIndex, setSelectedTradeIndex] = useState<number | null>(
     null,
   );
+  const [rangeExperiments, setRangeExperiments] = useState<
+    RangeExperimentEntry[] | null
+  >(null);
+  const [rangeLoading, setRangeLoading] = useState(false);
+  const [rangeError, setRangeError] = useState<string | null>(null);
+
+  async function loadRangeExperiments() {
+    if (!start || !end || start > end) return;
+    setRangeLoading(true);
+    setRangeError(null);
+    try {
+      const params = new URLSearchParams({
+        symbol,
+        timeframe,
+        start: new Date(`${start}T00:00:00.000Z`).toISOString(),
+        end: lastCandleOpen(end, timeframe),
+      });
+      const response = await fetch(`/api/experiments?${params}`, {
+        cache: "no-store",
+      });
+      const rows = await readJson<RangeExperimentEntry[]>(response);
+      setRangeExperiments(rows);
+    } catch (cause) {
+      setRangeError(
+        cause instanceof Error
+          ? cause.message
+          : "Unable to load experiments in range",
+      );
+    } finally {
+      setRangeLoading(false);
+    }
+  }
 
   const refreshLeaderboard = useRef<(() => void) | undefined>(undefined);
   const loadLeaderboard = useCallback(
@@ -402,6 +450,26 @@ export function Discovery({
         }
       : null;
 
+  function handleViewTabKeyDown(event: React.KeyboardEvent<HTMLButtonElement>) {
+    if (
+      event.key === "ArrowLeft" ||
+      event.key === "ArrowRight" ||
+      event.key === "Home" ||
+      event.key === "End"
+    ) {
+      event.preventDefault();
+      const next =
+        event.key === "Home"
+          ? "build"
+          : event.key === "End"
+            ? "leaderboard"
+            : discoveryView === "build"
+              ? "leaderboard"
+              : "build";
+      setDiscoveryView(next);
+    }
+  }
+
   return (
     <main className="content discovery-content">
       <div className="discovery-heading">
@@ -412,20 +480,77 @@ export function Discovery({
           </p>
         </div>
         <div className="discovery-actions">
-          <span className="badge">Top 10</span>
-          <button
-            className="button"
-            type="button"
-            onClick={() => refreshLeaderboard.current?.()}
-            disabled={loading}
-            aria-label={error ? "Retry leaderboard" : "Refresh leaderboard"}
+          <div
+            className="discovery-view-tabs"
+            role="tablist"
+            aria-label="Discovery views"
           >
-            {loading ? "Loading…" : error ? "Retry" : "Refresh"}
-          </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={discoveryView === "build"}
+              tabIndex={discoveryView === "build" ? 0 : -1}
+              className={`discovery-view-tab ${discoveryView === "build" ? "active" : ""}`}
+              onClick={() => setDiscoveryView("build")}
+              onKeyDown={handleViewTabKeyDown}
+            >
+              Build &amp; run
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={discoveryView === "leaderboard"}
+              tabIndex={discoveryView === "leaderboard" ? 0 : -1}
+              className={`discovery-view-tab ${discoveryView === "leaderboard" ? "active" : ""}`}
+              onClick={() => setDiscoveryView("leaderboard")}
+              onKeyDown={handleViewTabKeyDown}
+            >
+              Leaderboard
+            </button>
+          </div>
+          <span className="badge">Top 10</span>
+          {discoveryView === "leaderboard" && (
+            <button
+              className="button"
+              type="button"
+              onClick={() => refreshLeaderboard.current?.()}
+              disabled={loading}
+              aria-label={error ? "Retry leaderboard" : "Refresh leaderboard"}
+            >
+              {loading ? "Loading…" : error ? "Retry" : "Refresh"}
+            </button>
+          )}
         </div>
       </div>
 
-      <section className="discovery-context" aria-label="Leaderboard context">
+      <BuildRunWorkbench
+        hidden={discoveryView !== "build"}
+        symbol={symbol}
+        timeframe={timeframe}
+        start={start}
+        end={end}
+        onSymbolChange={(value) => {
+          selectExperiment(null);
+          setSymbol(value);
+        }}
+        onTimeframeChange={(value) => {
+          selectExperiment(null);
+          setTimeframe(value);
+        }}
+        onStartChange={(value) => {
+          selectExperiment(null);
+          setStart(value);
+        }}
+        onEndChange={(value) => {
+          selectExperiment(null);
+          setEnd(value);
+        }}
+        onRunCompleted={() => refreshLeaderboard.current?.()}
+      />
+
+      {discoveryView === "leaderboard" && (
+        <>
+          <section className="discovery-context" aria-label="Leaderboard context">
         <label>
           Symbol
           <select
@@ -591,6 +716,85 @@ export function Discovery({
         Experiments without profit factor or Sharpe ratio are not eligible for
         ranking.
       </p>
+
+      <section
+        className="leaderboard-panel"
+        aria-label="Experiments in range"
+      >
+        <div className="pane-header">
+          <h2>Experiments in range (unranked)</h2>
+          <button
+            type="button"
+            className="button"
+            onClick={() => void loadRangeExperiments()}
+            disabled={rangeLoading}
+          >
+            {rangeLoading ? "Loading…" : "Browse runs in range"}
+          </button>
+        </div>
+        {rangeError && (
+          <p className="discovery-error" role="alert">
+            {rangeError}
+          </p>
+        )}
+        {rangeExperiments !== null && (
+          <div className="leaderboard-scroll">
+            <table className="leaderboard-table">
+              <thead>
+                <tr>
+                  <th scope="col">Strategy</th>
+                  <th scope="col">Date range (UTC)</th>
+                  <th scope="col">Total return</th>
+                  <th scope="col">Trades</th>
+                  <th scope="col">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rangeExperiments.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="empty-cell">
+                      No completed experiments found inside {start} – {end}.
+                    </td>
+                  </tr>
+                ) : (
+                  rangeExperiments.map((item) => {
+                    const itemStart = item.dataset_start.slice(0, 10);
+                    const itemEnd = item.dataset_end.slice(0, 10);
+                    return (
+                      <tr key={item.experiment_id}>
+                        <td>
+                          {item.strategy_definition_id} · v
+                          {item.strategy_version}
+                        </td>
+                        <td className="mono">
+                          {itemStart} – {itemEnd}
+                        </td>
+                        <td>
+                          {formatPercent(item.metrics.total_return ?? null)}
+                        </td>
+                        <td>{item.metrics.trade_count ?? "—"}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="button"
+                            onClick={() => {
+                              selectExperiment(null);
+                              setStart(itemStart);
+                              setEnd(itemEnd);
+                            }}
+                          >
+                            Use this range
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       {selectedId && (
         <section
@@ -765,6 +969,8 @@ export function Discovery({
             </section>
           )}
         </section>
+      )}
+        </>
       )}
     </main>
   );

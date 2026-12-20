@@ -199,3 +199,55 @@ class ExperimentRepository:
             for record in await trades_cursor.fetchall()
         )
         return inputs, metrics, trades
+
+    async def list_in_range(
+        self,
+        *,
+        symbol: str | None = None,
+        timeframe: str | None = None,
+        start: datetime | None = None,
+        end: datetime | None = None,
+        limit: int = 50,
+    ) -> list[dict[str, object]]:
+        clauses = ["status = 'completed'"]
+        params: list[object] = []
+        if symbol is not None:
+            clauses.append("symbol = %s")
+            params.append(symbol)
+        if timeframe is not None:
+            clauses.append("timeframe = %s")
+            params.append(timeframe)
+        if start is not None:
+            clauses.append("dataset_start >= %s")
+            params.append(start)
+        if end is not None:
+            clauses.append("dataset_end <= %s")
+            params.append(end)
+        params.append(limit)
+        where_sql = " AND ".join(clauses)
+        cursor = await self._connection.execute(
+            f"""
+            SELECT id, symbol, timeframe, dataset_start, dataset_end,
+                   strategy_definition_id, strategy_version, metrics, completed_at
+            FROM experiments
+            WHERE {where_sql}
+            ORDER BY completed_at DESC, id DESC
+            LIMIT %s
+            """,
+            params,
+        )
+        rows = await cursor.fetchall()
+        return [
+            {
+                "experiment_id": str(row[0]),
+                "symbol": row[1],
+                "timeframe": row[2],
+                "dataset_start": row[3],
+                "dataset_end": row[4],
+                "strategy_definition_id": str(row[5]),
+                "strategy_version": row[6],
+                "metrics": row[7],
+                "completed_at": row[8],
+            }
+            for row in rows
+        ]
