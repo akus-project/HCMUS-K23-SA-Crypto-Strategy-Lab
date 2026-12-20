@@ -56,3 +56,7 @@ The InstaBox VM can pause when idle, which takes the runner offline; the owner r
 ## Live verification note (2026-12-20)
 
 The first live deployment exposed a PostgreSQL 18 image requirement: the data PVC must be mounted at `/var/lib/postgresql` rather than `/var/lib/postgresql/data`, so the image can use its major-version-specific data directory. The chart's volume mount was corrected and validated on the VM with a fresh namespace (postgres-0 Running).
+
+## Live verification note (2026-12-20)
+
+Helm test hook pods are deleted after success, so `helm test --logs` failed after a successful test; both deployment workflows now run `helm test` without `--logs`. The web Service listens on port 4173, so the URL check and report use the Service's actual port instead of assuming port 80. Both fixes were validated on the VM: all three smoke tests report Succeeded and HTTP 200 returns through the LoadBalancer address on port 4173.
