@@ -36,7 +36,12 @@ export function createWebServer(
       /^\/api\/experiments\/[A-Za-z0-9-]+\/trace(?:\/pages\/\d+)?$/.test(
         pathname,
       );
-    const allowedApiRead =
+    const researchCollection =
+      pathname === "/api/strategy-definitions" ||
+      pathname === "/api/experiments";
+    const allowedApiRoute =
+      pathname === "/api/strategies" ||
+      researchCollection ||
       pathname === "/api/candles" ||
       pathname === "/api/leaderboard" ||
       pathname === "/api/news" ||
@@ -44,8 +49,9 @@ export function createWebServer(
       pathname === "/api/sentiment/distribution" ||
       /^\/api\/experiments\/[A-Za-z0-9-]+(?:\/trades)?$/.test(pathname) ||
       traceRead;
-    if (pathname.startsWith("/api/") && allowedApiRead) {
-      const allowedMethods = traceRequest ? ["GET", "POST"] : ["GET"];
+    if (pathname.startsWith("/api/") && allowedApiRoute) {
+      const allowedMethods =
+        traceRequest || researchCollection ? ["GET", "POST"] : ["GET"];
       if (!allowedMethods.includes(request.method)) {
         response.writeHead(405, { Allow: allowedMethods.join(", ") }).end();
         return;
@@ -54,7 +60,12 @@ export function createWebServer(
         new URL(`${incomingUrl.pathname}${incomingUrl.search}`, api),
         {
           method: request.method,
-          headers: { accept: request.headers.accept ?? "*/*" },
+          headers: {
+            accept: request.headers.accept ?? "*/*",
+            ...(request.headers["content-type"] && {
+              "content-type": request.headers["content-type"],
+            }),
+          },
         },
         (upstreamResponse) => {
           response.writeHead(
