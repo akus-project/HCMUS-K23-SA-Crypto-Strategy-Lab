@@ -40,6 +40,111 @@ afterEach(async () => {
 
 describe("same-origin API routing", () => {
   it.each([
+    ["POST", "/api/search-runs", 202, "queued"],
+    [
+      "GET",
+      "/api/search-runs/11111111-1111-4111-8111-111111111142",
+      200,
+      "queued",
+    ],
+    [
+      "POST",
+      "/api/search-runs/11111111-1111-4111-8111-111111111142/pause",
+      200,
+      "paused",
+    ],
+    [
+      "POST",
+      "/api/search-runs/11111111-1111-4111-8111-111111111142/resume",
+      200,
+      "running",
+    ],
+  ])("forwards search control %s %s", async (method, path, status, state) => {
+    const received = [];
+    const api = createHttpServer(async (request, response) => {
+      let body = "";
+      for await (const chunk of request) body += chunk;
+      received.push({
+        method: request.method,
+        url: request.url,
+        contentType: request.headers["content-type"],
+        body,
+      });
+      response.writeHead(status, { "Content-Type": "application/json" });
+      response.end(
+        JSON.stringify({
+          id: "11111111-1111-4111-8111-111111111142",
+          state,
+        }),
+      );
+    });
+    const apiPort = await listen(api);
+    const webPort = await listen(
+      createWebServer(`http://127.0.0.1:${apiPort}`),
+    );
+    const body =
+      method === "POST" ? '{"seed":42,"max_candidates":11}' : undefined;
+
+    const response = await fetch(`http://127.0.0.1:${webPort}${path}`, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body,
+    });
+
+    expect(response.status).toBe(status);
+    expect(await response.json()).toEqual({
+      id: "11111111-1111-4111-8111-111111111142",
+      state,
+    });
+    expect(received).toEqual([
+      { method, url: path, contentType: "application/json", body: body ?? "" },
+    ]);
+  });
+
+  it("keeps the created run ID across status, pause and resume without a second start", async () => {
+    const received = [];
+    const id = "11111111-1111-4111-8111-111111111142";
+    const api = createHttpServer((request, response) => {
+      received.push(`${request.method} ${request.url}`);
+      request.resume();
+      response.writeHead(request.url === "/api/search-runs" ? 202 : 200, {
+        "Content-Type": "application/json",
+      });
+      response.end(JSON.stringify({ id }));
+    });
+    const apiPort = await listen(api);
+    const webPort = await listen(
+      createWebServer(`http://127.0.0.1:${apiPort}`),
+    );
+    const origin = `http://127.0.0.1:${webPort}`;
+    const started = await fetch(`${origin}/api/search-runs`, {
+      method: "POST",
+    });
+    expect(started.status).toBe(202);
+    const run = await started.json();
+    for (const [method, suffix] of [
+      ["GET", ""],
+      ["POST", "/pause"],
+      ["POST", "/resume"],
+    ]) {
+      const response = await fetch(
+        `${origin}/api/search-runs/${run.id}${suffix}`,
+        {
+          method,
+        },
+      );
+      expect(response.status).toBe(200);
+      expect((await response.json()).id).toBe(id);
+    }
+    expect(received).toEqual([
+      "POST /api/search-runs",
+      `GET /api/search-runs/${id}`,
+      `POST /api/search-runs/${id}/pause`,
+      `POST /api/search-runs/${id}/resume`,
+    ]);
+  });
+
+  it.each([
     "/api/strategies",
     "/api/strategy-definitions?limit=25",
     "/api/experiments?symbol=BTCUSDT&timeframe=5m&start=2026-01-01T00%3A00%3A00%2B00%3A00&limit=10",

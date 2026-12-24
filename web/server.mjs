@@ -39,9 +39,21 @@ export function createWebServer(
     const researchCollection =
       pathname === "/api/strategy-definitions" ||
       pathname === "/api/experiments";
+    const searchStart = pathname === "/api/search-runs";
+    const searchRun =
+      /^\/api\/search-runs\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        pathname,
+      );
+    const searchControl =
+      /^\/api\/search-runs\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(?:pause|resume)$/i.test(
+        pathname,
+      );
     const allowedApiRoute =
       pathname === "/api/strategies" ||
       researchCollection ||
+      searchStart ||
+      searchRun ||
+      searchControl ||
       pathname === "/api/candles" ||
       pathname === "/api/leaderboard" ||
       pathname === "/api/news" ||
@@ -51,7 +63,11 @@ export function createWebServer(
       traceRead;
     if (pathname.startsWith("/api/") && allowedApiRoute) {
       const allowedMethods =
-        traceRequest || researchCollection ? ["GET", "POST"] : ["GET"];
+        searchStart || searchControl
+          ? ["POST"]
+          : traceRequest || researchCollection
+            ? ["GET", "POST"]
+            : ["GET"];
       if (!allowedMethods.includes(request.method)) {
         response.writeHead(405, { Allow: allowedMethods.join(", ") }).end();
         return;
