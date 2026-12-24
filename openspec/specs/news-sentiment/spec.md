@@ -135,9 +135,10 @@ or backtests.
 ### Requirement: Stored news reads
 
 The system SHALL expose stored news for BTCUSDT or ETHUSDT without invoking collection or
-inference, defaulting to BTCUSDT over the most recent hour. The response SHALL include full-window
-article and unclassified counts and the latest eligible crawl time. Classification SHALL be
-absent explicitly when no result exists for the pinned model and mapping.
+inference, defaulting to BTCUSDT over a configurable positive time window (defaulting to
+one hour). The response SHALL include full-window article and unclassified counts and the
+latest eligible crawl time. Classification SHALL be absent explicitly when no result exists
+for the active model and mapping.
 
 #### Scenario: Bounded list retains full-window counts
 
@@ -172,23 +173,31 @@ absent explicitly when no result exists for the pinned model and mapping.
 
 ### Requirement: News workspace
 
-The News workspace SHALL show its BTCUSDT recent-hour context, stored article list and reader,
-classification filters with full-window counts, and classified percentages. Unclassified articles
-SHALL have a separate count and SHALL NOT receive an invented score or confidence. Capped lists
-SHALL disclose their size relative to the full window. Classification direction and confidence
-SHALL be distinguished, with model and mapping provenance available for classified articles.
+The News workspace SHALL show its BTCUSDT context with an adjustable time range (`1h`, `6h`,
+`24h`, `7d`, `30d`, persisted across visits), a paginated card grid (9 items per page) with
+provider-colored badges and highlighted external article links, classification filters with
+full-window counts, and classified percentages. Unclassified articles SHALL have a separate
+count and SHALL NOT receive an invented score or confidence. Capped lists SHALL disclose their
+size relative to the full window. Classification direction and confidence SHALL be
+distinguished, with model and mapping provenance available on classified cards.
 
-#### Scenario: Filter and reader agree
+#### Scenario: Filter, pagination, and card grid agree
 
 - **GIVEN** a loaded News workspace containing classified and unclassified articles
-- **WHEN** the user selects a filter or article
-- **THEN** the list and reader agree on the selected article and the filter's sentiment category
+- **WHEN** the user selects a sentiment filter or page
+- **THEN** the visible cards match the active filter and page without changing the server snapshot
+
+#### Scenario: Persisted time range selection
+
+- **GIVEN** the user selects a non-default time range such as `24h` in the News workspace
+- **WHEN** the user leaves and returns to the News workspace
+- **THEN** the selected time range remains active and queries that window
 
 #### Scenario: Unclassified article
 
 - **GIVEN** an article without a stored classification
-- **WHEN** it is opened
-- **THEN** the reader reports it as unclassified without displaying a numeric score or confidence
+- **WHEN** it is rendered in the card grid
+- **THEN** the card reports it as unclassified without displaying a numeric score or confidence
 
 #### Scenario: Load failure and retry
 

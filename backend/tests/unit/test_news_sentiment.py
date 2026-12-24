@@ -6,12 +6,15 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
+import httpx
 import pytest
 
 from lab.news import (
     FINBERT_MODEL_VERSION,
+    GEMINI_SENTIMENT_MODEL,
     SCORE_MAPPING_VERSION,
     FixedSentimentAnalyzer,
+    GeminiSentimentAnalyzer,
     NormalizedNewsItem,
     SentimentClassification,
     SentimentProbabilities,
@@ -242,3 +245,46 @@ async def test_sentiment_service_isolates_model_failure_and_computes_snapshot() 
     assert snapshot.label == "POSITIVE"
     assert snapshot.score == pytest.approx(0.8)
     assert len(store.snapshots) == 1
+
+
+def test_gemini_sentiment_analyzer_parses_and_normalizes_response() -> None:
+    captured_headers: dict[str, str] = {}
+    captured_url: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured_url.append(str(request.url))
+        captured_headers.update(dict(request.headers))
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {"text": '{"positive": 0.7, "neutral": 0.2, "negative": 0.1}'}
+                            ]
+                        }
+                    }
+                ]
+            },
+            request=request,
+        )
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as client:
+        analyzer = GeminiSentimentAnalyzer(api_key="test-key", client=client)
+        probs = analyzer.analyze("Bitcoin ETF inflows surge")
+
+    assert analyzer.model_version == GEMINI_SENTIMENT_MODEL
+    assert analyzer.score_mapping_version == SCORE_MAPPING_VERSION
+    assert captured_url == [
+        f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_SENTIMENT_MODEL}:generateContent"
+    ]
+    assert captured_headers.get("x-goog-api-key") == "test-key"
+    assert probs.positive == pytest.approx(0.7)
+    assert probs.neutral == pytest.approx(0.2)
+    assert probs.negative == pytest.approx(0.1)
+
+
+def test_gemini_sentiment_analyzer_requires_nonempty_api_key() -> None:
+    with pytest.raises(ValueError, match="api_key"):
+        GeminiSentimentAnalyzer(api_key="   ")

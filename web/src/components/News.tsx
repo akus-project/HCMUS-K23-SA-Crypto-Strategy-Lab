@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
+import { ExternalLink } from "lucide-react";
+
 import { readJson } from "../api";
+import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 
 type Label = "POSITIVE" | "NEUTRAL" | "NEGATIVE";
@@ -10,6 +13,14 @@ function sentimentClass(sentimentLabel: Label | null | undefined): string {
   if (sentimentLabel === "POSITIVE") return "pos-text";
   if (sentimentLabel === "NEGATIVE") return "neg-text";
   return "";
+}
+function providerClass(source: string): string {
+  const normalized = source.trim().toLowerCase();
+  if (normalized.includes("coindesk")) return "provider-badge provider-coindesk";
+  if (normalized.includes("cointelegraph"))
+    return "provider-badge provider-cointelegraph";
+  if (normalized.includes("sec")) return "provider-badge provider-sec";
+  return "provider-badge provider-default";
 }
 interface Classification {
   label: Label;
@@ -69,29 +80,61 @@ function time(value: string): string {
   return `${new Date(value).toISOString().slice(11, 16)} UTC`;
 }
 
+const WINDOW_OPTIONS = [
+  { label: "1h", seconds: 3600 },
+  { label: "6h", seconds: 21600 },
+  { label: "24h", seconds: 86400 },
+  { label: "7d", seconds: 604800 },
+  { label: "30d", seconds: 2592000 },
+] as const;
+const WINDOW_STORAGE_KEY = "csl.news.windowSeconds";
+const PAGE_SIZE = 9;
+
+function loadSavedWindowSeconds(): number {
+  try {
+    const raw = window.localStorage.getItem(WINDOW_STORAGE_KEY);
+    if (!raw) return 3600;
+    const parsed = Number(raw);
+    if (WINDOW_OPTIONS.some((option) => option.seconds === parsed)) {
+      return parsed;
+    }
+  } catch {
+    // Ignore storage access errors in restricted environments.
+  }
+  return 3600;
+}
+
 export function News() {
   const [data, setData] = useState<{
     news: NewsWindow;
     snapshot: Snapshot;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
+  const [windowSeconds, setWindowSeconds] = useState<number>(
+    loadSavedWindowSeconds,
+  );
   const [filter, setFilter] = useState<Filter>("all");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
   const [pipelineOpen, setPipelineOpen] = useState(false);
   const pipelineTrigger = useRef<HTMLButtonElement>(null);
   const pipelineClose = useRef<HTMLButtonElement>(null);
+  const activeWindowLabel =
+    WINDOW_OPTIONS.find((option) => option.seconds === windowSeconds)?.label ??
+    `${Math.round(windowSeconds / 3600)}h`;
 
   useEffect(() => {
     const controller = new AbortController();
+    setLoading(true);
     setError(null);
-    setData(null);
+    if (attempt > 0) setData(null);
     void Promise.all([
-      fetch("/api/news?coin=BTCUSDT&limit=50", {
+      fetch(`/api/news?coin=BTCUSDT&limit=50&window=${windowSeconds}`, {
         signal: controller.signal,
         cache: "no-store",
       }).then(readJson<NewsWindow>),
-      fetch("/api/sentiment?coin=BTCUSDT&window=3600", {
+      fetch(`/api/sentiment?coin=BTCUSDT&window=${windowSeconds}`, {
         signal: controller.signal,
         cache: "no-store",
       }).then(readJson<Snapshot>),
@@ -107,17 +150,21 @@ export function News() {
           throw new Error("The news response did not match this context.");
         }
         setData({ news, snapshot });
+        setLoading(false);
       })
       .catch((cause: unknown) => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
+          setData(null);
+          setLoading(false);
           setError(
             cause instanceof Error
               ? cause.message
               : "The news service could not be reached.",
           );
+        }
       });
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, windowSeconds]);
 
   useEffect(() => {
     if (pipelineOpen) pipelineClose.current?.focus();
@@ -135,8 +182,12 @@ export function News() {
           ? item.sentiment === null
           : item.sentiment?.label === filter),
     ) ?? [];
-  const selected =
-    visible.find((item) => item.id === selectedId) ?? visible[0] ?? null;
+  const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pageItems = visible.slice(
+    (currentPage - 1) * PAGE_SIZE,
+    currentPage * PAGE_SIZE,
+  );
   const distribution = data?.snapshot.distribution;
   const filters: { value: Filter; name: string; count?: string }[] = [
     { value: "all", name: "All", count: data?.news.total_count.toString() },
@@ -173,7 +224,31 @@ export function News() {
       <div className="view-heading">
         <h1>News</h1>
         <div className="news-context">
-          <span>BTCUSDT, 1h window</span>
+          <span>BTCUSDT, {activeWindowLabel} window</span>
+          <div className="filter-tabs" role="group" aria-label="Time range">
+            {WINDOW_OPTIONS.map((option) => (
+              <button
+                key={option.seconds}
+                className={`filter-tab${windowSeconds === option.seconds ? " active" : ""}`}
+                type="button"
+                aria-pressed={windowSeconds === option.seconds}
+                onClick={() => {
+                  setWindowSeconds(option.seconds);
+                  setPage(1);
+                  try {
+                    window.localStorage.setItem(
+                      WINDOW_STORAGE_KEY,
+                      String(option.seconds),
+                    );
+                  } catch {
+                    // Ignore storage access errors in restricted environments.
+                  }
+                }}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
           <Button
             type="button"
             size="sm"
@@ -216,7 +291,7 @@ export function News() {
                   aria-pressed={filter === item.value}
                   onClick={() => {
                     setFilter(item.value);
-                    setSelectedId(null);
+                    setPage(1);
                   }}
                 >
                   {item.name} <span className="filter-count">{item.count}</span>
@@ -232,103 +307,120 @@ export function News() {
             </div>
           </div>
           <p className="news-scope">
-            Percentages cover classified articles in the full 1h window.{" "}
+            Percentages cover classified articles in the full{" "}
+            {activeWindowLabel} window.{" "}
             {data.news.items.length < data.news.total_count &&
               `Showing the ${data.news.items.length} most recent of ${data.news.total_count} stored articles.`}
           </p>
           {data.news.total_count === 0 ? (
             <p className="news-empty">No news in this window.</p>
+          ) : visible.length === 0 ? (
+            <p className="news-empty">No articles match this filter.</p>
           ) : (
-            <div className="news-grid">
-              <section className="article-list" aria-label="Articles">
-                {visible.length === 0 && <p>No articles match this filter.</p>}
-                {visible.map((item) => (
-                  <button
-                    type="button"
-                    key={item.id}
-                    aria-label={item.title}
-                    aria-pressed={selected?.id === item.id}
-                    className={`article-row${selected?.id === item.id ? " selected" : ""}`}
-                    onClick={() => setSelectedId(item.id)}
-                  >
-                    <span className="article-meta">
-                      <span>{item.source}</span>
-                      <time dateTime={item.published_at}>
-                        {time(item.published_at)}
-                      </time>
-                    </span>
-                    <span className="article-title">{item.title}</span>
-                    <span
-                      className={`article-sentiment ${sentimentClass(item.sentiment?.label)}`}
+            <>
+              <section
+                key={`${data.news.window_seconds}-${filter}-${currentPage}`}
+                className={`news-cards-grid${loading ? " is-loading" : ""}`}
+                aria-label="Articles"
+              >
+                {pageItems.map((item) => {
+                  const summaryText = item.content
+                    ? new DOMParser()
+                        .parseFromString(item.content, "text/html")
+                        .body.textContent?.trim() ||
+                      "No summary was supplied by the source."
+                    : "No summary was supplied by the source.";
+                  const badgeVariant =
+                    item.sentiment?.label === "POSITIVE"
+                      ? "positive"
+                      : item.sentiment?.label === "NEGATIVE"
+                        ? "negative"
+                        : "default";
+                  return (
+                    <article
+                      key={item.id}
+                      className="news-card"
+                      aria-label={item.title}
                     >
-                      {item.sentiment
-                        ? `${label(item.sentiment.label)} ${score(item.sentiment.score)}`
-                        : "Unclassified"}
-                    </span>
-                  </button>
-                ))}
-              </section>
-              {selected && (
-                <article className="reader" aria-label="Article">
-                  <div className="reader-kicker">
-                    <a href={selected.url} target="_blank" rel="noreferrer">
-                      {selected.source}
-                    </a>
-                    <time dateTime={selected.published_at}>
-                      {time(selected.published_at)}
-                    </time>
-                    <span>RSS summary</span>
-                  </div>
-                  <h2>{selected.title}</h2>
-                  <div className="reader-meta">
-                    <span>{selected.related_coins.join(" · ")}</span>
-                    {selected.sentiment ? (
-                      <>
-                        <span
-                          className={sentimentClass(selected.sentiment.label)}
+                      <div className="news-card-header">
+                        <div className="article-meta">
+                          <span className={providerClass(item.source)}>
+                            {item.source}
+                          </span>
+                          <time dateTime={item.published_at}>
+                            {time(item.published_at)}
+                          </time>
+                        </div>
+                        <Badge variant={badgeVariant}>
+                          {item.sentiment
+                            ? `${label(item.sentiment.label)} ${score(item.sentiment.score)}`
+                            : "Unclassified"}
+                        </Badge>
+                      </div>
+                      <h2 className="news-card-title">{item.title}</h2>
+                      <p className="news-card-summary">{summaryText}</p>
+                      <div className="reader-meta">
+                        {item.sentiment ? (
+                          <>
+                            <span>
+                              Confidence {item.sentiment.confidence.toFixed(2)}
+                            </span>
+                            <span>Model {item.sentiment.model_version}</span>
+                            <span>
+                              Mapping {item.sentiment.score_mapping_version}
+                            </span>
+                          </>
+                        ) : (
+                          <span>
+                            Unclassified · classification pending or unavailable
+                          </span>
+                        )}
+                      </div>
+                      <div className="news-card-footer">
+                        <span className="article-meta">
+                          {item.related_coins.join(" · ")}
+                        </span>
+                        <a
+                          href={item.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="news-card-link"
                         >
-                          {label(selected.sentiment.label)}{" "}
-                          {score(selected.sentiment.score)}
-                        </span>
-                        <span>
-                          Confidence {selected.sentiment.confidence.toFixed(2)}
-                        </span>
-                        <span>Model {selected.sentiment.model_version}</span>
-                        <span>
-                          Mapping {selected.sentiment.score_mapping_version}
-                        </span>
-                      </>
-                    ) : (
-                      <span>
-                        Unclassified · classification pending or unavailable
-                      </span>
-                    )}
-                  </div>
-                  <div className="reader-body">
-                    <p>
-                      {selected.content
-                        ? new DOMParser().parseFromString(
-                            selected.content,
-                            "text/html",
-                          ).body.textContent
-                        : "No summary was supplied by the source."}
-                    </p>
-                  </div>
-                  <details className="reader-explanation">
-                    <summary>About this classification</summary>
-                    <p>
-                      The signed score expresses sentiment direction. Confidence
-                      measures certainty in the assigned label. Unclassified
-                      articles remain outside the classified distribution.
-                    </p>
-                    <p>
-                      Published {new Date(selected.published_at).toISOString()}{" "}
-                      · Collected {new Date(selected.crawl_time).toISOString()}
-                    </p>
-                  </details>
-                </article>
+                          Read article{" "}
+                          <ExternalLink
+                            className="h-3.5 w-3.5"
+                            aria-hidden="true"
+                          />
+                        </a>
+                      </div>
+                    </article>
+                  );
+                })}
+              </section>
+              {totalPages > 1 && (
+                <nav className="news-pagination" aria-label="News pages">
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={currentPage <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </Button>
+                  <span className="news-pagination-info">
+                    Page {currentPage} of {totalPages}
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={currentPage >= totalPages}
+                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  >
+                    Next
+                  </Button>
+                </nav>
               )}
-            </div>
+            </>
           )}
           {pipelineOpen && (
             <aside

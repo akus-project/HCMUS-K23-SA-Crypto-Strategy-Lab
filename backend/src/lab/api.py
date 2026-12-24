@@ -36,7 +36,7 @@ from lab.backtest.experiments import (
     dataset_hash,
     source_revision,
 )
-from lab.config import ConfigurationError, database_url
+from lab.config import ConfigurationError, active_sentiment_model_version, database_url
 from lab.leaderboard.persistence import LEADERBOARD_UPDATED_CHANNEL, LeaderboardRepository
 from lab.leaderboard.ranking import SortMetric
 from lab.market.binance import BinanceMarketSource
@@ -47,7 +47,6 @@ from lab.market.service import ingest_market
 from lab.metrics import render_queue_metrics
 from lab.news.persistence import NewsRepository, SentimentRepository
 from lab.news.sentiment import (
-    FINBERT_MODEL_VERSION,
     SCORE_MAPPING_VERSION,
     SentimentSnapshot,
     build_sentiment_snapshot,
@@ -134,6 +133,7 @@ class ExperimentRequest(BaseModel):
 async def news(
     coin: Literal["BTCUSDT", "ETHUSDT"] = "BTCUSDT",
     limit: int = Query(default=50, ge=1, le=100),
+    window: int = Query(default=3600, gt=0),
 ) -> dict[str, object]:
     now = datetime.now(UTC)
     try:
@@ -141,14 +141,14 @@ async def news(
             items, total, unclassified, last_crawl = await NewsRepository(connection).read_window(
                 coin=coin,
                 as_of_time=now,
-                window_seconds=3600,
+                window_seconds=window,
                 limit=limit,
-                model_version=FINBERT_MODEL_VERSION,
+                model_version=active_sentiment_model_version(),
                 score_mapping_version=SCORE_MAPPING_VERSION,
             )
         return {
             "coin": coin,
-            "window_seconds": 3600,
+            "window_seconds": window,
             "as_of_time": now,
             "total_count": total,
             "unclassified_count": unclassified,
@@ -164,20 +164,21 @@ async def news(
 
 async def _sentiment_snapshot(coin: str, window: int) -> SentimentSnapshot:
     now = datetime.now(UTC)
+    model_version = active_sentiment_model_version()
     try:
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
             classifications = await SentimentRepository(connection).list_eligible_classifications(
                 coin=coin,
                 as_of_time=now,
                 window_seconds=window,
-                model_version=FINBERT_MODEL_VERSION,
+                model_version=model_version,
                 score_mapping_version=SCORE_MAPPING_VERSION,
             )
         return build_sentiment_snapshot(
             coin=coin,
             as_of_time=now,
             window_seconds=window,
-            model_version=FINBERT_MODEL_VERSION,
+            model_version=model_version,
             score_mapping_version=SCORE_MAPPING_VERSION,
             classifications=classifications,
             created_at=now,
