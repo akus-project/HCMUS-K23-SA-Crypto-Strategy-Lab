@@ -58,6 +58,7 @@ $WorkerCommand = @"
 Set-Location '$BackendDir'
 . '$VenvActivate'
 $LoadEnvSnippet
+`$env:NEWS_COLLECTOR_ENABLED = '1'
 python -m lab.worker
 "@
 

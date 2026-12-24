@@ -79,7 +79,11 @@ async def run() -> None:
                 backtest_executor=backtest_executor,
                 health=health,
             )
-            news_collector = asyncio.create_task(_news_collector_loop(dsn, stop))
+            news_collector = (
+                asyncio.create_task(_news_collector_loop(dsn, stop))
+                if _news_collector_enabled()
+                else None
+            )
             try:
                 while not stop.is_set():
                     health.begin_database_phase()
@@ -171,10 +175,20 @@ async def run() -> None:
                             heartbeat_stop.set()
                             await heartbeat
             finally:
-                if not news_collector.done():
-                    news_collector.cancel()
-                await asyncio.gather(news_collector, return_exceptions=True)
+                if news_collector is not None:
+                    if not news_collector.done():
+                        news_collector.cancel()
+                    await asyncio.gather(news_collector, return_exceptions=True)
     logger.info("worker_stopped", extra={"worker_id": worker_id})
+
+
+def _news_collector_enabled() -> bool:
+    raw = os.environ.get("NEWS_COLLECTOR_ENABLED", "").strip().lower()
+    if raw in ("0", "false", "no"):
+        return False
+    if raw in ("1", "true", "yes"):
+        return True
+    return gemini_api_key() is not None
 
 
 async def _news_collector_loop(
