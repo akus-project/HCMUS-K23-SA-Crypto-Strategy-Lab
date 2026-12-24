@@ -8,7 +8,7 @@ Stored news reads and a deterministic analyzer leave the deferred runtime model 
 
 - Connect bounded collection and classification to a separately invoked worker operation using approved source content and the pinned local model.
 - Prove readback, replay boundaries, duplicate handling and continued technical operation on failure. Keep dependency and packaging decisions approval-gated.
-- Deliver P0.4 of the [final project plan](../../../docs/final-project-plan.md).
+- Deliver the P0.4 runtime sentiment milestone from the project plan tracked in issue #64.
 
 ## Capabilities
 
