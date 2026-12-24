@@ -8,7 +8,7 @@ The shipped web server returns 404 or 405 on research actions that work through 
 
 - Forward the existing strategy catalog, definition, experiment and search lifecycle requests through the packaged origin.
 - Keep unrelated routes and methods closed and test forwarding failures alongside existing live and trace traffic.
-- Deliver P0.1 of the [final project plan](../../../docs/final-project-plan.md).
+- Deliver the P0.1 packaged-route milestone from the project plan tracked in issue #64.
 
 ## Capabilities
 
