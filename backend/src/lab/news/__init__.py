@@ -1,6 +1,11 @@
 """News and sentiment bounded context."""
 
-from lab.news.analyzer import FinBertSentimentAnalyzer, FixedSentimentAnalyzer
+from lab.news.analyzer import (
+    GEMINI_SENTIMENT_MODEL,
+    FinBertSentimentAnalyzer,
+    FixedSentimentAnalyzer,
+    GeminiSentimentAnalyzer,
+)
 from lab.news.models import (
     NormalizedNewsItem,
     canonicalize_url,
@@ -10,9 +15,14 @@ from lab.news.models import (
 from lab.news.persistence import NewsRepository, SentimentRepository
 from lab.news.ports import NewsProvider, NewsStore, SentimentAnalyzer, SentimentStore
 from lab.news.rss import (
+    COINDESK_RSS_URL,
+    COINTELEGRAPH_RSS_URL,
+    DEFAULT_RSS_USER_AGENT,
     MAX_RSS_RESPONSE_BYTES,
     SEC_PRESS_RELEASES_URL,
+    RssNewsProvider,
     SecRssNewsProvider,
+    create_default_news_providers,
     parse_rss_feed,
 )
 from lab.news.sentiment import (
@@ -37,19 +47,25 @@ from lab.news.service import (
 from lab.news.strategy import SentimentStrategy, register_sentiment_strategy
 
 __all__ = [
+    "COINDESK_RSS_URL",
+    "COINTELEGRAPH_RSS_URL",
+    "DEFAULT_RSS_USER_AGENT",
     "FINBERT_COMMIT",
     "FINBERT_MODEL_VERSION",
+    "GEMINI_SENTIMENT_MODEL",
     "MAX_RSS_RESPONSE_BYTES",
     "SCORE_MAPPING_VERSION",
     "SEC_PRESS_RELEASES_URL",
     "FinBertSentimentAnalyzer",
     "FixedSentimentAnalyzer",
+    "GeminiSentimentAnalyzer",
     "NewsCollectionResult",
     "NewsCollectionService",
     "NewsProvider",
     "NewsRepository",
     "NewsStore",
     "NormalizedNewsItem",
+    "RssNewsProvider",
     "SecRssNewsProvider",
     "SentimentAnalyzer",
     "SentimentBatchResult",
@@ -65,6 +81,7 @@ __all__ = [
     "build_sentiment_snapshot",
     "canonicalize_url",
     "compute_snapshot_input_hash",
+    "create_default_news_providers",
     "deterministic_news_id",
     "extract_related_coins",
     "map_probabilities_v1",

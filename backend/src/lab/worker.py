@@ -24,7 +24,15 @@ else:
     from psycopg import AsyncConnection
 
     from lab.backtest.trace import TraceUnavailable, TraceUnavailableReason
-    from lab.config import database_url
+    from lab.config import database_url, gemini_api_key
+    from lab.news import (
+        GeminiSentimentAnalyzer,
+        NewsCollectionService,
+        NewsRepository,
+        SentimentRepository,
+        SentimentService,
+        create_default_news_providers,
+    )
     from lab.observability import configure_logging, correlation_context
     from lab.search.orchestration import SearchOrchestrator
     from lab.search.queue import LEASE_SECONDS, Job, PostgresJobQueue
@@ -71,96 +79,173 @@ async def run() -> None:
                 backtest_executor=backtest_executor,
                 health=health,
             )
-            while not stop.is_set():
-                health.begin_database_phase()
-                claim_task = asyncio.create_task(queue.claim_next(worker_id))
-                stop_task = asyncio.create_task(stop.wait())
-                done, _pending = await asyncio.wait(
-                    (claim_task, stop_task),
-                    return_when=asyncio.FIRST_COMPLETED,
-                )
-                if claim_task in done:
-                    stop_task.cancel()
-                    await asyncio.gather(stop_task, return_exceptions=True)
-                    job = claim_task.result()
-                else:
-                    claim_task.cancel()
-                    try:
-                        job = await claim_task
-                    except asyncio.CancelledError:
-                        job = None
-                health.database_succeeded()
-                health.initialized = True
-                health.lease_valid = True
-                if job is None:
-                    try:
-                        await asyncio.wait_for(stop.wait(), timeout=0.25)
-                    except TimeoutError:
-                        continue
-                    break
-                heartbeat_stop = asyncio.Event()
-                lease_lost = asyncio.Event()
-                trace_job = job if isinstance(job, TraceBuildJob) else None
-                heartbeat = asyncio.create_task(
-                    _heartbeat(
-                        dsn,
-                        job.id,
-                        worker_id,
-                        heartbeat_stop,
-                        job_class=job.job_class,
-                        run_id=job.run_id if isinstance(job, Job) else None,
-                        trace_job=trace_job,
-                        lease_lost=lease_lost,
-                        health=health,
+            news_collector = (
+                asyncio.create_task(_news_collector_loop(dsn, stop))
+                if _news_collector_enabled()
+                else None
+            )
+            try:
+                while not stop.is_set():
+                    health.begin_database_phase()
+                    claim_task = asyncio.create_task(queue.claim_next(worker_id))
+                    stop_task = asyncio.create_task(stop.wait())
+                    done, _pending = await asyncio.wait(
+                        (claim_task, stop_task),
+                        return_when=asyncio.FIRST_COMPLETED,
                     )
-                )
-                with correlation_context(job_id=str(job.id)):
-                    try:
-                        if trace_job is not None:
-                            await _handle_trace_job(
-                                dsn,
-                                connection,
-                                trace_job,
-                                worker_id=worker_id,
-                                stop=stop,
-                                lease_lost=lease_lost,
-                                health=health,
-                            )
-                        else:
-                            assert isinstance(job, Job)
-                            if job.job_class == "search_step":
-                                await orchestrator.handle_step(job, worker_id=worker_id)
-                            else:
-                                await orchestrator.handle_candidate(job, worker_id=worker_id)
-                        health.database_succeeded()
-                    except Exception as error:
-                        if isinstance(error, psycopg.Error):
-                            health.database_failed()
-                        logger.exception(
-                            "job_failed",
-                            extra={
-                                "job_id": str(job.id),
-                                "job_class": job.job_class,
-                                "worker_id": worker_id,
-                                **({"run_id": str(job.run_id)} if isinstance(job, Job) else {}),
-                            },
+                    if claim_task in done:
+                        stop_task.cancel()
+                        await asyncio.gather(stop_task, return_exceptions=True)
+                        job = claim_task.result()
+                    else:
+                        claim_task.cancel()
+                        try:
+                            job = await claim_task
+                        except asyncio.CancelledError:
+                            job = None
+                    health.database_succeeded()
+                    health.initialized = True
+                    health.lease_valid = True
+                    if job is None:
+                        try:
+                            await asyncio.wait_for(stop.wait(), timeout=0.25)
+                        except TimeoutError:
+                            continue
+                        break
+                    heartbeat_stop = asyncio.Event()
+                    lease_lost = asyncio.Event()
+                    trace_job = job if isinstance(job, TraceBuildJob) else None
+                    heartbeat = asyncio.create_task(
+                        _heartbeat(
+                            dsn,
+                            job.id,
+                            worker_id,
+                            heartbeat_stop,
+                            job_class=job.job_class,
+                            run_id=job.run_id if isinstance(job, Job) else None,
+                            trace_job=trace_job,
+                            lease_lost=lease_lost,
+                            health=health,
                         )
-                        if trace_job is not None:
-                            await PostgresTraceQueue(connection).retry(
-                                trace_job,
-                                worker_id=worker_id,
-                                error=type(error).__name__,
+                    )
+                    with correlation_context(job_id=str(job.id)):
+                        try:
+                            if trace_job is not None:
+                                await _handle_trace_job(
+                                    dsn,
+                                    connection,
+                                    trace_job,
+                                    worker_id=worker_id,
+                                    stop=stop,
+                                    lease_lost=lease_lost,
+                                    health=health,
+                                )
+                            else:
+                                assert isinstance(job, Job)
+                                if job.job_class == "search_step":
+                                    await orchestrator.handle_step(job, worker_id=worker_id)
+                                else:
+                                    await orchestrator.handle_candidate(job, worker_id=worker_id)
+                            health.database_succeeded()
+                        except Exception as error:
+                            if isinstance(error, psycopg.Error):
+                                health.database_failed()
+                            logger.exception(
+                                "job_failed",
+                                extra={
+                                    "job_id": str(job.id),
+                                    "job_class": job.job_class,
+                                    "worker_id": worker_id,
+                                    **({"run_id": str(job.run_id)} if isinstance(job, Job) else {}),
+                                },
                             )
-                        else:
-                            await queue.retry(
-                                job.id,
-                                worker_id=worker_id,
-                                error=f"{type(error).__name__}: {error}",
-                            )
-                    finally:
-                        heartbeat_stop.set()
-                        await heartbeat
+                            if trace_job is not None:
+                                await PostgresTraceQueue(connection).retry(
+                                    trace_job,
+                                    worker_id=worker_id,
+                                    error=type(error).__name__,
+                                )
+                            else:
+                                await queue.retry(
+                                    job.id,
+                                    worker_id=worker_id,
+                                    error=f"{type(error).__name__}: {error}",
+                                )
+                        finally:
+                            heartbeat_stop.set()
+                            await heartbeat
+            finally:
+                if news_collector is not None:
+                    if not news_collector.done():
+                        news_collector.cancel()
+                    await asyncio.gather(news_collector, return_exceptions=True)
     logger.info("worker_stopped", extra={"worker_id": worker_id})
+
+
+def _news_collector_enabled() -> bool:
+    raw = os.environ.get("NEWS_COLLECTOR_ENABLED", "").strip().lower()
+    if raw in ("0", "false", "no"):
+        return False
+    if raw in ("1", "true", "yes"):
+        return True
+    return gemini_api_key() is not None
+
+
+async def _news_collector_loop(
+    dsn: str,
+    stop: asyncio.Event,
+    *,
+    interval_seconds: float = 300.0,
+) -> None:
+    """Periodically collect RSS news into PostgreSQL without blocking job execution."""
+    providers = create_default_news_providers()
+    while not stop.is_set():
+        try:
+            async with await AsyncConnection.connect(
+                dsn, connect_timeout=2, autocommit=True
+            ) as news_connection:
+                service = NewsCollectionService(
+                    providers=providers,
+                    store=NewsRepository(news_connection),
+                )
+                results = await service.collect_once()
+                logger.info(
+                    "news_collection_completed",
+                    extra={
+                        "providers": [
+                            {
+                                "provider": item.provider,
+                                "fetched": item.fetched,
+                                "stored": item.stored,
+                                "error": item.error,
+                            }
+                            for item in results
+                        ]
+                    },
+                )
+                api_key = gemini_api_key()
+                if api_key is not None:
+                    sentiment_result = await SentimentService(
+                        analyzer=GeminiSentimentAnalyzer(api_key=api_key),
+                        store=SentimentRepository(news_connection),
+                    ).classify_pending(limit=25)
+                    logger.info(
+                        "news_sentiment_completed",
+                        extra={
+                            "attempted": sentiment_result.attempted,
+                            "classified": sentiment_result.classified,
+                            "failed": sentiment_result.failed,
+                        },
+                    )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("news_collection_failed")
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=interval_seconds)
+            return
+        except TimeoutError:
+            continue
 
 
 async def _heartbeat(
