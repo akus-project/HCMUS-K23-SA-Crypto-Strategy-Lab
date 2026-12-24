@@ -41,11 +41,11 @@ export function createWebServer(
       pathname === "/api/experiments";
     const searchStart = pathname === "/api/search-runs";
     const searchRun =
-      /^\/api\/search-runs\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      /^\/api\/search-runs\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(
         pathname,
       );
     const searchControl =
-      /^\/api\/search-runs\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(?:pause|resume)$/i.test(
+      /^\/api\/search-runs\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/(?:pause|resume)$/.test(
         pathname,
       );
     const allowedApiRoute =

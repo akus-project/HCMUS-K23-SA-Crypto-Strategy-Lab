@@ -48,6 +48,12 @@ describe("same-origin API routing", () => {
       "queued",
     ],
     [
+      "GET",
+      "/api/search-runs/ABCDEF01-ABCD-4ABC-8ABC-ABCDEF012345",
+      200,
+      "queued",
+    ],
+    [
       "POST",
       "/api/search-runs/11111111-1111-4111-8111-111111111142/pause",
       200,
@@ -402,6 +408,217 @@ describe("same-origin API routing", () => {
     expect(unrelated.status).toBe(404);
     expect(wrongMethod.status).toBe(405);
   });
+
+  it("rejects unsupported research methods before contacting the API", async () => {
+    const received = [];
+    const api = createHttpServer((request, response) => {
+      received.push(request.url);
+      response.writeHead(200).end();
+    });
+    const apiPort = await listen(api);
+    const webPort = await listen(
+      createWebServer(`http://127.0.0.1:${apiPort}`),
+    );
+    const run = "/api/search-runs/11111111-1111-4111-8111-111111111142";
+    for (const [path, allowed] of [
+      ["/api/strategies", "GET"],
+      ["/api/strategy-definitions", "GET, POST"],
+      ["/api/experiments", "GET, POST"],
+      ["/api/search-runs", "POST"],
+      [run, "GET"],
+      [`${run}/pause`, "POST"],
+      [`${run}/resume`, "POST"],
+    ]) {
+      for (const method of [
+        "GET",
+        "HEAD",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE",
+        "OPTIONS",
+      ]) {
+        if (allowed.split(", ").includes(method)) continue;
+        const response = await fetch(`http://127.0.0.1:${webPort}${path}`, {
+          method,
+        });
+        expect(response.status, `${method} ${path}`).toBe(405);
+        expect(response.headers.get("allow")).toBe(allowed);
+      }
+    }
+    expect(received).toEqual([]);
+  });
+
+  it("keeps near-match paths and malformed run IDs closed without upstream calls", async () => {
+    const received = [];
+    const api = createHttpServer((request, response) => {
+      received.push(request.url);
+      response.writeHead(200).end();
+    });
+    const apiPort = await listen(api);
+    const webPort = await listen(
+      createWebServer(`http://127.0.0.1:${apiPort}`),
+    );
+    const run = "/api/search-runs/11111111-1111-4111-8111-111111111142";
+    for (const path of [
+      "/api/strategies/",
+      "/api/strategies-extra",
+      "/api/strategy-definitions/",
+      "/api/strategy-definitions/11111111-1111-4111-8111-111111111142",
+      "/api/experiments/",
+      "/api/experiments-extra",
+      "/api/search-runs/",
+      "/api/search-runs-extra",
+      "/api/search-runs/not-a-uuid",
+      "/api/search-runs/11111111111141118111111111111142",
+      "/api/search-runs/gggggggg-1111-4111-8111-111111111142",
+      "/api/search-runs/%31%31%31%31%31%31%31%31-1111-4111-8111-111111111142",
+      "/api/search-runs/not-a-uuid/pause",
+      `${run}/`,
+      `${run}/pause/`,
+      `${run}/pause-extra`,
+      `${run}/PAUSE`,
+      `/api/SEARCH-RUNS/11111111-1111-4111-8111-111111111142`,
+      `${run}/resume/extra`,
+      `${run}/cancel`,
+      `${run}/%70ause`,
+      "/api/symbols",
+      "/api/healthz",
+    ]) {
+      for (const [method, status] of [
+        ["GET", 404],
+        ["POST", 405],
+      ]) {
+        const response = await fetch(`http://127.0.0.1:${webPort}${path}`, {
+          method,
+        });
+        expect(response.status, `${method} ${path}`).toBe(status);
+      }
+    }
+    expect(received).toEqual([]);
+  });
+
+  it("returns 502 when the configured API is unavailable", async () => {
+    const api = createHttpServer();
+    await new Promise((resolve) => api.listen(0, "127.0.0.1", resolve));
+    const apiPort = api.address().port;
+    await new Promise((resolve) => api.close(resolve));
+    const webPort = await listen(
+      createWebServer(`http://127.0.0.1:${apiPort}`),
+    );
+
+    const response = await fetch(
+      `http://127.0.0.1:${webPort}/api/experiments`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      },
+    );
+
+    expect(response.status).toBe(502);
+  });
+
+  it("returns 502 without retrying a write when the API disconnects", async () => {
+    let attempts = 0;
+    const api = createHttpServer((request) => {
+      attempts += 1;
+      request.socket.destroy();
+    });
+    const apiPort = await listen(api);
+    const webPort = await listen(
+      createWebServer(`http://127.0.0.1:${apiPort}`),
+    );
+
+    const response = await fetch(
+      `http://127.0.0.1:${webPort}/api/search-runs`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: '{"seed":42}',
+      },
+    );
+
+    expect(response.status).toBe(502);
+    expect(attempts).toBe(1);
+  });
+
+  it.each([false, true])(
+    "bounds a research write without retrying when response headers were sent: %s",
+    async (headersSent) => {
+      let attempts = 0;
+      const api = createHttpServer((request, response) => {
+        attempts += 1;
+        request.resume();
+        if (headersSent) {
+          response.writeHead(200);
+          response.flushHeaders();
+        }
+      });
+      const apiPort = await listen(api);
+      const webPort = await listen(
+        createWebServer(`http://127.0.0.1:${apiPort}`),
+      );
+      const startedAt = Date.now();
+
+      const response = await fetch(
+        `http://127.0.0.1:${webPort}/api/experiments`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+          signal: AbortSignal.timeout(8_000),
+        },
+      );
+
+      expect(response.status).toBe(headersSent ? 200 : 504);
+      expect(await response.text()).toBe("");
+      expect(Date.now() - startedAt).toBeLessThan(7_000);
+      expect(attempts).toBe(1);
+    },
+    9_000,
+  );
+
+  it.each([false, true])(
+    "cancels the upstream write on a client disconnect during upload: %s",
+    async (duringUpload) => {
+      let attempts = 0;
+      let markReceived;
+      let markClosed;
+      const received = new Promise((resolve) => {
+        markReceived = resolve;
+      });
+      const closed = new Promise((resolve) => {
+        markClosed = resolve;
+      });
+      const api = createHttpServer((request, response) => {
+        attempts += 1;
+        response.once("close", markClosed);
+        request.resume();
+        markReceived();
+      });
+      const apiPort = await listen(api);
+      const webPort = await listen(
+        createWebServer(`http://127.0.0.1:${apiPort}`),
+      );
+      const request = requestHttp({
+        hostname: "127.0.0.1",
+        port: webPort,
+        path: "/api/strategy-definitions",
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      request.on("error", () => {});
+      if (duringUpload) request.write('{"name":');
+      else request.end("{}");
+      await received;
+
+      request.destroy();
+      await closed;
+
+      expect(attempts).toBe(1);
+    },
+  );
 
   it("keeps absolute-form candle requests on the configured API origin", async () => {
     const api = createHttpServer((_request, response) => {
