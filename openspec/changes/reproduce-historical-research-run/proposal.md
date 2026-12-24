@@ -8,7 +8,7 @@ A new installation lacks the long historical interval needed for the research de
 
 - Provide repeatable preparation of the pinned BTCUSDT range in an isolated local database and reject bad input without partially populating it.
 - Exercise creation, composite search, ranking and replay from the packaged browser. Show final-close exits on the correct bar without altering execution times.
-- Deliver P0.2–P0.3 of the [final project plan](../../../docs/final-project-plan.md).
+- Deliver the P0.2–P0.3 historical-research milestones from the project plan tracked in issue #64.
 
 ## Capabilities
 
