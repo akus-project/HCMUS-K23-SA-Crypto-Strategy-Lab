@@ -16,7 +16,8 @@ function sentimentClass(sentimentLabel: Label | null | undefined): string {
 }
 function providerClass(source: string): string {
   const normalized = source.trim().toLowerCase();
-  if (normalized.includes("coindesk")) return "provider-badge provider-coindesk";
+  if (normalized.includes("coindesk"))
+    return "provider-badge provider-coindesk";
   if (normalized.includes("cointelegraph"))
     return "provider-badge provider-cointelegraph";
   if (normalized.includes("sec")) return "provider-badge provider-sec";

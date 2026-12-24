@@ -16,7 +16,9 @@ from lab.news.sentiment import (
 )
 
 GEMINI_SENTIMENT_MODEL = "gemini-3.5-flash-lite"
-GEMINI_GENERATE_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+GEMINI_GENERATE_URL = (
+    "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+)
 
 
 class FixedSentimentAnalyzer:
