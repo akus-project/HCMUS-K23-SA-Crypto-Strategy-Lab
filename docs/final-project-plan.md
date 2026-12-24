@@ -29,10 +29,10 @@ Use the linked change for implementation details and keep its task file and issu
 
 | Plan scope | OpenSpec tasks | GitHub issue | Dependency |
 |---|---|---|---|
-| P0.1 | [Packaged research routes](../openspec/changes/restore-packaged-research-routes/tasks.md) | [#61](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/61) | Start here |
-| P0.2–P0.3 | [Historical preparation and browser replay](../openspec/changes/reproduce-historical-research-run/tasks.md) | [#62](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/62) | Prepare data in parallel, then use #61 for browser acceptance |
-| P0.4 | [Runtime news sentiment](../openspec/changes/connect-runtime-news-sentiment/tasks.md) | [#63](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/63) | Resolve packaging approval before adding the model runtime |
-| P1.1–P1.3 and P2 | [Correctness, architecture trials and defense](../openspec/changes/verify-research-release/tasks.md) | [#64](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/64) | Start numerical checks early. Rehearse after #61–#63 have passed acceptance |
+| P0.1 | [Issue #61 and its OpenSpec tasks](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/61) | [#61](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/61) | Start here |
+| P0.2–P0.3 | [Issue #62 and its OpenSpec tasks](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/62) | [#62](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/62) | Prepare data in parallel, then use #61 for browser acceptance |
+| P0.4 | [Issue #63 and its OpenSpec tasks](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/63) | [#63](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/63) | Resolve packaging approval before adding the model runtime |
+| P1.1–P1.3 and P2 | [Issue #64 and its OpenSpec tasks](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/64) | [#64](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/64) | Start numerical checks early. Rehearse after #61–#63 have passed acceptance |
 
 ### Delivery sequence
 
@@ -170,7 +170,7 @@ make status
 
 Run P0.2 data preparation before the browser script. Record the actual approved invocation once available. Repeat from an empty demo volume without relying on a developer's previous state. For failures, keep the original output, fix the cause and rerun affected checks plus the full release rehearsal. Use the runbook to revert to the last verified image and compatible database snapshot if needed.
 
-The [baseline run](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/50616924280) passed `spec`, `lint`, `unit`, `integration`, `build`, `web` and `docs` at `16f239c`. Obtain a fresh run for the final SHA. Check skip counts and separately record real-data and model runs. The current [web smoke target](../Makefile) requests the root page. The proxy failure above explains why browser acceptance remains necessary. Track [Azure verification](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/48) independently if presenting a hosted deployment.
+The [baseline run](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/50616924280) passed `spec`, `lint`, `unit`, `integration`, `build`, `web` and `docs` at `16f239c`. Obtain a fresh run for the final SHA. Check skip counts and separately record real-data and model runs. The current `make web` smoke target requests the root page. The proxy failure above explains why browser acceptance remains necessary. Track [Azure verification](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/48) independently if presenting a hosted deployment.
 
 ### Proposed ten-minute defense
 
