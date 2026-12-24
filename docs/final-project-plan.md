@@ -1,0 +1,194 @@
+# Crypto Strategy Lab | Plan for a 100-point defense
+
+**First fix the packaged web app.** A reviewer following the Docker setup can open the dashboard and still be unable to create a strategy or start a search. Next, prove a complete run from a fresh database, connect real sentiment inference, and rehearse the architecture changes and failure scenarios the lecturer can request.
+
+**Planning baseline, 23 December 2026.** Local HEAD and fetched `origin/main` both point to [16f239c](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/commit/16f239cfdd3e6706b7628dfd84d9d7f37985b9ed). The earlier 30/100 estimate covered scaffold commit `7690f9f` and is obsolete. The current implementation includes all four technical strategies, composite logic, historical simulation, evaluation, durable search, rankings, charts and stored news reads. The bootstrap change is archived. The [current specifications](../openspec/specs/) and [architecture decisions](architecture/adr/README.md) govern follow-up work.
+
+The [course brief](proposal/Crypto%20Strategy%20Lab%20%E2%80%93%20Reference.pdf) matches the original in `../sources/` byte for byte. Sections 32, 37, 40–45 and 47 guide this plan. Section 46 offers a demo sequence. The course gives no numerical final-project weighting in that brief. **100/100 is a target for the team's own review. The lecturer determines the grade.** All work below is proposed. No future check is recorded as passed.
+
+## How to score the submission
+
+Use the same five categories as the earlier assessment. Award points for the specified evidence on the selected submission commit. Give partial credit only for demonstrated subcriteria. Record missing evidence explicitly. A broken mandatory MVP flow blocks a full-score claim regardless of optional extensions.
+
+| Category | Points | Allocation and evidence for full credit |
+|---|---:|---|
+| Architecture | 25 | 6 for clear responsibility and data ownership, 6 for a strategy extension, 5 for swapping the generator, 4 for swapping the market provider, 4 for justified scale and failure boundaries. Show dependency tests, focused diffs and the working downstream flows. |
+| Algorithms | 20 | 5 for four indicators and combination policies, 6 for execution and costs, 5 for independently checked metrics and ordering, 4 for deterministic, finite, duplicate-free search. Show expected and observed values. |
+| Integrated MVP | 25 | 6 for Binance and four independently controlled live charts, 5 for creating and combining definitions, 5 for backtest results and chart markers, 4 for search and live Top-K, 5 for collection through stored ML classification in News. Demonstrate through the packaged browser app. |
+| Engineering | 20 | 5 for crash recovery and idempotency, 5 for replay and input integrity, 4 for measured load and bounded work, 3 for observable failure isolation, 3 for clean builds and regression checks. Preserve logs, counts and timings. |
+| Submission and defense | 10 | 3 for independently repeatable setup and demo, 3 for accurate views and ADRs, 4 for the live defense and traceable answers to all eight questions in §40. |
+| **Total** | **100** | **Review each claim against the same release candidate.** |
+
+The core MVP uses one search method and four required metrics. The project's own specifications also cover simulated shorts, weighted combinations, extra metrics and point-in-time sentiment. Preserve those commitments. The example weighting formula in §14, advanced optimization, new exchanges, dedicated brokers and cloud scale are optional under the brief. No points depend on profitability or technology count.
+
+## Delivery order and ownership
+
+### OpenSpec tracking
+
+Use the linked change for implementation details and keep its task file and issue checklist synchronized. Each issue records the checks and runtime evidence needed for closure. The verification change uses the existing specifications without adding product requirements.
+
+| Plan scope | OpenSpec tasks | GitHub issue | Dependency |
+|---|---|---|---|
+| P0.1 | [Issue #61 and its OpenSpec tasks](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/61) | [#61](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/61) | Start here |
+| P0.2–P0.3 | [Issue #62 and its OpenSpec tasks](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/62) | [#62](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/62) | Prepare data in parallel, then use #61 for browser acceptance |
+| P0.4 | [Issue #63 and its OpenSpec tasks](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/63) | [#63](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/63) | Resolve packaging approval before adding the model runtime |
+| P1.1–P1.3 and P2 | [Issue #64 and its OpenSpec tasks](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/64) | [#64](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/64) | Start numerical checks early. Rehearse after #61–#63 have passed acceptance |
+
+### Delivery sequence
+
+The roles below are proposed responsibilities. Names and dates remain unassigned. Each row ends in a result another teammate can verify. Work on the same release candidate throughout a rehearsal.
+
+| Order | Lead role | Work and dependencies | Exit condition | Required Analyze Code jobs for affected work |
+|---|---|---|---|---|
+| P0.1 | Web + API | Repair packaged routing first | Browser creates definitions, experiments and runs through the web origin | `web`, `build`, `integration` |
+| P0.2 | Market + data | Prepare a repeatable empty-database start in parallel with P0.1 | Live and historical inputs are available without hand-editing tables | `unit`, `integration`, `docs` |
+| P0.3 | Research UI + engine | Join P0.1 and P0.2 into one golden run | A reviewer reaches a ranked result and verifies its trades on the chart | `web`, `integration`, `build` |
+| P0.4 | News + ML | Resolve deferred packaging early, then join P0.3 | At least one real item passes collection, storage, model inference and UI readback | `unit`, `integration`, `build`, `web` |
+| P1.1 | Engine + independent reviewer | Verify the math and replay alongside P0 | Fixed expected values and replays agree, including negative cases | `unit`, `integration` |
+| P1.2 | Architecture + capability owners | Use the P0 run to prove substitution | Strategy, generator and provider changes have bounded diffs and passing downstream tests | `lint`, `unit`, `integration`, `web` |
+| P1.3 | Platform + QA | Exercise failures and measure load after correctness | Demonstrated recovery, isolation and bounded resource use | `integration`, `unit`, `web` |
+| P2 | Release lead + second operator | Freeze after P0 and P1, then rehearse | Independent setup, full demo, current evidence and eight defensible answers | All seven, including `spec` and `docs` |
+
+Use this as a prioritization guide. For implementation, split each change into reviewable tasks under [the repository workflow](../openspec/github-issues.md). Keep the OpenSpec task file and issue aligned. Leave archived history intact. Write failing behavioral tests first. Obtain the required decisions for new behavior, model dependencies, configuration, schema, workflows or material UI changes before implementing them. Use the [approved Light/Dark UI](design/approvals.md) for existing flows.
+
+## P0.1 · Make the packaged app usable
+
+The [workbench](../web/src/components/BuildRunWorkbench.tsx) and [Backtest view](../web/src/components/Backtest.tsx) call same-origin endpoints. [Vite](../web/vite.config.ts) forwards the API prefix during development. The [web image](../web/Dockerfile) starts [server.mjs](../web/server.mjs), which uses a narrower allowlist. A local routing probe against this server used a loopback HTTP responder that always returned 204. It isolated forwarding from API behavior.
+
+| Browser request under `/api` | Observed proxy result | Required proof with real FastAPI and PostgreSQL |
+|---|---|---|
+| GET `/candles`, GET `/leaderboard` | 204 from responder | Preserve query parameters and read the selected context |
+| GET `/strategies`, GET `/strategy-definitions` | 404 | Load four technical schemas and the persisted library |
+| POST `/strategy-definitions` | 405 | Create a valid version, read it back and surface validation errors |
+| GET and POST `/experiments` | 404 and 405 | Create an experiment and find it under Runs in range |
+| POST `/search-runs`, GET `/search-runs/{id}` | 405 and 404 | Receive 202 with a run ID and observe progress for that ID |
+| POST `/search-runs/{id}/pause` and `/resume` | 405 | Pause and resume the same run without losing progress |
+
+1. Turn this matrix into regression tests against the packaged server. Use actual valid IDs for the integration run. Include JSON content type and body, query strings, upstream validation errors, unavailable API, timeouts, cancellation and unsupported methods. Continue rejecting unrelated routes. Preserve WebSocket upgrades and trace page reads.
+2. Compare the partial experiment-forwarding work on `origin/dev` at `e4930d5` with main. Reuse compatible tests after review. Dev's change alone does not cover the workbench routes. Avoid importing unrelated deployment and UI changes.
+3. Exercise the shipped image via the same host and port used by the browser. A root-page smoke check can pass while every write fails. Make the test fail if a browser action succeeds only through the Vite proxy or direct API port. Keep the proxy timeout bounded and measure standalone backtest latency before choosing a budget.
+
+## P0.2 · Make fresh data reproducible
+
+The [market service](../backend/src/lab/market/service.py) begins recovery from the current four-hour interval when it has no previous closed minute. The history endpoint reads stored candles. A new database therefore needs a deliberate way to populate a useful historical range.
+
+1. On a disposable database, record the earliest and latest final candle per symbol and timeframe. Verify that an empty or incomplete range is explained and cannot produce a misleading experiment. Confirm the UI's inclusive last candle open matches the server's UTC range.
+2. Reuse the [real-data acceptance record](design/review/historical-overlay-trace-acceptance.md) and [archive verifier](../backend/tests/integration/test_binance_trace_acceptance.py). The reference range is BTCUSDT 5m, 2026-01-01 00:00 through 2026-03-31 23:55 UTC, with 25,920 final candles. Verify archive checksums, spacing, OHLCV, unique keys and the canonical dataset hash. Run the import twice and compare counts and hashes.
+3. Provide an approved, bounded data preparation path that persists the range for the demo. Verify it from a clean volume. Keep historical preparation separate from live ingestion so the historical horizon does not trigger an unintended multi-month live catch-up. Confirm a real recent final candle also appears.
+4. Prove a short full-day interval first, then the full range through the public experiment endpoint. The old 90-day trace acceptance inserted the experiment via a repository. It establishes trace behavior only. Record a skipped archive test as skipped when `BINANCE_ARCHIVE_DIR` is absent.
+
+## P0.3 · Demonstrate one complete research run
+
+Run this script in the packaged UI with a fresh browser profile. Capture one continuous recording and the corresponding network log with sensitive headers removed. Match the same IDs across the browser, database and worker logs.
+
+1. **Realtime.** Show four BTCUSDT panels at 5m, 15m, 1h and 4h. Switch just one to ETHUSDT 1m. Verify the other three retain their choices and live subscriptions. Confirm OHLCV, a changing open candle and a final update. Measure the [five-second publication requirement](../openspec/specs/market-data/spec.md) from source close event to publication. Record browser receipt separately.
+2. **Definitions.** In Discovery, save MA 8/21, RSI 14 with thresholds 30/70, Bollinger 20 with multiplier 2, and support/resistance lookback 20. Save their distinct IDs and versions. Run one standalone backtest first. Verify its submitted input, stored range, costs and result survive refresh.
+3. **Combination and search.** Select one version per strategy, the same historical range, seed 42 and maximum 11 candidates. Four distinct definitions yield six pairs, four triples and one quadruple. Without an earlier stop, expect all 11 unique member sets. Verify membership and pinned versions, not just the count. Repeat with the same IDs and seed, then compare the ordered sequence. Run pause/resume separately on a sufficiently long workload.
+4. **Ranking.** Watch a newly eligible result appear without reload. Match the run, dataset and timeframe. Top-K defaults to 10 and can be smaller because of eligibility. Preflight a real range with at least one eligible result and retain all outcomes. Open Runs in range to explain any excluded entries. For a crowded context, prove that a higher-scoring entry displaces the last one.
+5. **Visualization.** Select a result, inspect its parameters, open a trade, and match BUY/SELL decisions with entry/exit times and prices. Show that switching context suppresses unrelated overlays. Check a reversal and the final forced exit. The [engine](../backend/src/lab/backtest/engine.py) timestamps the latter at the final bar's close, while the standalone chart looks for an exact candle-open timestamp. Reproduce the potential missing marker. Map it to the containing final bar for display while preserving the true execution time in details. Test both chart paths.
+6. **Replay.** Change an MA parameter to create a new version. Reopen the original result and demonstrate the original definition, version, hash, trades and metrics. Repeat in the other theme and keyboard-navigate the main actions. Verify loading, empty, invalid-range, stale and retry states.
+
+## P0.4 · Close the news and ML evidence gap
+
+[Issue #1](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/1) records completed news tasks and a separate inference-packaging deferral. The [metadata tool](design/review/sec-external-tool-local.md), [collection and classification services](../backend/src/lab/news/service.py), [analyzer adapters](../backend/src/lab/news/analyzer.py) and stored reads are distinct pieces. The inspected worker handles search and traces. A complete runtime collection-to-inference path still needs proof.
+
+1. **Decide packaging early.** Review the deferred model runtime, assets and resource budget against [ADR-005](architecture/adr/005-sentiment.md). Propose a bounded worker invocation using the existing services and pinned local model. Obtain approval for any required dependencies or configuration. Verify cold start, model revision, memory and inference time on the demo machine.
+2. **Follow one real article.** Use the approved provider and retention rules. Record publication, first crawl, canonical ID, related coin, normalized record and deduplication after a second collection. Confirm the record reaches the same store that the News API reads. A metadata-only insert count proves neither classification nor visibility.
+3. **Classify and read back.** Show model and mapping versions, label, confidence, signed score and stored timestamp. Verify neutral score zero, distribution denominators and separate unclassified count. Reconcile with the News list and reader. If the current BTC hour is empty, demonstrate the honest empty state and use timestamped historical evidence for the classified item. Never retime an article or label fixed test probabilities as model output.
+4. **Protect history.** At decision time T, exclude future publications, late crawls and items outside the specified window. Verify a stable input hash on replay and a changed hash for a changed eligible set. Resolve the exact window boundary against the [news specification](../openspec/specs/news-sentiment/spec.md) before changing behavior. Disable the feed and model separately. Existing history stays readable, failed classifications remain unclassified, and technical chart and backtest flows continue.
+5. **Demonstrate the model boundary.** Swap the analyzer behind its existing port with a deterministic contract fixture. Confirm consumers still understand the normalized output. For the optional §46 sentiment composite, first prove end-to-end registration and delivery of the historical snapshot to the strategy. The default [registry](../backend/src/lab/strategy/registry.py) currently lists four technical types. A standalone sentiment strategy unit test cannot establish selectable search integration.
+
+## P1.1 · Make each numerical claim independently checkable
+
+Use the existing [unit](../backend/tests/unit/) and [PostgreSQL integration](../backend/tests/integration/) suites. First map these examples to current coverage, adding only missing cases. Calculate expected values independently of the application. Keep integer counts, signal types, timestamps and IDs exact. For floating-point values, document tolerances and compare before UI rounding.
+
+| Check | Input and expected result |
+|---|---|
+| Four strategies | Compare [direct calculations](../backend/src/lab/strategy/builtins.py) to [cached indicators](../backend/src/lab/backtest/indicators.py) on every prefix. Test insufficient history, flat prices, threshold equality, a gap and a breakout. MA uses the relative position of the two averages. Support/resistance uses prior highs and lows, excluding the current bar. |
+| Combination | BUY, BUY, HOLD gives BUY under strict majority. BUY, SELL gives HOLD. Weighted BUY, SELL, BUY with weights 0.2, 0.3, 0.5 yields 0.4 and BUY at threshold 0.3. Exactly ±0.3 yields HOLD with symmetric thresholds. The current durable search uses majority. Demonstrate weighted policy separately. |
+| Execution | Start at 1,000 with zero costs. After a BUY at close, enter at the next open of 100 for 10 units. Reverse at a later open of 110, realizing +100. The new short is 10 units. Force-close at 99 for +110. Expect 1,210 equity, +210 net P&L, 21% return, two closed trades and 100% wins. Repeated same-side signals cannot add a position. |
+| Trading costs | On a separate one-trade fixture with entry and exit both at 100, initial equity 1,000, fee 10 basis points per side and zero slippage, expect total fees 2 and final equity 998. Then test adverse entry and exit slippage in both directions. Changing a future candle must leave all earlier decisions unchanged. |
+| Evaluation | Equity 1,000 → 1,200 → 900 → 1,100 has 25% maximum drawdown from 1,200 to 900. Verify the open-position equity path as well as closed trades. No trades yields zero core metrics and null profit factor and Sharpe. The profitable reversal example has no loss, so its null profit factor excludes it from the board. |
+| Ranking | For an otherwise eligible row with return 20%, win rate 60% and maximum drawdown 10%, [the default formula](../backend/src/lab/leaderboard/ranking.py) gives 100 × (0.5 × 0.6 + 0.2 × 0.6 + 0.3 × 0.8) = **66**. Break ties by higher return, lower drawdown, earlier completion, then stable ID. Re-rank stored metrics without rerunning trades. |
+| Stop conditions | Reject an unbounded run, an out-of-range seed and fewer than two eligible strategies. Exercise candidate, active-time and no-improvement limits independently. Verify the exact reason and that an unfinished timed-out candidate produces no experiment. A domain failure increments its count once and leaves other candidates runnable. |
+
+**One decision deserves explicit review.** [Durable search](../backend/src/lab/search/orchestration.py) passes total return to progress tracking while the board uses a composite score. Construct a case where return rises and the board score falls. Confirm which objective should reset the no-improvement counter, document the choice and test it. Changing the objective requires a specification decision. A search can improve one measure while the other declines.
+
+**Replay acceptance.** Record symbol, timeframe, UTC bounds, dataset hash, strategy IDs and versions, parameters, combination policy, capital, costs, seed, engine version, packaged source revision and Git SHA. The [source revision](../backend/src/lab/backtest/experiments.py) hashes package files and differs from a Git commit identifier. Preserve both. Compare ordered trades and all seven metrics on replay, excluding new run IDs and wall-clock metadata. Change one candle in a disposable copy. Expect a different hash for a new experiment and `dataset_changed` for a resumed run pinned to the old input. Preserve the original record.
+
+## P1.2 · Answer the eight architecture questions with evidence
+
+Use the following table as the oral-defense index for §40. For every substitution, keep the original implementation available, record the changed files and run the same downstream regression suite. A reviewer should be able to see where each change stops.
+
+| Lecturer's question | Demonstration | Evidence to retain |
+|---|---|---|
+| 1. How does MACD enter the system? | Introduce a small test implementation and parameter schema through the existing registry. Verify it appears in the catalog, can be versioned, combined, run and inspected. Check the indicator cache's type-specific branches and the trace path. A missing optional overlay must be disclosed. | Diff, catalog response, known signals and result. Flag any required controller, business UI, evaluator or ranking edits. |
+| 2. Can the generator change? | Exercise a deterministic alternate generator on the durable path. The [service protocol](../backend/src/lab/search/service.py) covers iteration, while the API and orchestrator construct the random generator directly. Prove indexed continuation after restart and identical handling of a shared candidate. If blocked, propose the smallest approved change at those construction sites. | Two ordered candidate lists, saved resume index, shared-candidate metrics, unchanged backtester, evaluator and ranker. |
+| 3. Can another provider replace Binance? | Feed a second recorded format through the existing market source boundary. Normalize timestamps, volume and finality. Compare canonical candles, aggregation, browser payloads and an identical backtest. | Provider contract results and unchanged UI. Describe this as a fixture substitution unless a second exchange was actually connected. |
+| 4. What changes at 100,000 backtests? | Measure one and several workers on equal workloads. Identify DB, CPU or queue saturation. Explain throughput across independent runs separately from within one run. | P1.3 measurements, bottleneck and next decision. Label any 100,000-run estimate as an extrapolation. |
+| 5. Can charts survive news failure? | Fail the feed during chart updates and a technical backtest. | Continuing candle timestamps, completed experiment ID and bounded feed error. |
+| 6. Can the model change independently? | Swap the analyzer, preserve output semantics and replay the original snapshot. | Contract results, versions and unchanged technical strategies. |
+| 7. What happens when Binance disconnects? | Trigger a controlled gap, reconnect, backfill and replay a duplicate final candle. | Before/after candle keys, gap and duplicate counts, stale-state recovery. |
+| 8. Which version made the top result? | Follow rank → experiment → composite children → pinned versions → dataset → trades. Edit a parameter and reopen the old result. | Original and new IDs, hashes, saved inputs and replay comparison. |
+
+## P1.3 · Prove reliability and scalability
+
+Use disposable data for fault injection. Start from [search semantics](../openspec/specs/strategy-search/spec.md), [queue implementation](../backend/src/lab/search/queue.py), [operations requirements](../openspec/specs/operations/spec.md) and the [local runbook](operations/local-runbook.md). Capture the precondition, exact fault, observed state transitions and recovery for every test.
+
+| Trial | Passing observation |
+|---|---|
+| Stop a worker after claim and before commit | A new worker reclaims eligible work after lease expiry. The previous owner cannot commit a stale result. One logical candidate produces at most one experiment and one progress increment. |
+| Request pause during a leased job, then interrupt it | Observe `pause_requested` and `paused`, preserve retry count and backoff, resume from the stored index and exclude paused time. Exhaust the third infrastructure attempt separately and verify terminal failure with no runnable work left. |
+| Mix search steps, evaluations and trace builds | Every eligible class gets a turn within a scheduling cycle as capacity becomes available. A waiting search consumes no execution slot. Capture queue age, attempts, duration and terminal counts. |
+| Disconnect a feed or slow a browser | Unaffected symbols and other clients continue. A reconnect restores the correct snapshot. Compare final closed keys against the source for zero gaps and duplicates. Show how dropped intermediate updates differ from missing final data. |
+| Lose PostgreSQL, then restore it | Readiness reports failure, liveness reflects process state, and recovery restores access to committed experiments. Restore a backup into an isolated database and replay a known result. |
+| Lose the model or news provider | Show the bounded failure alongside continuing market updates, successful technical evaluation and an accurate News unavailable or unclassified state. |
+
+### Measurement protocol
+
+These are proposed experiments. Only limits already stated in the specifications count as existing performance commitments.
+
+1. Use an identical image, dataset, candidate list, CPU and memory budget for each comparison. Record versions, machine, database state and warm-up. Run each scenario at least three times, keeping raw samples and failed attempts. Compare the median throughput and report p95 latency with sample counts.
+2. Start with 11 real candidates. Expand to 100 and 1,000 only with enough distinct versions. For four independent strategy IDs with `v` versions each, the eligible space is `(v + 1)^4 − 1 − 4v`. Three versions each give 243 possibilities and five give 1,275. Use valid distinct parameters. Separate a generator-only 10,000-item stress test from runs that actually simulate, evaluate, store and rank every candidate.
+3. Compare one versus three workers with one run, then with several independent runs. Measure completed successful evaluations per second, unique committed experiments, failed attempts, oldest ready age, end-to-end duration, peak memory, CPU and database wait time. Include a simultaneous chart session and API read workload. Reconcile requested, completed, failed and remaining work.
+4. Inspect the [API](../backend/src/lab/api.py) under a long standalone backtest. It moves the history read off the async loop but invokes simulation inline. The [engine](../backend/src/lab/backtest/engine.py) also copies growing candle histories in its normal path. Compare increasing ranges with and without tracing. Record event-loop responsiveness, final-candle latency, runtime and peak memory. If copies dominate, evaluate a bounded history view with prefix-equivalence and replay tests. If CPU blocks the API, evaluate bounded execution outside the loop while preserving approved contracts.
+5. Show the measured limit and the next architectural decision. If extra workers do not improve one run, explain its scheduling dependencies. If PostgreSQL waits dominate, inspect queries and contention first. Consider new infrastructure only after isolating the bottleneck. Keep the [evolution roadmap](architecture/evolution-roadmap.md) scenarios separate from measured capacity.
+
+## P2 · Freeze and rehearse the submission
+
+### Independent setup and verification
+
+Have a second operator start from a clean checkout on Ubuntu or WSL's Linux filesystem with Docker. Follow the [README](../README.md) and [development view](architecture/development-view.md). Use an isolated validation project and a separate fresh demo database. Keep credentials local.
+
+```sh
+git rev-parse HEAD
+make setup
+COMPOSE_PROJECT_NAME=csl-validation HOST_BIND_IP=127.0.0.2 make validate
+make up
+make status
+```
+
+Run P0.2 data preparation before the browser script. Record the actual approved invocation once available. Repeat from an empty demo volume without relying on a developer's previous state. For failures, keep the original output, fix the cause and rerun affected checks plus the full release rehearsal. Use the runbook to revert to the last verified image and compatible database snapshot if needed.
+
+The [baseline run](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/50616924280) passed `spec`, `lint`, `unit`, `integration`, `build`, `web` and `docs` at `16f239c`. Obtain a fresh run for the final SHA. Check skip counts and separately record real-data and model runs. The current `make web` smoke target requests the root page. The proxy failure above explains why browser acceptance remains necessary. Track [Azure verification](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/48) independently if presenting a hosted deployment.
+
+### Proposed ten-minute defense
+
+| Time | Presenter role | Action and visible evidence |
+|---|---|---|
+| 0–1 min | Architecture | Explain the single-user scope, module ownership, API and worker roles, and why PostgreSQL carries durable jobs. Identify the shared failure point. |
+| 1–3 min | Market and UI | Change one of four charts, observe finality and show a controlled reconnect with reconciled candle keys. |
+| 3–5 min | Strategy and search | Create a version, combine four definitions, start the seeded run and explain the 11 candidates. Show progress and the stop reason. |
+| 5–7 min | Research | Open a ranked result, explain score 66 on the worked example, reconcile a trade and trace the original version after an edit. |
+| 7–8 min | News and ML | Follow one collected article to classification, explain the time boundary and demonstrate isolation during failure. |
+| 8–10 min | Architecture and QA | Show the extension diff, alternate generator replay, worker recovery and one measured scaling trade-off. Invite a lecturer-selected change. |
+
+Pre-stage the long-running trials and preserve timestamped recordings and logs. If a live dependency is unavailable, disclose it and identify any replay by date, input and commit. Do not report replay as live evidence.
+
+### Final review record
+
+For every scored claim record **requirement, commit, environment, input ID or hash, command or action, expected outcome, observed outcome, evidence link, reviewer and remaining limitation**. Label each result as live, recorded real data, controlled fixture, measured benchmark or proposal. Keep evidence accessible from the submission README and remove secrets from shared logs.
+
+Before submission, reconcile the [architecture hub](architecture/README.md), ADR status and diagrams with the running system. Include system context, component responsibilities, data ownership, live delivery, strategy composition, search/backtest, ranking and news flows. Explain outstanding deferrals. Confirm the README covers installation, launch, data preparation, demo, validation and recovery. A second operator should be able to answer all eight questions from the submitted material.
+
+**Release decision.** Claim the full internal target only when every P0 flow works from clean setup, P1 calculations and recovery trials are reproducible, and P2 evidence matches the submitted commit. If time is short, cut optional cloud demonstrations, extra strategies and new optimizers first. Keep mandatory MVP gaps visible and score only the evidence actually delivered.
