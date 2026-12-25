@@ -13,7 +13,11 @@ import {
 } from "lightweight-charts";
 
 import { useDocumentTheme } from "../lib/theme";
-import type { Candle, StoredTrade } from "../market/marketData";
+import {
+  tradeExitOpenTime,
+  type Candle,
+  type StoredTrade,
+} from "../market/marketData";
 
 interface ExperimentChartProps {
   candles: readonly Candle[];
@@ -141,7 +145,9 @@ export function ExperimentChart({
     const entrySeconds = Math.floor(
       Date.parse(selectedTrade.entry_time) / 1000,
     );
-    const exitSeconds = Math.floor(Date.parse(selectedTrade.exit_time) / 1000);
+    const exitSeconds = Math.floor(
+      tradeExitOpenTime(selectedTrade, candles[0].timeframe) / 1000,
+    );
     const nextMarkers: SeriesMarker<Time>[] = [];
     if (candleTimes.has(entrySeconds)) {
       nextMarkers.push({

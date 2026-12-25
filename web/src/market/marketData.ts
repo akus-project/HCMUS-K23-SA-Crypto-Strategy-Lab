@@ -44,6 +44,16 @@ export const TIMEFRAME_MILLISECONDS: Record<SupportedTimeframe, number> = {
   "4h": 14_400_000,
 };
 
+export function tradeExitOpenTime(
+  trade: StoredTrade,
+  timeframe: SupportedTimeframe,
+): number {
+  const exitTime = Date.parse(trade.exit_time);
+  return trade.exit_reason === "end_of_data"
+    ? exitTime - TIMEFRAME_MILLISECONDS[timeframe]
+    : exitTime;
+}
+
 export const HISTORY_CANDLE_COUNT = 100;
 
 export function historyUrl(

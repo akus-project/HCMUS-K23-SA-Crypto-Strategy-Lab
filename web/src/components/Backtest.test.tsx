@@ -113,6 +113,28 @@ describe("Backtest workspace", () => {
                   volume: 12,
                   is_final: true,
                 },
+                {
+                  symbol: "ETHUSDT",
+                  timeframe: "5m",
+                  open_time: "2026-12-19T02:05:00Z",
+                  open: 1,
+                  high: 2,
+                  low: 1,
+                  close: 2,
+                  volume: 1,
+                  is_final: true,
+                },
+                {
+                  symbol: "BTCUSDT",
+                  timeframe: "15m",
+                  open_time: "2026-12-19T02:15:00Z",
+                  open: 1,
+                  high: 2,
+                  low: 1,
+                  close: 2,
+                  volume: 1,
+                  is_final: true,
+                },
               ]),
             );
           }

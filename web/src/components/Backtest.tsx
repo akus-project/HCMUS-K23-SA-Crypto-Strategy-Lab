@@ -634,7 +634,12 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
           const normalized = Array.isArray(candlesResult.value)
             ? candlesResult.value
                 .map((row) => normalizeCandle(row))
-                .filter((row): row is Candle => row !== null)
+                .filter(
+                  (row): row is Candle =>
+                    row !== null &&
+                    row.symbol === resultSymbol &&
+                    row.timeframe === resultTimeframe,
+                )
             : [];
           setCandles(normalized);
         } else {

@@ -515,7 +515,12 @@ export function Discovery({
         const normalized = Array.isArray(rows)
           ? rows
               .map((row) => normalizeCandle(row))
-              .filter((row): row is Candle => row !== null)
+              .filter(
+                (row): row is Candle =>
+                  row !== null &&
+                  row.symbol === details.inputs.symbol &&
+                  row.timeframe === details.inputs.timeframe,
+              )
           : [];
         setDetailCandles(normalized);
       })

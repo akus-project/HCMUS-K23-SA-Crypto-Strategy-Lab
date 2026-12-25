@@ -5,6 +5,22 @@ The full UI gate is open for the version and revisions recorded below.
 Current status: **approved** — Coinbase design system + UI enhancement approved on 2026-12-20
 Current implementation target: **Coinbase design system (Light / Dark) on UI v0.2 structure**
 
+## Issue #62 — Backtest edit and search correction (2026-12-25)
+
+- Approved by: Khoa, explicitly at 20:07 ICT: “Approve updated UI and search fix”.
+- Current approved Backtest design: `openspec/changes/redesign-backtest-discovery-flow/design.md`;
+  Figma-importable base: `docs/design/mockups/crypto-strategy-lab-v0.2.html`;
+  existing Coinbase Light/Dark tokens and current `Backtest` layout stay unchanged.
+- In the current Backtest built-in strategy form, Edit on an existing saved
+  definition fills its name and parameters; strategy type stays fixed. Save new
+  version appends via the existing definition API; Cancel restores the prior
+  create draft and focus. Existing versions and experiment replay remain intact.
+  Existing search status, pause/resume and stale-response behavior may be
+  corrected against the actual API contract without a new layout.
+- No deleted workbench, new screen, schema, endpoint or unrelated redesign is
+  approved. This approval supersedes the old workbench-specific interaction
+  description for this narrow port only.
+
 ## Approval on 2026-12-20
 
 - Approved by: Repository owner (explicit in-chat requests).

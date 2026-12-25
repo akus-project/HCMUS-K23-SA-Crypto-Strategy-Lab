@@ -32,7 +32,7 @@ import {
   contextCandles,
   mergeCandles,
   normalizeCandle,
-  TIMEFRAME_MILLISECONDS,
+  tradeExitOpenTime,
   type Candle,
   type SelectedTrade,
   type StoredTrade,
@@ -144,12 +144,7 @@ function executionMarkers(
   const color = selected ? "#1F6B66" : "#5C666B";
   const markers: SeriesMarker<Time>[] = [];
   const entry = byOpenTime.get(Date.parse(trade.entry_time));
-  const exitTime = Date.parse(trade.exit_time);
-  const exit = byOpenTime.get(
-    trade.exit_reason === "end_of_data"
-      ? exitTime - TIMEFRAME_MILLISECONDS[timeframe]
-      : exitTime,
-  );
+  const exit = byOpenTime.get(tradeExitOpenTime(trade, timeframe));
   if (entry)
     markers.push({
       time: timestamp(entry),

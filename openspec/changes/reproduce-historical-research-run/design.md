@@ -18,6 +18,33 @@ Preserve `docs/design/mockups/crypto-strategy-lab-v0.2.html`, the Light/Dark tok
 
 ## Risks / Trade-offs
 
+### PR #72 continuation on current Backtest
+
+Khoa approved the current-layout edit/search correction at 20:07 ICT on
+2026-12-25; the approval and Figma-importable base are recorded in
+`docs/design/approvals.md`. Keep `web/src/components/Backtest.tsx` and the
+shared `ExperimentChart.tsx`; do not restore the removed workbench. Reuse the
+existing form, saved-definition list, and `POST /api/strategy-definitions`
+optional `strategy_id` to append an immutable version. Edit prefills name and
+parameters, locks the type, and Cancel restores the create draft/focus.
+Preserve old-version selection, preset and replay.
+
+The search response already uses `id`, `state`, `tested`,
+`current_candidate`, `failure_count`, and `stop_reason`; adapt the UI to that
+contract, including pause/resume and effect-owned polling cancellation after
+body decoding. Offload the search preflight dataset hash in the existing
+threadpool before opening the queue connection. This retains synchronous
+range validation and the exact hash without changing API, schema, ranking,
+or proxy timeout. Reuse `ChartPanel`'s terminal-close alignment for the
+shared ExperimentChart and filter candles to the result context; keep real
+trade timestamps and ordinary next-open exits.
+
+No new runtime files or dependencies; add regressions to the existing
+Backtest, ChartPanel, market-data and API tests and a focused shared-chart
+test. Reject transplanting the obsolete workbench and its layout/tests.
+The old packaged evidence is tied to `f8ef6bc`; new-branch local evidence
+and unavailable Docker/browser/CI gates must be reported separately.
+
 Shared archive code affects packaged source fingerprints → retain old revision evidence and compare same-revision runs. Too few eligible ranked rows → report null metrics and show excluded runs separately.
 
 ## Migration Plan
