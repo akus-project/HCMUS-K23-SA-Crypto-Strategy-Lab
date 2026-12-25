@@ -813,8 +813,11 @@ kbd {
 .trace-window {
   position: absolute;
   z-index: 2;
+  border: 1px solid var(--border);
   border-left: 2px solid var(--warning);
-  background: rgba(251, 251, 247, 0.96);
+  border-radius: var(--r-control);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(8px);
   color: var(--text-2);
   font-size: 12px;
 }

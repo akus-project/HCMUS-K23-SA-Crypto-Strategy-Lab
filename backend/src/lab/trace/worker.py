@@ -132,10 +132,12 @@ def _receive_trace_messages(
     on_phase: Callable[[TracePhase], None] | None,
     child_result: list[tuple[str, object | None]] | None,
 ) -> None:
-    while pipe.poll():
+    while True:
         try:
+            if not pipe.poll():
+                return
             message = pipe.recv()
-        except EOFError:
+        except (EOFError, BrokenPipeError):
             return
         if (
             isinstance(message, tuple)

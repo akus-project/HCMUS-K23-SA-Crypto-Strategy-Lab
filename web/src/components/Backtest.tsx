@@ -241,6 +241,10 @@ const BUILTIN_PARAM_DEFAULTS: Record<string, Record<string, string>> = {
   },
 };
 
+function todayUtcDate(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
 function yesterdayUtcDate(): string {
   const date = new Date();
   date.setUTCDate(date.getUTCDate() - 1);
@@ -337,6 +341,16 @@ function autoDefinitionName(
   return summary ? `${strategyType} (${summary})` : strategyType;
 }
 
+function formatRunError(message: string, endDate: string): string {
+  if (message.toLowerCase().includes("missing or unfinished candle")) {
+    if (endDate >= todayUtcDate()) {
+      return "Missing or unfinished candles: today (UTC) is not finished yet. Click 'Use yesterday (UTC)' or pick a completed past date range.";
+    }
+    return "Missing or unfinished candles in the selected UTC date range. Try another date range or timeframe where historical candles are complete.";
+  }
+  return message;
+}
+
 export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
   const [mode, setMode] = useState<BacktestMode>("single");
   const [strategySource, setStrategySource] = useState<StrategySource>("saved");
@@ -358,8 +372,8 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
 
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState("5m");
-  const [start, setStart] = useState(yesterdayUtcDate);
-  const [end, setEnd] = useState(yesterdayUtcDate);
+  const [start, setStart] = useState(todayUtcDate);
+  const [end, setEnd] = useState(todayUtcDate);
   const [initialEquity, setInitialEquity] = useState("10000");
   const [feesBps, setFeesBps] = useState("10");
   const [slippageBps, setSlippageBps] = useState("5");
@@ -919,7 +933,10 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
       });
     } catch (cause) {
       setRunError(
-        cause instanceof Error ? cause.message : "Backtest request failed",
+        formatRunError(
+          cause instanceof Error ? cause.message : "Backtest request failed",
+          end,
+        ),
       );
     } finally {
       setRunning(false);
@@ -988,7 +1005,10 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
       void loadSearchLeaderboard(nextCtx);
     } catch (cause) {
       setRunError(
-        cause instanceof Error ? cause.message : "Search run request failed",
+        formatRunError(
+          cause instanceof Error ? cause.message : "Search run request failed",
+          end,
+        ),
       );
     } finally {
       setRunning(false);
@@ -1041,6 +1061,9 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
     setEnd(yesterday);
   }
 
+  const yesterdayDate = yesterdayUtcDate();
+  const isYesterdayApplied = start === yesterdayDate && end === yesterdayDate;
+
   return (
     <main className="content backtest-content">
       <div className="discovery-heading">
@@ -1092,8 +1115,15 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
               }}
             />
           </div>
-          <Button type="button" onClick={applyYesterdayRange}>
-            Use yesterday (UTC)
+          <Button
+            type="button"
+            variant={isYesterdayApplied ? "ink" : "default"}
+            aria-pressed={isYesterdayApplied}
+            onClick={applyYesterdayRange}
+          >
+            {isYesterdayApplied
+              ? "Yesterday (UTC) applied ✓"
+              : "Use yesterday (UTC)"}
           </Button>
         </div>
       </div>

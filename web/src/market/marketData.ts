@@ -44,7 +44,7 @@ export const TIMEFRAME_MILLISECONDS: Record<SupportedTimeframe, number> = {
   "4h": 14_400_000,
 };
 
-export const HISTORY_CANDLE_COUNT = 20;
+export const HISTORY_CANDLE_COUNT = 100;
 
 export function historyUrl(
   symbol: SupportedSymbol,

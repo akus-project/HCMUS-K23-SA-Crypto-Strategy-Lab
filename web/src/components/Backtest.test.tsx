@@ -439,4 +439,45 @@ describe("Backtest workspace", () => {
     expect(trigger).toHaveTextContent(/RSI Momentum/);
     expect(trigger.textContent).not.toContain("[object Object]");
   });
+
+  it("defaults date range to today and shows an applied sign for Use yesterday (UTC)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: RequestInfo | URL) => {
+        const url = new URL(String(input), "http://localhost");
+        if (url.pathname === "/api/strategy-definitions") {
+          return Promise.resolve(jsonResponse({ definitions: [] }));
+        }
+        return Promise.resolve(jsonResponse({ detail: "not found" }, 404));
+      }),
+    );
+
+    const today = new Date().toISOString().slice(0, 10);
+    const yesterdayDate = new Date();
+    yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
+    const yesterday = yesterdayDate.toISOString().slice(0, 10);
+
+    render(<Backtest />);
+    const fromInput = screen.getByLabelText("From") as HTMLInputElement;
+    const toInput = screen.getByLabelText("To") as HTMLInputElement;
+    expect(fromInput.value).toBe(today);
+    expect(toInput.value).toBe(today);
+
+    const yesterdayButton = screen.getByRole("button", {
+      name: "Use yesterday (UTC)",
+    });
+    expect(yesterdayButton).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(yesterdayButton);
+    expect(fromInput.value).toBe(yesterday);
+    expect(toInput.value).toBe(yesterday);
+    expect(
+      screen.getByRole("button", { name: "Yesterday (UTC) applied ✓" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.change(fromInput, { target: { value: today } });
+    expect(
+      screen.getByRole("button", { name: "Use yesterday (UTC)" }),
+    ).toHaveAttribute("aria-pressed", "false");
+  });
 });
