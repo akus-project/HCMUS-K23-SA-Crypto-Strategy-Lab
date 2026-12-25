@@ -67,6 +67,91 @@ or analyzer. Reconsider packaging only with an approved production classificatio
 license, pinned runtime, and model artifact/footprint proposal. This local stack does not claim to
 classify news.
 
+## Prepare the pinned historical demo (issue #62, tasks 1.1–1.3)
+
+This is **operator tooling for a disposable database**, not an ingestion backfill,
+upload endpoint or production maintenance command. It imports only BTCUSDT/5m,
+2026-01-01 00:00 through 2026-03-31 23:55 UTC inclusive. It does not insert minute
+candles or move the live minute cursor. Keep API/live writers stopped during the
+cursor comparison; normal live ingestion otherwise advances that cursor.
+
+Prerequisites: an Ubuntu/WSL checkout on the Linux filesystem, Docker Compose,
+Python 3.12, network access for pinned images/dependencies and the three Binance
+monthly spot archives plus their `.CHECKSUM` sidecars. Download from
+`https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/5m/`, filenames
+`BTCUSDT-5m-2026-01.zip`, `BTCUSDT-5m-2026-02.zip`, `BTCUSDT-5m-2026-03.zip`
+and each filename followed by `.CHECKSUM`. The command verifies the
+[original archive pins and canonical hash](../design/review/historical-overlay-trace-acceptance.md#pinned-dataset);
+do not substitute another source, edit a checksum, or generate replacement bars.
+
+From the checkout root, use a **new project and empty volume**, never an existing
+deployment's project name, credentials or `DATABASE_URL`:
+
+```bash
+export COMPOSE_PROJECT_NAME="csl-history-demo-$(date -u +%Y%m%d%H%M%S)"
+export HOST_BIND_IP=127.0.0.62  # first confirm this loopback address/ports are unused
+if docker volume inspect "${COMPOSE_PROJECT_NAME}_postgres-data" >/dev/null 2>&1; then
+  echo "Refusing to reuse an existing demo volume" >&2; exit 1
+fi
+umask 077
+demo_env=$(mktemp)
+python3 - <<'PY' > "$demo_env"
+import secrets
+for key in ("DB_ADMIN_PASSWORD", "DB_PASSWORD", "DB_MIGRATION_PASSWORD"):
+    print(f"{key}={secrets.token_hex(32)}")
+PY
+compose=(docker compose --env-file "$demo_env")
+archives=/absolute/path/to/verified-binance-archives
+"${compose[@]}" up -d --wait --wait-timeout 90 db
+"${compose[@]}" build api migrate
+"${compose[@]}" --profile tools build validator
+"${compose[@]}" run --rm migrate
+# No API or worker is running. The first invocation must commit the entire range;
+# the second must accept identical rows without duplicates.
+for attempt in 1 2; do
+  "${compose[@]}" --profile tools run --rm --no-deps \
+    --volume "$archives:/archives:ro" validator /app/.venv/bin/python \
+    /workspace/backend/prepare_history.py --archive-dir /archives --confirm-isolated
+done
+"${compose[@]}" exec -T db psql -U postgres -d crypto_strategy_lab -c \
+  "SELECT count(*), bool_and(is_final), min(open_time), max(open_time)
+   FROM candles WHERE symbol='BTCUSDT' AND timeframe='5m'
+   AND open_time BETWEEN '2026-01-01 00:00Z' AND '2026-03-31 23:55Z';"
+```
+
+Both JSON reports must show `rows: 25920` and canonical hash
+`60f7de055e3440c0bb8c422ce4a50040128b91ab662e7b2246a329e6bb0a216b`.
+SQL must show 25,920 final rows and the exact bounds above. All source validation
+finishes before connecting. The import uses one transaction, does not overwrite
+conflicts, verifies complete readback before commit, and rolls back all its new rows
+on mismatch. Existing conflicting rows are preserved. A five-second lock wait fails
+rather than waiting indefinitely; do not run against a live database.
+
+For real command/cursor acceptance, run this **before starting the demo API**:
+
+```bash
+"${compose[@]}" --profile tools run --rm --no-deps \
+  --volume "$archives:/archives:ro" -e BINANCE_ARCHIVE_DIR=/archives validator \
+  /app/.venv/bin/python -m pytest -q -s -p no:cacheprovider \
+  tests/integration/test_history_preparation.py::test_pinned_preparation_command_preserves_cursor
+"${compose[@]}" up -d --no-build --wait --wait-timeout 90 api
+"${compose[@]}" --profile tools run --rm --no-deps \
+  --volume "$archives:/archives:ro" -e BINANCE_ARCHIVE_DIR=/archives validator \
+  /app/.venv/bin/python -m pytest -q -s -p no:cacheprovider \
+  tests/integration/test_history_preparation.py::test_prepared_history_normal_experiment_requests
+```
+
+The second test uses the running API's normal definition/experiment endpoints:
+an incomplete range extending to April 1 must return 400; January 1 (288 bars)
+and the full range must return 200 with persisted readback. The full request is
+repeated with the same version and seed; inputs, metrics and ordered trades must
+match while experiment IDs differ. It records timings, IDs, inputs, metrics and
+hashes; it does not bypass creation via a repository. Without
+`BINANCE_ARCHIVE_DIR`, these opt-in trials and the existing 90-day trace trial are
+**skipped, not passed**. They do not prove packaged UI acceptance (tasks 2.x).
+Retain the project, local secret-file path and output for inspection. Do not run
+global Docker stop/prune/reset commands or remove any shared volume.
+
 ## Stop and recover
 
 ```bash

@@ -48,17 +48,17 @@ spec:
 	fi
 
 format:
-	@$(TOOLS) /app/.venv/bin/ruff format /workspace/backend/src /workspace/backend/tests /workspace/scripts
+	@$(TOOLS) /app/.venv/bin/ruff format /workspace/backend/src /workspace/backend/tests /workspace/scripts /workspace/backend/prepare_history.py
 	@$(WEB) sh -c 'npm ci && npm run format'
 
 lint:
-	@$(TOOLS) /app/.venv/bin/ruff check --cache-dir /tmp/ruff-cache /workspace/backend/src /workspace/backend/sec_news /workspace/backend/tests /workspace/scripts
-	@$(TOOLS) /app/.venv/bin/ruff format --check --cache-dir /tmp/ruff-cache /workspace/backend/src /workspace/backend/sec_news /workspace/backend/tests /workspace/scripts
+	@$(TOOLS) /app/.venv/bin/ruff check --cache-dir /tmp/ruff-cache /workspace/backend/src /workspace/backend/sec_news /workspace/backend/tests /workspace/scripts /workspace/backend/prepare_history.py
+	@$(TOOLS) /app/.venv/bin/ruff format --check --cache-dir /tmp/ruff-cache /workspace/backend/src /workspace/backend/sec_news /workspace/backend/tests /workspace/scripts /workspace/backend/prepare_history.py
 	@$(TOOLS) /app/.venv/bin/lint-imports --cache-dir /tmp/import-linter-cache
 	@$(COMPOSE) build web
 
 typecheck:
-	@$(TOOLS) /app/.venv/bin/mypy --cache-dir /tmp/mypy-cache /workspace/backend/src /workspace/backend/sec_news /workspace/scripts
+	@$(TOOLS) /app/.venv/bin/mypy --cache-dir /tmp/mypy-cache /workspace/backend/src /workspace/backend/sec_news /workspace/scripts /workspace/backend/prepare_history.py
 	@$(COMPOSE) build web
 
 security:

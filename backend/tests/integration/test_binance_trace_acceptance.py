@@ -1,14 +1,10 @@
 from __future__ import annotations
 
 import asyncio
-import csv
-import hashlib
-import io
 import json
 import os
 import time
-import zipfile
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -29,112 +25,16 @@ from lab.backtest.experiments import (
 )
 from lab.backtest.trace import trace_experiment
 from lab.leaderboard.persistence import LeaderboardRepository
+from lab.market.archive import END as _END
+from lab.market.archive import INTERVAL as _INTERVAL
+from lab.market.archive import MONTH_ROWS as _MONTH_ROWS
+from lab.market.archive import START as _START
+from lab.market.archive import load_pinned_history as _load_pinned_history
 from lab.market.models import Candle
 from lab.market.persistence import CandleRepository
 from lab.strategy import StrategyDefinition, create_default_registry
 from lab.strategy.builtins import MovingAverageStrategy
 from lab.strategy.persistence import StrategyDefinitionRepository
-
-_ARCHIVE_PINS = {
-    "2026-01": "0b95c0dd7a22e374604527581a896930058e6d5426e55d34c9ec3e118a6b979e",
-    "2026-02": "329314be85423f40b4ddcc77bde1c78c71bd8a7ff5915f342bf972b949e71e34",
-    "2026-03": "e4a615e1558cd80acff53593a4659d3addc933bdbed1149ed252b8588aaccb3c",
-}
-_MONTH_ROWS = {"2026-01": 8_928, "2026-02": 8_064, "2026-03": 8_928}
-_START = datetime(2026, 1, 1, tzinfo=UTC)
-_END = datetime(2026, 3, 31, 23, 55, tzinfo=UTC)
-_INTERVAL = timedelta(minutes=5)
-
-
-def _read_archive(path: Path, month: str) -> tuple[list[Candle], dict[str, object]]:
-    expected_name = f"BTCUSDT-5m-{month}.zip"
-    assert path.name == expected_name
-    sidecar_path = path.with_name(f"{expected_name}.CHECKSUM")
-    sidecar = sidecar_path.read_text(encoding="ascii").strip().split()
-    assert len(sidecar) == 2
-    assert sidecar[0].lower() == _ARCHIVE_PINS[month]
-    assert sidecar[1] == expected_name
-
-    digest = hashlib.sha256()
-    with path.open("rb") as archive_file:
-        for block in iter(lambda: archive_file.read(1024 * 1024), b""):
-            digest.update(block)
-    assert digest.hexdigest() == _ARCHIVE_PINS[month]
-
-    candles: list[Candle] = []
-    with zipfile.ZipFile(path) as archive:
-        csv_names = [name for name in archive.namelist() if name.endswith(".csv")]
-        assert csv_names == [expected_name.removesuffix(".zip") + ".csv"]
-        with archive.open(csv_names[0]) as raw_csv:
-            text_csv = io.TextIOWrapper(raw_csv, encoding="utf-8", newline="")
-            for row_number, row in enumerate(csv.reader(text_csv), start=1):
-                assert len(row) == 12, f"{expected_name} row {row_number}: expected 12 columns"
-                open_us, open_value, high_value, low_value, close_value, volume_value = row[:6]
-                open_us = int(open_us)
-                close_us = int(row[6])
-                open_time = datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=open_us)
-                expected_open = _START + timedelta(
-                    minutes=sum(_MONTH_ROWS[prior] for prior in _MONTH_ROWS if prior < month) * 5
-                    + (row_number - 1) * 5
-                )
-                assert open_time == expected_open, (
-                    f"{expected_name} row {row_number}: unexpected open time {open_time}"
-                )
-                assert close_us == open_us + 299_999_999
-
-                open_price = Decimal(open_value)
-                high = Decimal(high_value)
-                low = Decimal(low_value)
-                close = Decimal(close_value)
-                volume = Decimal(volume_value)
-                assert min(open_price, high, low, close) > 0
-                assert high >= max(open_price, close)
-                assert low <= min(open_price, close)
-                assert high >= low
-                assert volume >= 0
-
-                candles.append(
-                    Candle(
-                        "BTCUSDT",
-                        "5m",
-                        open_time,
-                        open_price,
-                        high,
-                        low,
-                        close,
-                        volume,
-                        True,
-                    )
-                )
-
-    assert len(candles) == _MONTH_ROWS[month]
-    return candles, {
-        "archive": expected_name,
-        "archive_sha256": digest.hexdigest(),
-        "sidecar": sidecar_path.name,
-        "sidecar_sha256": hashlib.sha256(sidecar_path.read_bytes()).hexdigest(),
-        "rows": len(candles),
-    }
-
-
-def _load_pinned_history(directory: Path) -> tuple[list[Candle], list[dict[str, object]]]:
-    monthly: list[Candle] = []
-    archive_metrics: list[dict[str, object]] = []
-    for month in _ARCHIVE_PINS:
-        candles, metrics = _read_archive(directory / f"BTCUSDT-5m-{month}.zip", month)
-        monthly.extend(candles)
-        archive_metrics.append(metrics)
-
-    assert len(monthly) == 25_920
-    assert monthly[0].open_time == _START
-    assert monthly[-1].open_time == _END
-    assert all(
-        current.open_time - previous.open_time == _INTERVAL
-        for previous, current in zip(monthly, monthly[1:], strict=False)
-    )
-    assert all(candle.symbol == "BTCUSDT" and candle.timeframe == "5m" for candle in monthly)
-    assert all(candle.is_final for candle in monthly)
-    return monthly, archive_metrics
 
 
 def _candle_from_page(value: dict[str, object]) -> Candle:

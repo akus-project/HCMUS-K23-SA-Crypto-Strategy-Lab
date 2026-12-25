@@ -160,9 +160,7 @@ def simulate(
             context = StrategyContext(
                 first.symbol,
                 first.timeframe,
-                _CandleHistoryView(context_candles, len(context_candles))
-                if on_signal is not None
-                else tuple(context_candles),
+                _CandleHistoryView(context_candles, len(context_candles)),
                 indicators=indicators[index],
                 position=position.side if position is not None else None,
             )

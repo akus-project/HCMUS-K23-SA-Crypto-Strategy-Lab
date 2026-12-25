@@ -273,6 +273,40 @@ def test_simulation_is_unchanged_when_signal_observer_is_used() -> None:
     ]
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "archived_revision",
+    [
+        _BASELINE_CODE_REVISION,
+        "94cca5c87d1d0656e55dda26c12770e5a8da1bbdc3bf2fa76a4cdbf33d3ec9c8",
+    ],
+)
+async def test_archived_and_current_provenance_replay_identically(archived_revision: str) -> None:
+    trace = trace_module()
+    definition = moving_average_definition()
+    inputs = replace(experiment_inputs(candles(), definition), code_revision=archived_revision)
+    assert trace._REPLAY_COMPATIBLE_FINGERPRINT == (
+        "1a100d2a66376482f94621d3bad831375e06fbc2aeb89d6156e0001a38661507"
+    )
+    assert trace._replay_compatibility_fingerprint() == (
+        "1e2996d8efe3990b8138c4e7f1c2ec53aaa18b82a22598cc15c07a159e72a7ea"
+    )
+    archived = await trace.trace_experiment(
+        inputs,
+        candles(),
+        StaticDefinitions(definition),
+        create_default_registry(),
+    )
+    current = await trace.trace_experiment(
+        replace(inputs, code_revision=source_revision()),
+        candles(),
+        StaticDefinitions(definition),
+        create_default_registry(),
+    )
+    assert archived == current
+    assert inputs.code_revision == archived_revision
+
+
 def test_observer_replay_uses_immutable_shared_history_prefixes() -> None:
     class RecordingStrategy:
         def __init__(self) -> None:
@@ -311,4 +345,11 @@ def test_observer_replay_uses_immutable_shared_history_prefixes() -> None:
         fees_bps=0,
         slippage_bps=0,
     )
-    assert all(type(context.candles) is tuple for context in ordinary_strategy.contexts)
+    assert [tuple(context.candles) for context in ordinary_strategy.contexts] == [
+        tuple(context.candles) for context in traced_strategy.contexts
+    ]
+    assert ordinary_strategy.contexts[0].candles[0] is ordinary_strategy.contexts[-1].candles[0]
+    for size, context in enumerate(ordinary_strategy.contexts, 1):
+        assert len(context.candles) == size
+        with pytest.raises(IndexError):
+            _ = context.candles[size]
