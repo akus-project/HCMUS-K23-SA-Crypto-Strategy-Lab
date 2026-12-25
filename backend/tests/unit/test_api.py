@@ -1,7 +1,59 @@
+import asyncio
+
 import httpx
 import pytest
 
+from lab import api
 from lab.api import app
+
+
+@pytest.mark.asyncio
+async def test_search_preflight_hashes_off_loop_before_queue_access(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    observed_loop: list[bool] = []
+
+    def hash_history(_candles: object) -> str:
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            observed_loop.append(False)
+        else:
+            observed_loop.append(True)
+        raise ValueError("hash preflight reached before queue persistence")
+
+    monkeypatch.setattr(api, "_load_history", lambda *args: [])
+    monkeypatch.setattr(api, "dataset_hash", hash_history)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://unused.invalid/unused")
+
+    async def unavailable_connection(*args: object, **kwargs: object) -> None:
+        raise ValueError("queue accessed before hash validation")
+
+    monkeypatch.setattr(api.AsyncConnection, "connect", unavailable_connection)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/api/search-runs",
+            json={
+                "strategy_versions": [
+                    {"strategy_id": "00000000-0000-0000-0000-000000000001", "version": 1},
+                    {"strategy_id": "00000000-0000-0000-0000-000000000002", "version": 1},
+                ],
+                "symbol": "BTCUSDT",
+                "timeframe": "5m",
+                "start": "2026-01-01T00:00:00Z",
+                "end": "2026-03-31T23:55:00Z",
+                "seed": 42,
+                "initial_equity": 10000,
+                "fees_bps": 10,
+                "slippage_bps": 5,
+                "max_candidates": 11,
+            },
+        )
+    assert response.status_code == 400
+    assert response.json()["detail"] == "hash preflight reached before queue persistence"
+    assert observed_loop == [False]
 
 
 @pytest.mark.asyncio

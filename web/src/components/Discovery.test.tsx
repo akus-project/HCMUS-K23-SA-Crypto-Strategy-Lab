@@ -7,12 +7,14 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const { setData } = vi.hoisted(() => ({ setData: vi.fn() }));
+
 vi.mock("lightweight-charts", () => ({
   CandlestickSeries: {},
   ColorType: { Solid: "solid" },
   createSeriesMarkers: () => ({ setMarkers: vi.fn(), detach: vi.fn() }),
   createChart: () => ({
-    addSeries: () => ({ setData: vi.fn() }),
+    addSeries: () => ({ setData }),
     timeScale: () => ({ fitContent: vi.fn() }),
     applyOptions: vi.fn(),
     remove: vi.fn(),
@@ -154,6 +156,67 @@ describe("Discovery leaderboard", () => {
     window.history.replaceState(null, "", "#discovery/leaderboard");
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("keeps the selected experiment chart inside its symbol and timeframe", async () => {
+    const original = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      if (
+        new URL(String(input), "http://localhost").pathname === "/api/candles"
+      ) {
+        return Promise.resolve(
+          response([
+            {
+              symbol: "ETHUSDT",
+              timeframe: "5m",
+              open_time: "2026-03-31T23:50:00Z",
+              open: 1,
+              high: 2,
+              low: 1,
+              close: 2,
+              volume: 1,
+              is_final: true,
+            },
+            {
+              symbol: "BTCUSDT",
+              timeframe: "15m",
+              open_time: "2026-03-31T23:45:00Z",
+              open: 1,
+              high: 2,
+              low: 1,
+              close: 2,
+              volume: 1,
+              is_final: true,
+            },
+            {
+              symbol: "BTCUSDT",
+              timeframe: "5m",
+              open_time: "2026-03-31T23:55:00Z",
+              open: 100,
+              high: 110,
+              low: 90,
+              close: 105,
+              volume: 1,
+              is_final: true,
+            },
+          ]),
+        );
+      }
+      return original(input, init);
+    });
+    render(<Discovery />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: /select experiment 11111111-1111-4111-8111-111111111142/i,
+      }),
+    );
+    await waitFor(() =>
+      expect(setData).toHaveBeenLastCalledWith([
+        expect.objectContaining({
+          time: Date.parse("2026-03-31T23:55:00Z") / 1000,
+        }),
+      ]),
+    );
   });
 
   it("uses the last candle open of the inclusive end date", async () => {

@@ -49,6 +49,7 @@ type StrategyDefinitionOption = {
   version: number;
   strategy_type: string;
   name: string;
+  category?: string | null;
   parameters: Record<string, unknown>;
 };
 
@@ -70,13 +71,12 @@ type BacktestRunResponse = {
 };
 
 type SearchRunStatus = {
-  run_id: string;
-  status: string;
+  id: string;
+  state: string;
+  tested: number;
+  current_candidate: number | null;
+  failure_count: number;
   stop_reason: string | null;
-  error: string | null;
-  completed_candidates?: number;
-  failed_candidates?: number;
-  total_candidates?: number;
 };
 
 type SearchLeaderboardEntry = {
@@ -369,6 +369,16 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
   const [newName, setNewName] = useState("");
   const [paramInputs, setParamInputs] = useState<Record<string, string>>({});
   const [savingDefinition, setSavingDefinition] = useState(false);
+  const [editingDefinition, setEditingDefinition] =
+    useState<StrategyDefinitionOption | null>(null);
+  const createDraftRef = useRef<{
+    type: string;
+    name: string;
+    parameters: Record<string, string>;
+  } | null>(null);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const definitionNameRef = useRef<HTMLInputElement>(null);
+  const restoreEditFocusRef = useRef(false);
 
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState("5m");
@@ -486,6 +496,15 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [dropdownOpen]);
+
+  useEffect(() => {
+    if (editingDefinition && strategySource === "builtin") {
+      definitionNameRef.current?.focus();
+    } else if (restoreEditFocusRef.current && strategySource === "saved") {
+      editButtonRef.current?.focus();
+      restoreEditFocusRef.current = false;
+    }
+  }, [editingDefinition, strategySource]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -634,7 +653,12 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
           const normalized = Array.isArray(candlesResult.value)
             ? candlesResult.value
                 .map((row) => normalizeCandle(row))
-                .filter((row): row is Candle => row !== null)
+                .filter(
+                  (row): row is Candle =>
+                    row !== null &&
+                    row.symbol === resultSymbol &&
+                    row.timeframe === resultTimeframe,
+                )
             : [];
           setCandles(normalized);
         } else {
@@ -696,14 +720,14 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
     [],
   );
 
-  const activeSearchId = activeSearch?.run_id ?? null;
-  const activeSearchStatus = activeSearch?.status ?? null;
+  const activeSearchId = activeSearch?.id ?? null;
+  const activeSearchStatus = activeSearch?.state ?? null;
   useEffect(() => {
     if (
       !activeSearchId ||
-      (activeSearchStatus !== "pending" &&
+      (activeSearchStatus !== "queued" &&
         activeSearchStatus !== "running" &&
-        activeSearchStatus !== "pausing")
+        activeSearchStatus !== "pause_requested")
     ) {
       return;
     }
@@ -716,6 +740,7 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
         );
         if (!response.ok || controller.signal.aborted) return;
         const next = (await response.json()) as SearchRunStatus;
+        if (controller.signal.aborted) return;
         setActiveSearch(next);
         if (searchContext) {
           void loadSearchLeaderboard(searchContext, controller.signal);
@@ -768,6 +793,20 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
     );
   }
 
+  function finishEditingDefinition() {
+    const draft = createDraftRef.current;
+    if (draft) {
+      setNewType(draft.type);
+      setNewName(draft.name);
+      setParamInputs(draft.parameters);
+    }
+    createDraftRef.current = null;
+    setEditingDefinition(null);
+    setStrategySource("saved");
+    setRunError(null);
+    restoreEditFocusRef.current = true;
+  }
+
   async function saveBuiltinDefinition(
     explicitName?: string,
   ): Promise<StrategyDefinitionOption> {
@@ -789,16 +828,26 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
         strategy_type: newType,
         name,
         parameters,
+        ...(editingDefinition && {
+          strategy_id: editingDefinition.strategy_id,
+        }),
+        ...(editingDefinition?.category && {
+          category: editingDefinition.category,
+        }),
       }),
     });
     const created = await readJson<StrategyDefinitionOption>(response);
     setDefinitions((current) => [created, ...current]);
-    const key = definitionKey(created);
-    setSelectedKey(key);
-    setSelectedSearchKeys((current) =>
-      current.includes(key) ? current : [...current, key],
-    );
-    setNewName("");
+    if (editingDefinition) {
+      finishEditingDefinition();
+    } else {
+      const key = definitionKey(created);
+      setSelectedKey(key);
+      setSelectedSearchKeys((current) =>
+        current.includes(key) ? current : [...current, key],
+      );
+      setNewName("");
+    }
     return created;
   }
 
@@ -1020,7 +1069,7 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
     setRunError(null);
     try {
       const response = await fetch(
-        `/api/search-runs/${encodeURIComponent(activeSearch.run_id)}/${action}`,
+        `/api/search-runs/${encodeURIComponent(activeSearch.id)}/${action}`,
         { method: "POST" },
       );
       const updated = await readJson<SearchRunStatus>(response);
@@ -1167,6 +1216,7 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
                     role="tab"
                     aria-selected={strategySource === "saved"}
                     className={`discovery-view-tab ${strategySource === "saved" ? "active" : ""}`}
+                    disabled={editingDefinition !== null}
                     onClick={() => setStrategySource("saved")}
                   >
                     Saved definition
@@ -1253,6 +1303,39 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
                       )}
                     </div>
                   </div>
+                  {selectedDefinition &&
+                    strategies.some(
+                      (strategy) =>
+                        strategy.id === selectedDefinition.strategy_type,
+                    ) && (
+                      <Button
+                        ref={editButtonRef}
+                        type="button"
+                        size="sm"
+                        aria-label={`Edit ${selectedDefinition.name} v${selectedDefinition.version}`}
+                        onClick={() => {
+                          createDraftRef.current = {
+                            type: newType,
+                            name: newName,
+                            parameters: paramInputs,
+                          };
+                          setEditingDefinition(selectedDefinition);
+                          setNewType(selectedDefinition.strategy_type);
+                          setNewName(selectedDefinition.name);
+                          setParamInputs(
+                            Object.fromEntries(
+                              Object.entries(selectedDefinition.parameters).map(
+                                ([key, value]) => [key, String(value)],
+                              ),
+                            ),
+                          );
+                          setRunError(null);
+                          setStrategySource("builtin");
+                        }}
+                      >
+                        Edit
+                      </Button>
+                    )}
                 </div>
               ) : (
                 <div key="builtin" className="backtest-panel-enter">
@@ -1262,6 +1345,9 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
                       <Select
                         value={newType}
                         onChange={(e) => handleTypeChange(e.target.value)}
+                        disabled={
+                          editingDefinition !== null || savingDefinition
+                        }
                       >
                         {strategies.map((s) => (
                           <option key={s.id} value={s.id}>
@@ -1315,6 +1401,7 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
                     <label>
                       Definition name
                       <Input
+                        ref={definitionNameRef}
                         type="text"
                         placeholder="Optional preset name"
                         value={newName}
@@ -1496,7 +1583,21 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
                   disabled={savingDefinition || !newType}
                   onClick={handleSaveDefinitionClick}
                 >
-                  {savingDefinition ? "Saving…" : "Save strategy"}
+                  {savingDefinition
+                    ? "Saving…"
+                    : editingDefinition
+                      ? "Save new version"
+                      : "Save strategy"}
+                </Button>
+              )}
+              {editingDefinition && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={savingDefinition}
+                  onClick={finishEditingDefinition}
+                >
+                  Cancel edit
                 </Button>
               )}
               <Button
@@ -1540,11 +1641,11 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
           <div className="details-heading">
             <div className="discovery-actions">
               <h2>Search run</h2>
-              <Badge>{activeSearch.status}</Badge>
+              <Badge>{activeSearch.state}</Badge>
             </div>
             <div className="discovery-actions">
-              {(activeSearch.status === "pending" ||
-                activeSearch.status === "running") && (
+              {(activeSearch.state === "queued" ||
+                activeSearch.state === "running") && (
                 <Button
                   type="button"
                   size="sm"
@@ -1553,7 +1654,7 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
                   Pause
                 </Button>
               )}
-              {activeSearch.status === "paused" && (
+              {activeSearch.state === "paused" && (
                 <Button
                   type="button"
                   size="sm"
@@ -1577,30 +1678,24 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
           <dl className="evidence-list">
             <div>
               <dt>Run ID</dt>
-              <dd className="mono">{activeSearch.run_id}</dd>
+              <dd className="mono">{activeSearch.id}</dd>
             </div>
-            {activeSearch.completed_candidates !== undefined && (
-              <div>
-                <dt>Completed</dt>
-                <dd className="mono">{activeSearch.completed_candidates}</dd>
-              </div>
-            )}
-            {activeSearch.failed_candidates !== undefined && (
-              <div>
-                <dt>Failed</dt>
-                <dd className="mono">{activeSearch.failed_candidates}</dd>
-              </div>
-            )}
+            <div>
+              <dt>Tested</dt>
+              <dd className="mono">{activeSearch.tested}</dd>
+            </div>
+            <div>
+              <dt>Current candidate</dt>
+              <dd className="mono">{activeSearch.current_candidate ?? "—"}</dd>
+            </div>
+            <div>
+              <dt>Failed</dt>
+              <dd className="mono">{activeSearch.failure_count}</dd>
+            </div>
             {activeSearch.stop_reason && (
               <div>
                 <dt>Stop reason</dt>
                 <dd className="mono">{activeSearch.stop_reason}</dd>
-              </div>
-            )}
-            {activeSearch.error && (
-              <div>
-                <dt>Error</dt>
-                <dd className="neg-text">{activeSearch.error}</dd>
               </div>
             )}
           </dl>

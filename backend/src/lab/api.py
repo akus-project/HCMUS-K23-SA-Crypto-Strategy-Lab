@@ -522,6 +522,7 @@ async def create_search_run(request: SearchRunRequest) -> dict[str, object]:
         history = await run_in_threadpool(
             _load_history, request.symbol, request.timeframe, request.start, request.end
         )
+        history_hash = await run_in_threadpool(dataset_hash, history)
         async with await AsyncConnection.connect(
             database_url(), connect_timeout=2, autocommit=True
         ) as connection:
@@ -541,7 +542,7 @@ async def create_search_run(request: SearchRunRequest) -> dict[str, object]:
                 "timeframe": request.timeframe,
                 "start": request.start.isoformat(),
                 "end": request.end.isoformat(),
-                "dataset_hash": dataset_hash(history),
+                "dataset_hash": history_hash,
                 "initial_equity": request.initial_equity,
                 "fees_bps": request.fees_bps,
                 "slippage_bps": request.slippage_bps,

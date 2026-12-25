@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { contextCandles, type Candle } from "./marketData";
+import {
+  contextCandles,
+  tradeExitOpenTime,
+  type Candle,
+  type StoredTrade,
+} from "./marketData";
 
 const candle: Candle = {
   symbol: "BTCUSDT",
@@ -20,4 +25,24 @@ describe("contextCandles", () => {
     expect(contextCandles([candle], "BTCUSDT", "15m")).toEqual([]);
     expect(contextCandles([candle], "BTCUSDT", "5m")).toEqual([candle]);
   });
+});
+
+it("maps only terminal exits to their own candle open", () => {
+  const trade: StoredTrade = {
+    side: "long",
+    entry_time: "2026-03-31T23:55:00Z",
+    entry_price: 10,
+    exit_time: "2026-04-01T00:00:00Z",
+    exit_price: 11,
+    quantity: 1,
+    pnl: 1,
+    fees: 0,
+    exit_reason: "end_of_data",
+  };
+  expect(tradeExitOpenTime(trade, "5m")).toBe(
+    Date.parse("2026-03-31T23:55:00Z"),
+  );
+  expect(tradeExitOpenTime({ ...trade, exit_reason: "signal" }, "5m")).toBe(
+    Date.parse("2026-04-01T00:00:00Z"),
+  );
 });
