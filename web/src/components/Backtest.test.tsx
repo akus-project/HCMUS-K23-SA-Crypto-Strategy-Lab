@@ -1,4 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { setMarkers, setData } = vi.hoisted(() => ({
@@ -310,12 +316,36 @@ describe("Backtest workspace", () => {
           if (url.pathname === "/api/search-runs" && init?.method === "POST") {
             return Promise.resolve(
               jsonResponse({
-                run_id: "66666666-6666-4666-8666-666666666666",
-                status: "completed",
+                id: "66666666-6666-4666-8666-666666666666",
+                state: "running",
                 stop_reason: "max_candidates",
-                error: null,
-                completed_candidates: 2,
-                failed_candidates: 0,
+                tested: 2,
+                current_candidate: 3,
+                failure_count: 0,
+              }),
+            );
+          }
+          if (url.pathname.endsWith("/pause")) {
+            return Promise.resolve(
+              jsonResponse({
+                id: "66666666-6666-4666-8666-666666666666",
+                state: "paused",
+                tested: 2,
+                current_candidate: null,
+                failure_count: 0,
+                stop_reason: null,
+              }),
+            );
+          }
+          if (url.pathname.endsWith("/resume")) {
+            return Promise.resolve(
+              jsonResponse({
+                id: "66666666-6666-4666-8666-666666666666",
+                state: "running",
+                tested: 2,
+                current_candidate: 3,
+                failure_count: 0,
+                stop_reason: null,
               }),
             );
           }
@@ -370,12 +400,118 @@ describe("Backtest workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Run search" }));
 
     await screen.findByText("66666666-6666-4666-8666-666666666666");
+    expect(screen.getByText("running")).toBeInTheDocument();
+    expect(screen.getByText("2")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    await screen.findByRole("button", { name: "Resume" });
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    await screen.findByRole("button", { name: "Pause" });
     fireEvent.click(
       await screen.findByRole("button", { name: "Inspect chart" }),
     );
     await screen.findByText("$1,500.00");
     expect(screen.getAllByText("15.0%")).toHaveLength(2);
     expect(screen.getByText("hash-search-1")).toBeInTheDocument();
+  });
+
+  it("discards a streamed poll body after pause has disposed its effect", async () => {
+    let finishPoll!: () => void;
+    const pollBody = new ReadableStream({
+      start(controller) {
+        finishPoll = () => {
+          controller.enqueue(
+            new TextEncoder().encode(
+              JSON.stringify({
+                id: "run-1",
+                state: "running",
+                tested: 0,
+                current_candidate: 1,
+                failure_count: 0,
+                stop_reason: null,
+              }),
+            ),
+          );
+          controller.close();
+        };
+      },
+    });
+    const fetchMock = vi
+      .fn()
+      .mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+        const path = new URL(String(input), "http://localhost").pathname;
+        if (path === "/api/strategies")
+          return Promise.resolve(jsonResponse({ strategies: [] }));
+        if (path === "/api/strategy-definitions") {
+          return Promise.resolve(
+            jsonResponse({
+              definitions: [
+                ...definitionsPayload.definitions,
+                {
+                  ...definitionsPayload.definitions[0],
+                  strategy_id: "55555555-5555-4555-8555-555555555555",
+                  name: "RSI 14",
+                },
+              ],
+            }),
+          );
+        }
+        if (path === "/api/search-runs" && init?.method === "POST") {
+          return Promise.resolve(
+            jsonResponse({
+              id: "run-1",
+              state: "running",
+              tested: 0,
+              current_candidate: 1,
+              failure_count: 0,
+              stop_reason: null,
+            }),
+          );
+        }
+        if (
+          path === "/api/search-runs/run-1" &&
+          (!init?.method || init.method === "GET")
+        ) {
+          return Promise.resolve(new Response(pollBody));
+        }
+        if (path === "/api/search-runs/run-1/pause") {
+          return Promise.resolve(
+            jsonResponse({
+              id: "run-1",
+              state: "paused",
+              tested: 1,
+              current_candidate: null,
+              failure_count: 0,
+              stop_reason: null,
+            }),
+          );
+        }
+        if (path === "/api/leaderboard")
+          return Promise.resolve(jsonResponse([]));
+        return Promise.resolve(jsonResponse({ detail: "not found" }, 404));
+      });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Backtest />);
+    await screen.findByText(/MA 9\/21/i);
+    fireEvent.click(screen.getByRole("tab", { name: "Batch search" }));
+    fireEvent.click(screen.getByLabelText(/MA 9\/21/i));
+    fireEvent.click(screen.getByLabelText(/RSI 14/i));
+    fireEvent.click(screen.getByRole("button", { name: "Run search" }));
+    await screen.findByText("run-1");
+    await waitFor(
+      () =>
+        expect(fetchMock).toHaveBeenCalledWith(
+          "/api/search-runs/run-1",
+          expect.anything(),
+        ),
+      { timeout: 2500 },
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+    await screen.findByRole("button", { name: "Resume" });
+    await act(async () => {
+      finishPoll();
+    });
+    expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument();
+    expect(screen.getByText("paused")).toBeInTheDocument();
   });
 
   it("opens the bounded strategy definition dropdown and selects an option", async () => {

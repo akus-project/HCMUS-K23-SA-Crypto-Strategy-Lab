@@ -70,13 +70,12 @@ type BacktestRunResponse = {
 };
 
 type SearchRunStatus = {
-  run_id: string;
-  status: string;
+  id: string;
+  state: string;
+  tested: number;
+  current_candidate: number | null;
+  failure_count: number;
   stop_reason: string | null;
-  error: string | null;
-  completed_candidates?: number;
-  failed_candidates?: number;
-  total_candidates?: number;
 };
 
 type SearchLeaderboardEntry = {
@@ -701,14 +700,14 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
     [],
   );
 
-  const activeSearchId = activeSearch?.run_id ?? null;
-  const activeSearchStatus = activeSearch?.status ?? null;
+  const activeSearchId = activeSearch?.id ?? null;
+  const activeSearchStatus = activeSearch?.state ?? null;
   useEffect(() => {
     if (
       !activeSearchId ||
-      (activeSearchStatus !== "pending" &&
+      (activeSearchStatus !== "queued" &&
         activeSearchStatus !== "running" &&
-        activeSearchStatus !== "pausing")
+        activeSearchStatus !== "pause_requested")
     ) {
       return;
     }
@@ -721,6 +720,7 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
         );
         if (!response.ok || controller.signal.aborted) return;
         const next = (await response.json()) as SearchRunStatus;
+        if (controller.signal.aborted) return;
         setActiveSearch(next);
         if (searchContext) {
           void loadSearchLeaderboard(searchContext, controller.signal);
@@ -1025,7 +1025,7 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
     setRunError(null);
     try {
       const response = await fetch(
-        `/api/search-runs/${encodeURIComponent(activeSearch.run_id)}/${action}`,
+        `/api/search-runs/${encodeURIComponent(activeSearch.id)}/${action}`,
         { method: "POST" },
       );
       const updated = await readJson<SearchRunStatus>(response);
@@ -1545,11 +1545,11 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
           <div className="details-heading">
             <div className="discovery-actions">
               <h2>Search run</h2>
-              <Badge>{activeSearch.status}</Badge>
+              <Badge>{activeSearch.state}</Badge>
             </div>
             <div className="discovery-actions">
-              {(activeSearch.status === "pending" ||
-                activeSearch.status === "running") && (
+              {(activeSearch.state === "queued" ||
+                activeSearch.state === "running") && (
                 <Button
                   type="button"
                   size="sm"
@@ -1558,7 +1558,7 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
                   Pause
                 </Button>
               )}
-              {activeSearch.status === "paused" && (
+              {activeSearch.state === "paused" && (
                 <Button
                   type="button"
                   size="sm"
@@ -1582,30 +1582,24 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
           <dl className="evidence-list">
             <div>
               <dt>Run ID</dt>
-              <dd className="mono">{activeSearch.run_id}</dd>
+              <dd className="mono">{activeSearch.id}</dd>
             </div>
-            {activeSearch.completed_candidates !== undefined && (
-              <div>
-                <dt>Completed</dt>
-                <dd className="mono">{activeSearch.completed_candidates}</dd>
-              </div>
-            )}
-            {activeSearch.failed_candidates !== undefined && (
-              <div>
-                <dt>Failed</dt>
-                <dd className="mono">{activeSearch.failed_candidates}</dd>
-              </div>
-            )}
+            <div>
+              <dt>Tested</dt>
+              <dd className="mono">{activeSearch.tested}</dd>
+            </div>
+            <div>
+              <dt>Current candidate</dt>
+              <dd className="mono">{activeSearch.current_candidate ?? "—"}</dd>
+            </div>
+            <div>
+              <dt>Failed</dt>
+              <dd className="mono">{activeSearch.failure_count}</dd>
+            </div>
             {activeSearch.stop_reason && (
               <div>
                 <dt>Stop reason</dt>
                 <dd className="mono">{activeSearch.stop_reason}</dd>
-              </div>
-            )}
-            {activeSearch.error && (
-              <div>
-                <dt>Error</dt>
-                <dd className="neg-text">{activeSearch.error}</dd>
               </div>
             )}
           </dl>
