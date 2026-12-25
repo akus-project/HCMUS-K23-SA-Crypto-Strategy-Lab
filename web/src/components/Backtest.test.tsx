@@ -514,6 +514,166 @@ describe("Backtest workspace", () => {
     expect(screen.getByText("paused")).toBeInTheDocument();
   });
 
+  it("edits a saved definition in the existing form and cancels back to the create draft", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: RequestInfo | URL) => {
+        const path = new URL(String(input), "http://localhost").pathname;
+        if (path === "/api/strategies")
+          return Promise.resolve(
+            jsonResponse({
+              strategies: [
+                {
+                  id: "moving_average",
+                  parameter_schema: {
+                    properties: {
+                      fast_window: { type: "integer", minimum: 1 },
+                      slow_window: { type: "integer", minimum: 2 },
+                    },
+                  },
+                },
+              ],
+            }),
+          );
+        if (path === "/api/strategy-definitions")
+          return Promise.resolve(jsonResponse(definitionsPayload));
+        return Promise.resolve(jsonResponse({ detail: "not found" }, 404));
+      }),
+    );
+    render(<Backtest />);
+    const name = (await screen.findByLabelText(
+      "Definition name",
+    )) as HTMLInputElement;
+    fireEvent.change(name, { target: { value: "Unfinished draft" } });
+    fireEvent.change(screen.getByLabelText("fast_window"), {
+      target: { value: "6" },
+    });
+    fireEvent.click(screen.getByRole("tab", { name: "Saved definition" }));
+    const edit = screen.getByRole("button", { name: "Edit MA 9/21 v1" });
+    edit.focus();
+    fireEvent.click(edit);
+    expect(screen.getByLabelText("Strategy type")).toBeDisabled();
+    expect(screen.getByLabelText("Definition name")).toHaveValue("MA 9/21");
+    expect(screen.getByLabelText("fast_window")).toHaveValue(9);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel edit" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Edit MA 9/21 v1" }),
+      ).toHaveFocus(),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "Built-in strategy" }));
+    expect(screen.getByLabelText("Definition name")).toHaveValue(
+      "Unfinished draft",
+    );
+    expect(screen.getByLabelText("fast_window")).toHaveValue(6);
+    expect(
+      screen.queryByRole("button", { name: "Save new version" }),
+    ).toBeNull();
+  });
+
+  it("appends a new version while the selected old version remains available for replay", async () => {
+    const created = {
+      ...definitionsPayload.definitions[0],
+      version: 2,
+      name: "MA revision",
+      parameters: { fast_window: 5, slow_window: 21 },
+    };
+    const fetchMock = vi
+      .fn()
+      .mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+        const path = new URL(String(input), "http://localhost").pathname;
+        if (path === "/api/strategies")
+          return Promise.resolve(
+            jsonResponse({
+              strategies: [
+                {
+                  id: "moving_average",
+                  parameter_schema: {
+                    properties: {
+                      fast_window: { type: "integer", minimum: 1 },
+                      slow_window: { type: "integer", minimum: 2 },
+                    },
+                  },
+                },
+              ],
+            }),
+          );
+        if (path === "/api/strategy-definitions" && init?.method === "POST") {
+          return Promise.resolve(jsonResponse(created));
+        }
+        if (path === "/api/strategy-definitions")
+          return Promise.resolve(
+            jsonResponse({
+              definitions: [
+                { ...definitionsPayload.definitions[0], category: "research" },
+              ],
+            }),
+          );
+        if (path === "/api/experiments" && init?.method === "POST") {
+          return Promise.resolve(
+            jsonResponse({
+              id: "replay-1",
+              dataset_hash: "hash-v1",
+              metrics: {
+                total_return: null,
+                net_pnl: null,
+                win_rate: null,
+                max_drawdown: null,
+                trade_count: 0,
+                profit_factor: null,
+                sharpe_ratio: null,
+              },
+            }),
+          );
+        }
+        if (path === "/api/candles" || path.endsWith("/trades"))
+          return Promise.resolve(jsonResponse([]));
+        return Promise.resolve(jsonResponse({ detail: "not found" }, 404));
+      });
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Backtest />);
+    await screen.findByLabelText("Definition name");
+    fireEvent.click(screen.getByRole("tab", { name: "Saved definition" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit MA 9/21 v1" }));
+    fireEvent.change(screen.getByLabelText("Definition name"), {
+      target: { value: "MA revision" },
+    });
+    fireEvent.change(screen.getByLabelText("fast_window"), {
+      target: { value: "5" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save new version" }));
+    await screen.findByRole("button", { name: "Edit MA 9/21 v1" });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/strategy-definitions",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          strategy_type: "moving_average",
+          name: "MA revision",
+          parameters: { fast_window: 5, slow_window: 21 },
+          strategy_id: definitionsPayload.definitions[0].strategy_id,
+          category: "research",
+        }),
+      }),
+    );
+    const trigger = screen.getByRole("button", { name: "Strategy definition" });
+    expect(trigger).toHaveTextContent("MA 9/21");
+    fireEvent.click(trigger);
+    expect(
+      screen.getByRole("option", { name: /MA revision/ }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: /MA 9\/21/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Run backtest" }));
+    await screen.findByText("hash-v1");
+    const post = fetchMock.mock.calls.find(
+      ([path, init]) => path === "/api/experiments" && init?.method === "POST",
+    );
+    expect(JSON.parse(post![1].body)).toMatchObject({
+      strategy_definition_id: definitionsPayload.definitions[0].strategy_id,
+      strategy_version: 1,
+    });
+  });
+
   it("opens the bounded strategy definition dropdown and selects an option", async () => {
     vi.stubGlobal(
       "fetch",

@@ -49,6 +49,7 @@ type StrategyDefinitionOption = {
   version: number;
   strategy_type: string;
   name: string;
+  category?: string | null;
   parameters: Record<string, unknown>;
 };
 
@@ -368,6 +369,16 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
   const [newName, setNewName] = useState("");
   const [paramInputs, setParamInputs] = useState<Record<string, string>>({});
   const [savingDefinition, setSavingDefinition] = useState(false);
+  const [editingDefinition, setEditingDefinition] =
+    useState<StrategyDefinitionOption | null>(null);
+  const createDraftRef = useRef<{
+    type: string;
+    name: string;
+    parameters: Record<string, string>;
+  } | null>(null);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const definitionNameRef = useRef<HTMLInputElement>(null);
+  const restoreEditFocusRef = useRef(false);
 
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState("5m");
@@ -485,6 +496,15 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [dropdownOpen]);
+
+  useEffect(() => {
+    if (editingDefinition && strategySource === "builtin") {
+      definitionNameRef.current?.focus();
+    } else if (restoreEditFocusRef.current && strategySource === "saved") {
+      editButtonRef.current?.focus();
+      restoreEditFocusRef.current = false;
+    }
+  }, [editingDefinition, strategySource]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -773,6 +793,20 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
     );
   }
 
+  function finishEditingDefinition() {
+    const draft = createDraftRef.current;
+    if (draft) {
+      setNewType(draft.type);
+      setNewName(draft.name);
+      setParamInputs(draft.parameters);
+    }
+    createDraftRef.current = null;
+    setEditingDefinition(null);
+    setStrategySource("saved");
+    setRunError(null);
+    restoreEditFocusRef.current = true;
+  }
+
   async function saveBuiltinDefinition(
     explicitName?: string,
   ): Promise<StrategyDefinitionOption> {
@@ -794,16 +828,26 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
         strategy_type: newType,
         name,
         parameters,
+        ...(editingDefinition && {
+          strategy_id: editingDefinition.strategy_id,
+        }),
+        ...(editingDefinition?.category && {
+          category: editingDefinition.category,
+        }),
       }),
     });
     const created = await readJson<StrategyDefinitionOption>(response);
     setDefinitions((current) => [created, ...current]);
-    const key = definitionKey(created);
-    setSelectedKey(key);
-    setSelectedSearchKeys((current) =>
-      current.includes(key) ? current : [...current, key],
-    );
-    setNewName("");
+    if (editingDefinition) {
+      finishEditingDefinition();
+    } else {
+      const key = definitionKey(created);
+      setSelectedKey(key);
+      setSelectedSearchKeys((current) =>
+        current.includes(key) ? current : [...current, key],
+      );
+      setNewName("");
+    }
     return created;
   }
 
@@ -1172,6 +1216,7 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
                     role="tab"
                     aria-selected={strategySource === "saved"}
                     className={`discovery-view-tab ${strategySource === "saved" ? "active" : ""}`}
+                    disabled={editingDefinition !== null}
                     onClick={() => setStrategySource("saved")}
                   >
                     Saved definition
@@ -1258,6 +1303,39 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
                       )}
                     </div>
                   </div>
+                  {selectedDefinition &&
+                    strategies.some(
+                      (strategy) =>
+                        strategy.id === selectedDefinition.strategy_type,
+                    ) && (
+                      <Button
+                        ref={editButtonRef}
+                        type="button"
+                        size="sm"
+                        aria-label={`Edit ${selectedDefinition.name} v${selectedDefinition.version}`}
+                        onClick={() => {
+                          createDraftRef.current = {
+                            type: newType,
+                            name: newName,
+                            parameters: paramInputs,
+                          };
+                          setEditingDefinition(selectedDefinition);
+                          setNewType(selectedDefinition.strategy_type);
+                          setNewName(selectedDefinition.name);
+                          setParamInputs(
+                            Object.fromEntries(
+                              Object.entries(selectedDefinition.parameters).map(
+                                ([key, value]) => [key, String(value)],
+                              ),
+                            ),
+                          );
+                          setRunError(null);
+                          setStrategySource("builtin");
+                        }}
+                      >
+                        Edit
+                      </Button>
+                    )}
                 </div>
               ) : (
                 <div key="builtin" className="backtest-panel-enter">
@@ -1267,6 +1345,9 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
                       <Select
                         value={newType}
                         onChange={(e) => handleTypeChange(e.target.value)}
+                        disabled={
+                          editingDefinition !== null || savingDefinition
+                        }
                       >
                         {strategies.map((s) => (
                           <option key={s.id} value={s.id}>
@@ -1320,6 +1401,7 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
                     <label>
                       Definition name
                       <Input
+                        ref={definitionNameRef}
                         type="text"
                         placeholder="Optional preset name"
                         value={newName}
@@ -1501,7 +1583,21 @@ export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
                   disabled={savingDefinition || !newType}
                   onClick={handleSaveDefinitionClick}
                 >
-                  {savingDefinition ? "Saving…" : "Save strategy"}
+                  {savingDefinition
+                    ? "Saving…"
+                    : editingDefinition
+                      ? "Save new version"
+                      : "Save strategy"}
+                </Button>
+              )}
+              {editingDefinition && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={savingDefinition}
+                  onClick={finishEditingDefinition}
+                >
+                  Cancel edit
                 </Button>
               )}
               <Button
