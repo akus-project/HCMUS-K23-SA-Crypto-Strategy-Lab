@@ -1089,4 +1089,26 @@ describe("realtime dashboard", () => {
       "stale",
     );
   });
+
+  it("routes legacy #discovery/build hash directly to Backtest", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/strategies") {
+        return Promise.resolve(
+          new Response(JSON.stringify({ strategies: [] }), { status: 200 }),
+        );
+      }
+      if (url.pathname === "/api/strategy-definitions") {
+        return Promise.resolve(
+          new Response(JSON.stringify({ definitions: [] }), { status: 200 }),
+        );
+      }
+      return Promise.resolve(new Response("[]", { status: 200 }));
+    });
+    window.history.replaceState(null, "", "#discovery/build");
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { name: "Backtest" }),
+    ).toBeVisible();
+  });
 });

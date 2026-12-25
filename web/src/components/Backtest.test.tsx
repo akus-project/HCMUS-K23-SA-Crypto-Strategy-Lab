@@ -168,4 +168,316 @@ describe("Backtest workspace", () => {
       "missing candle in requested range",
     );
   });
+
+  it("runs a built-in strategy in place without saving to the database", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(String(input), "http://localhost");
+        if (url.pathname === "/api/strategies") {
+          return Promise.resolve(
+            jsonResponse({
+              strategies: [
+                {
+                  id: "moving_average",
+                  parameter_schema: {
+                    properties: {
+                      fast_window: { type: "integer", minimum: 1 },
+                      slow_window: { type: "integer", minimum: 2 },
+                    },
+                  },
+                },
+              ],
+            }),
+          );
+        }
+        if (
+          url.pathname === "/api/strategy-definitions" &&
+          (!init?.method || init.method === "GET")
+        ) {
+          return Promise.resolve(jsonResponse({ definitions: [] }));
+        }
+        if (url.pathname === "/api/experiments" && init?.method === "POST") {
+          return Promise.resolve(
+            jsonResponse({
+              id: null,
+              dataset_hash: "hash-builtin",
+              metrics: {
+                total_return: 0.08,
+                net_pnl: 800,
+                win_rate: 0.55,
+                max_drawdown: -0.03,
+                trade_count: 1,
+                profit_factor: 1.5,
+                sharpe_ratio: 1.1,
+              },
+              trades: [
+                {
+                  side: "long",
+                  entry_time: "2026-12-19T01:00:00Z",
+                  entry_price: 95000,
+                  exit_time: "2026-12-19T02:00:00Z",
+                  exit_price: 96000,
+                  quantity: 0.1,
+                  pnl: 100,
+                  fees: 2,
+                  exit_reason: "signal",
+                },
+              ],
+            }),
+          );
+        }
+        if (url.pathname === "/api/candles") {
+          return Promise.resolve(jsonResponse([]));
+        }
+        return Promise.resolve(jsonResponse({ detail: "not found" }, 404));
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<Backtest />);
+    const fastInput = await screen.findByLabelText("fast_window");
+    fireEvent.change(fastInput, { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Run backtest" }));
+
+    await screen.findByText("8.0%");
+    expect(screen.getByText("$800.00")).toBeInTheDocument();
+    expect(screen.getByText("hash-builtin")).toBeInTheDocument();
+    expect(screen.getByText("Not saved")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Select trade 1" }),
+    ).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      "/api/strategy-definitions",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/experiments",
+      expect.objectContaining({
+        method: "POST",
+        body: expect.stringContaining('"persist":false'),
+      }),
+    );
+  });
+
+  it("runs a batch search and inspects a ranked result chart in place", async () => {
+    const multiDefinitions = {
+      definitions: [
+        ...definitionsPayload.definitions,
+        {
+          strategy_id: "55555555-5555-4555-8555-555555555555",
+          version: 1,
+          strategy_type: "rsi",
+          name: "RSI 14",
+          parameters: { period: 14, oversold: 30, overbought: 70 },
+        },
+      ],
+    };
+
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = new URL(String(input), "http://localhost");
+          if (url.pathname === "/api/strategies") {
+            return Promise.resolve(jsonResponse({ strategies: [] }));
+          }
+          if (url.pathname === "/api/strategy-definitions") {
+            return Promise.resolve(jsonResponse(multiDefinitions));
+          }
+          if (url.pathname === "/api/search-runs" && init?.method === "POST") {
+            return Promise.resolve(
+              jsonResponse({
+                run_id: "66666666-6666-4666-8666-666666666666",
+                status: "completed",
+                stop_reason: "max_candidates",
+                error: null,
+                completed_candidates: 2,
+                failed_candidates: 0,
+              }),
+            );
+          }
+          if (url.pathname === "/api/leaderboard") {
+            return Promise.resolve(
+              jsonResponse([
+                {
+                  rank: 1,
+                  experiment_id: "77777777-7777-4777-8777-777777777777",
+                  symbol: "BTCUSDT",
+                  timeframe: "5m",
+                  dataset_start: "2026-12-24T00:00:00.000Z",
+                  dataset_end: "2026-12-24T23:55:00.000Z",
+                  dataset_hash: "hash-search-1",
+                  strategy_definition_id:
+                    "11111111-1111-4111-8111-111111111111",
+                  strategy_version: 1,
+                  parameters: { fast_window: 9, slow_window: 21 },
+                  score: 88.5,
+                  metrics: {
+                    total_return: 0.15,
+                    net_pnl: 1500,
+                    win_rate: 0.65,
+                    max_drawdown: -0.04,
+                    trade_count: 4,
+                    profit_factor: 2.1,
+                    sharpe_ratio: 1.8,
+                  },
+                },
+              ]),
+            );
+          }
+          if (
+            url.pathname ===
+            "/api/experiments/77777777-7777-4777-8777-777777777777/trades"
+          ) {
+            return Promise.resolve(jsonResponse([]));
+          }
+          if (url.pathname === "/api/candles") {
+            return Promise.resolve(jsonResponse([]));
+          }
+          return Promise.resolve(jsonResponse({ detail: "not found" }, 404));
+        }),
+    );
+
+    render(<Backtest />);
+    await screen.findByText(/MA 9\/21/i);
+
+    fireEvent.click(screen.getByRole("tab", { name: "Batch search" }));
+    fireEvent.click(screen.getByLabelText(/MA 9\/21/i));
+    fireEvent.click(screen.getByLabelText(/RSI 14/i));
+    fireEvent.click(screen.getByRole("button", { name: "Run search" }));
+
+    await screen.findByText("66666666-6666-4666-8666-666666666666");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Inspect chart" }),
+    );
+    await screen.findByText("$1,500.00");
+    expect(screen.getAllByText("15.0%")).toHaveLength(2);
+    expect(screen.getByText("hash-search-1")).toBeInTheDocument();
+  });
+
+  it("opens the bounded strategy definition dropdown and selects an option", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: RequestInfo | URL) => {
+        const url = new URL(String(input), "http://localhost");
+        if (url.pathname === "/api/strategy-definitions") {
+          return Promise.resolve(
+            jsonResponse({
+              definitions: [
+                ...definitionsPayload.definitions,
+                {
+                  strategy_id: "88888888-8888-4888-8888-888888888888",
+                  version: 1,
+                  strategy_type: "rsi",
+                  name: "RSI 14",
+                  parameters: { period: 14 },
+                },
+              ],
+            }),
+          );
+        }
+        return Promise.resolve(jsonResponse({ detail: "not found" }, 404));
+      }),
+    );
+
+    render(<Backtest />);
+    const trigger = await screen.findByRole("button", {
+      name: /Strategy definition/i,
+    });
+    fireEvent.click(trigger);
+
+    const listbox = screen.getByRole("listbox", {
+      name: "Strategy definitions",
+    });
+    expect(listbox).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("option", { name: /RSI 14/i }));
+    expect(
+      screen.queryByRole("listbox", { name: "Strategy definitions" }),
+    ).toBeNull();
+    expect(trigger).toHaveTextContent(/RSI 14/i);
+  });
+
+  it("formats composite children parameters without [object Object]", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: RequestInfo | URL) => {
+        const url = new URL(String(input), "http://localhost");
+        if (url.pathname === "/api/strategy-definitions") {
+          return Promise.resolve(
+            jsonResponse({
+              definitions: [
+                {
+                  strategy_id: "99999999-9999-4999-8999-999999999999",
+                  version: 1,
+                  strategy_type: "composite",
+                  name: "Combo",
+                  parameters: {
+                    children: [
+                      {
+                        strategy_type: "moving_average",
+                        parameters: { fast_window: 9, slow_window: 21 },
+                      },
+                      { strategy_type: "rsi" },
+                    ],
+                  },
+                },
+              ],
+            }),
+          );
+        }
+        return Promise.resolve(jsonResponse({ detail: "not found" }, 404));
+      }),
+    );
+
+    render(<Backtest />);
+    const trigger = await screen.findByRole("button", {
+      name: /Strategy definition/i,
+    });
+    expect(trigger).toHaveTextContent(/Moving Average Crossover/);
+    expect(trigger).toHaveTextContent(/RSI Momentum/);
+    expect(trigger.textContent).not.toContain("[object Object]");
+  });
+
+  it("defaults date range to today and shows an applied sign for Use yesterday (UTC)", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation((input: RequestInfo | URL) => {
+        const url = new URL(String(input), "http://localhost");
+        if (url.pathname === "/api/strategy-definitions") {
+          return Promise.resolve(jsonResponse({ definitions: [] }));
+        }
+        return Promise.resolve(jsonResponse({ detail: "not found" }, 404));
+      }),
+    );
+
+    const today = new Date().toISOString().slice(0, 10);
+    const yesterdayDate = new Date();
+    yesterdayDate.setUTCDate(yesterdayDate.getUTCDate() - 1);
+    const yesterday = yesterdayDate.toISOString().slice(0, 10);
+
+    render(<Backtest />);
+    const fromInput = screen.getByLabelText("From") as HTMLInputElement;
+    const toInput = screen.getByLabelText("To") as HTMLInputElement;
+    expect(fromInput.value).toBe(today);
+    expect(toInput.value).toBe(today);
+
+    const yesterdayButton = screen.getByRole("button", {
+      name: "Use yesterday (UTC)",
+    });
+    expect(yesterdayButton).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(yesterdayButton);
+    expect(fromInput.value).toBe(yesterday);
+    expect(toInput.value).toBe(yesterday);
+    expect(
+      screen.getByRole("button", { name: "Yesterday (UTC) applied ✓" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    fireEvent.change(fromInput, { target: { value: today } });
+    expect(
+      screen.getByRole("button", { name: "Use yesterday (UTC)" }),
+    ).toHaveAttribute("aria-pressed", "false");
+  });
 });

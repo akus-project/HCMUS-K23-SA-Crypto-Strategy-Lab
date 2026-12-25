@@ -53,7 +53,7 @@ Use this as a prioritization guide. For implementation, split each change into r
 
 ## P0.1 · Make the packaged app usable
 
-The [workbench](../web/src/components/BuildRunWorkbench.tsx) and [Backtest view](../web/src/components/Backtest.tsx) call same-origin endpoints. [Vite](../web/vite.config.ts) forwards the API prefix during development. The [web image](../web/Dockerfile) starts [server.mjs](../web/server.mjs), which uses a narrower allowlist. A local routing probe against this server used a loopback HTTP responder that always returned 204. It isolated forwarding from API behavior.
+The [Backtest view](../web/src/components/Backtest.tsx) and [Discovery view](../web/src/components/Discovery.tsx) call same-origin endpoints. [Vite](../web/vite.config.ts) forwards the API prefix during development. The [web image](../web/Dockerfile) starts [server.mjs](../web/server.mjs), which uses a narrower allowlist. A local routing probe against this server used a loopback HTTP responder that always returned 204. It isolated forwarding from API behavior.
 
 | Browser request under `/api` | Observed proxy result | Required proof with real FastAPI and PostgreSQL |
 |---|---|---|

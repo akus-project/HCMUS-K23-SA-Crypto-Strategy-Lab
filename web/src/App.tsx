@@ -8,7 +8,7 @@ import {
 
 import { Moon, Sun } from "lucide-react";
 
-import { Backtest } from "./components/Backtest";
+import { Backtest, type BacktestPreset } from "./components/Backtest";
 import { ChartPanel } from "./components/ChartPanel";
 import { Discovery } from "./components/Discovery";
 import { Icon } from "./components/Icon";
@@ -96,7 +96,11 @@ type Workspace = "realtime" | "discovery" | "backtest" | "news";
 
 function workspaceFromHash(): Workspace {
   if (window.location.hash.startsWith("#news")) return "news";
-  if (window.location.hash.startsWith("#backtest")) return "backtest";
+  if (
+    window.location.hash.startsWith("#backtest") ||
+    window.location.hash.startsWith("#discovery/build")
+  )
+    return "backtest";
   return window.location.hash.startsWith("#discovery")
     ? "discovery"
     : "realtime";
@@ -105,6 +109,9 @@ function workspaceFromHash(): Workspace {
 export function App() {
   const { theme, toggleTheme } = useTheme();
   const [activeView, setActiveView] = useState(workspaceFromHash);
+  const [backtestPreset, setBacktestPreset] = useState<BacktestPreset | null>(
+    null,
+  );
   const [charts, setCharts] = useState<ChartContext[]>(() =>
     DEFAULT_CHART_CONTEXTS.map((chart) => ({ ...chart })),
   );
@@ -612,13 +619,21 @@ export function App() {
         {activeView === "news" ? (
           <News key="news" />
         ) : activeView === "backtest" ? (
-          <Backtest key="backtest" />
+          <Backtest
+            key="backtest"
+            preset={backtestPreset}
+            onPresetConsumed={() => setBacktestPreset(null)}
+          />
         ) : activeView === "discovery" ? (
           <Discovery
             key="discovery"
             onClearTrade={clearTrade}
             onClearTrace={clearTrace}
             onViewTrace={handleViewTrace}
+            onLoadInBacktest={(preset) => {
+              setBacktestPreset(preset);
+              navigateTo("backtest");
+            }}
             onViewTrade={(trade) => {
               clearTrace(trade.experimentId);
               setSelectedTrade(trade);
