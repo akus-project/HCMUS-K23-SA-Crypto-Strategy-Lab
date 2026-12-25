@@ -121,12 +121,15 @@ class ExperimentRequest(BaseModel):
     timeframe: str
     start: datetime
     end: datetime
-    strategy_definition_id: UUID
-    strategy_version: int = Field(ge=1)
+    strategy_definition_id: UUID | None = None
+    strategy_version: int | None = Field(default=None, ge=1)
+    strategy_type: str | None = None
+    parameters: dict[str, object] | None = None
+    persist: bool = True
     initial_equity: float = Field(gt=0)
     fees_bps: float = Field(ge=0)
     slippage_bps: float = Field(ge=0, lt=10000)
-    seed: int | None
+    seed: int | None = None
 
 
 @app.get("/api/news")
@@ -303,6 +306,26 @@ async def create_experiment(request: ExperimentRequest) -> dict[str, object]:
         candles = await run_in_threadpool(
             _load_history, request.symbol, request.timeframe, request.start, request.end
         )
+        if request.strategy_type is not None and not request.persist:
+            strategy = strategy_registry.create(request.strategy_type, request.parameters or {})
+            result = simulate(
+                candles,
+                strategy,
+                initial_equity=request.initial_equity,
+                fees_bps=request.fees_bps,
+                slippage_bps=request.slippage_bps,
+            )
+            metrics = evaluate(result, timeframe=request.timeframe)
+            return {
+                "id": None,
+                "metrics": asdict(metrics),
+                "dataset_hash": dataset_hash(candles),
+                "trades": [asdict(trade) for trade in result.trades],
+            }
+
+        if request.strategy_definition_id is None or request.strategy_version is None:
+            raise ValueError("strategy_definition_id and strategy_version are required")
+
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
             definitions = StrategyDefinitionRepository(connection)
             definition = await definitions.get(

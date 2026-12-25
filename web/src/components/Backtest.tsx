@@ -1,16 +1,11 @@
-import { useEffect, useRef, useState } from "react";
 import {
-  CandlestickSeries,
-  ColorType,
-  createChart,
-  createSeriesMarkers,
-  type IChartApi,
-  type ISeriesApi,
-  type ISeriesMarkersPluginApi,
-  type SeriesMarker,
-  type Time,
-  type UTCTimestamp,
-} from "lightweight-charts";
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { ChevronDown } from "lucide-react";
 
 import { readJson } from "../api";
 import {
@@ -18,6 +13,8 @@ import {
   type Candle,
   type StoredTrade,
 } from "../market/marketData";
+import { ExperimentChart } from "./ExperimentChart";
+import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Select } from "./ui/select";
@@ -29,7 +26,23 @@ import {
   TableHeader,
   TableRow,
 } from "./ui/table";
-import { useDocumentTheme } from "../lib/theme";
+
+type SchemaProperty = {
+  type?: "integer" | "number" | "string" | "boolean";
+  minimum?: number;
+  maximum?: number;
+  enum?: readonly (string | number)[];
+};
+
+type ParameterSchema = {
+  properties?: Record<string, SchemaProperty>;
+  required?: readonly string[];
+};
+
+type RegisteredStrategy = {
+  id: string;
+  parameter_schema: ParameterSchema;
+};
 
 type StrategyDefinitionOption = {
   strategy_id: string;
@@ -50,20 +63,46 @@ type BacktestMetrics = {
 };
 
 type BacktestRunResponse = {
-  id: string;
+  id: string | null;
   metrics: BacktestMetrics;
   dataset_hash: string;
+  trades?: StoredTrade[];
+};
+
+type SearchRunStatus = {
+  run_id: string;
+  status: string;
+  stop_reason: string | null;
+  error: string | null;
+  completed_candidates?: number;
+  failed_candidates?: number;
+  total_candidates?: number;
+};
+
+type SearchLeaderboardEntry = {
+  rank: number;
+  experiment_id: string;
+  symbol: string;
+  timeframe: string;
+  dataset_start: string;
+  dataset_end: string;
+  dataset_hash: string;
+  strategy_definition_id: string;
+  strategy_version: number;
+  parameters: Record<string, unknown>;
+  score: number;
+  metrics: BacktestMetrics;
 };
 
 type BacktestResult = {
-  id: string;
+  id: string | null;
   symbol: string;
   timeframe: string;
   datasetStart: string;
   datasetEnd: string;
   datasetHash: string;
-  strategyDefinitionId: string;
-  strategyVersion: number;
+  strategyDefinitionId: string | null;
+  strategyVersion: number | null;
   strategyName: string;
   parameters: Record<string, unknown>;
   initialEquity: number;
@@ -73,11 +112,133 @@ type BacktestResult = {
   metrics: BacktestMetrics;
 };
 
+export interface BacktestPreset {
+  symbol: string;
+  timeframe: string;
+  start: string;
+  end: string;
+  strategyDefinitionId: string;
+  strategyVersion: number;
+  initialEquity?: number;
+  feesBps?: number;
+  slippageBps?: number;
+  seed?: number | null;
+}
+
+interface BacktestProps {
+  preset?: BacktestPreset | null;
+  onPresetConsumed?: () => void;
+}
+
+type BacktestMode = "single" | "search";
+type StrategySource = "saved" | "builtin";
+
 const CANDLE_MINUTES: Record<string, number> = {
   "5m": 5,
   "15m": 15,
   "1h": 60,
   "4h": 240,
+};
+
+const STRATEGY_META: Record<string, { label: string; hint: string }> = {
+  moving_average: {
+    label: "Moving Average Crossover",
+    hint: "Buys when the fast moving average is above the slow moving average, sells when below.",
+  },
+  rsi: {
+    label: "RSI Momentum",
+    hint: "Buys when RSI drops into oversold territory and sells when RSI reaches overbought.",
+  },
+  bollinger_bands: {
+    label: "Bollinger Bands",
+    hint: "Trades price moves beyond upper and lower standard-deviation bands around the average.",
+  },
+  support_resistance: {
+    label: "Support & Resistance",
+    hint: "Trades breakouts and rebounds around recent high/low lookback levels.",
+  },
+  sentiment: {
+    label: "News Sentiment",
+    hint: "Buys on positive news sentiment above the buy threshold and sells below the sell threshold.",
+  },
+  composite: {
+    label: "Composite Strategy",
+    hint: "Combines multiple child strategies into a single rule.",
+  },
+};
+
+function strategyLabel(strategyType: string): string {
+  return STRATEGY_META[strategyType]?.label ?? strategyType;
+}
+
+function formatParamValue(value: unknown): string {
+  if (Array.isArray(value)) {
+    const isChildList = value.some(
+      (item) =>
+        typeof item === "object" &&
+        item !== null &&
+        ("strategy_type" in item || "strategy_id" in item),
+    );
+    return value
+      .map((item) => {
+        if (typeof item === "object" && item !== null) {
+          const child = item as {
+            strategy_type?: unknown;
+            strategy_id?: unknown;
+            parameters?: unknown;
+          };
+          if (typeof child.strategy_type === "string") {
+            const inner =
+              typeof child.parameters === "object" && child.parameters !== null
+                ? formatParamSummary(
+                    child.parameters as Record<string, unknown>,
+                  )
+                : "";
+            return inner
+              ? `${strategyLabel(child.strategy_type)} (${inner})`
+              : strategyLabel(child.strategy_type);
+          }
+          if (typeof child.strategy_id === "string") {
+            return child.strategy_id;
+          }
+          return JSON.stringify(item);
+        }
+        return String(item);
+      })
+      .join(isChildList ? " + " : ", ");
+  }
+  if (typeof value === "object" && value !== null) {
+    return JSON.stringify(value);
+  }
+  return String(value);
+}
+
+function formatParamSummary(parameters: Record<string, unknown>): string {
+  const entries = Object.entries(parameters);
+  if (entries.length === 0) return "";
+  return entries
+    .map(([k, v]) => `${k.replaceAll("_", " ")}=${formatParamValue(v)}`)
+    .join(", ");
+}
+
+function formatDefinitionLabel(item: StrategyDefinitionOption): string {
+  const params = formatParamSummary(item.parameters);
+  const typeText = strategyLabel(item.strategy_type);
+  return params
+    ? `${item.name} — ${typeText} (${params}) · v${item.version}`
+    : `${item.name} — ${typeText} · v${item.version}`;
+}
+
+const BUILTIN_PARAM_DEFAULTS: Record<string, Record<string, string>> = {
+  moving_average: { fast_window: "9", slow_window: "21" },
+  rsi: { period: "14", oversold: "30", overbought: "70" },
+  bollinger_bands: { period: "20", standard_deviations: "2" },
+  support_resistance: { lookback: "20" },
+  sentiment: {
+    buy_threshold: "0.2",
+    sell_threshold: "-0.2",
+    min_confidence: "0.5",
+  },
 };
 
 function yesterdayUtcDate(): string {
@@ -111,18 +272,89 @@ function formatMoney(value: number | null): string {
       }).format(value);
 }
 
-function definitionKey(item: StrategyDefinitionOption): string {
+function definitionKey(item: { strategy_id: string; version: number }): string {
   return `${item.strategy_id}:${item.version}`;
 }
 
-export function Backtest() {
-  const theme = useDocumentTheme();
+function defaultParamValues(
+  strategyId: string,
+  schema: ParameterSchema | undefined,
+): Record<string, string> {
+  const properties = schema?.properties ?? {};
+  const preset = BUILTIN_PARAM_DEFAULTS[strategyId] ?? {};
+  const defaults: Record<string, string> = {};
+  for (const [key, rule] of Object.entries(properties)) {
+    if (preset[key] !== undefined) {
+      defaults[key] = preset[key];
+    } else if (rule.enum && rule.enum.length > 0) {
+      defaults[key] = String(rule.enum[0]);
+    } else if (rule.type === "boolean") {
+      defaults[key] = "false";
+    } else if (rule.minimum !== undefined) {
+      defaults[key] = String(rule.minimum);
+    } else {
+      defaults[key] = "";
+    }
+  }
+  return defaults;
+}
+
+function parseParamValues(
+  raw: Record<string, string>,
+  schema: ParameterSchema | undefined,
+): Record<string, unknown> {
+  const properties = schema?.properties ?? {};
+  const parsed: Record<string, unknown> = {};
+  for (const [key, rule] of Object.entries(properties)) {
+    const value = (raw[key] ?? "").trim();
+    if (!value) continue;
+    if (rule.type === "integer") {
+      const n = Number(value);
+      if (!Number.isInteger(n)) {
+        throw new Error(`${key} must be an integer`);
+      }
+      parsed[key] = n;
+    } else if (rule.type === "number") {
+      const n = Number(value);
+      if (!Number.isFinite(n)) {
+        throw new Error(`${key} must be a number`);
+      }
+      parsed[key] = n;
+    } else if (rule.type === "boolean") {
+      parsed[key] = value === "true";
+    } else {
+      parsed[key] = value;
+    }
+  }
+  return parsed;
+}
+
+function autoDefinitionName(
+  strategyType: string,
+  parameters: Record<string, unknown>,
+): string {
+  const summary = Object.values(parameters).join("/");
+  return summary ? `${strategyType} (${summary})` : strategyType;
+}
+
+export function Backtest({ preset, onPresetConsumed }: BacktestProps) {
+  const [mode, setMode] = useState<BacktestMode>("single");
+  const [strategySource, setStrategySource] = useState<StrategySource>("saved");
+  const [strategies, setStrategies] = useState<RegisteredStrategy[]>([]);
   const [definitions, setDefinitions] = useState<StrategyDefinitionOption[]>(
     [],
   );
   const [selectedKey, setSelectedKey] = useState("");
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [selectedSearchKeys, setSelectedSearchKeys] = useState<string[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState<string | null>(null);
+
+  const [newType, setNewType] = useState("");
+  const [newName, setNewName] = useState("");
+  const [paramInputs, setParamInputs] = useState<Record<string, string>>({});
+  const [savingDefinition, setSavingDefinition] = useState(false);
 
   const [symbol, setSymbol] = useState("BTCUSDT");
   const [timeframe, setTimeframe] = useState("5m");
@@ -132,6 +364,10 @@ export function Backtest() {
   const [feesBps, setFeesBps] = useState("10");
   const [slippageBps, setSlippageBps] = useState("5");
   const [seed, setSeed] = useState("42");
+
+  const [maxCandidates, setMaxCandidates] = useState("10");
+  const [maxDuration, setMaxDuration] = useState("");
+  const [maxNoImprovement, setMaxNoImprovement] = useState("");
 
   const [running, setRunning] = useState(false);
   const [runError, setRunError] = useState<string | null>(null);
@@ -145,36 +381,144 @@ export function Backtest() {
     null,
   );
 
-  const chartHostRef = useRef<HTMLDivElement>(null);
-  const chartRef = useRef<IChartApi | null>(null);
-  const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
-  const markersRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const [activeSearch, setActiveSearch] = useState<SearchRunStatus | null>(
+    null,
+  );
+  const [searchContext, setSearchContext] = useState<{
+    symbol: string;
+    timeframe: string;
+    datasetStart: string;
+    datasetEnd: string;
+    initialEquity: number;
+    feesBps: number;
+    slippageBps: number;
+    seed: number | null;
+  } | null>(null);
+  const [searchEntries, setSearchEntries] = useState<SearchLeaderboardEntry[]>(
+    [],
+  );
+  const [searchLeaderboardError, setSearchLeaderboardError] = useState<
+    string | null
+  >(null);
+
+  const presetAppliedRef = useRef(false);
+  const modeTabsRef = useRef<HTMLDivElement>(null);
+  const [modeIndicator, setModeIndicator] = useState({
+    left: 0,
+    width: 0,
+    visible: false,
+  });
+  const sourceTabsRef = useRef<HTMLDivElement>(null);
+  const [sourceIndicator, setSourceIndicator] = useState({
+    left: 0,
+    width: 0,
+    visible: false,
+  });
+
+  useLayoutEffect(() => {
+    const update = () => {
+      const active = modeTabsRef.current?.querySelector<HTMLElement>(
+        ".discovery-view-tab.active",
+      );
+      if (!active) return;
+      setModeIndicator({
+        left: active.offsetLeft,
+        width: active.offsetWidth,
+        visible: true,
+      });
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [mode]);
+
+  useLayoutEffect(() => {
+    if (mode !== "single") return;
+    const update = () => {
+      const active = sourceTabsRef.current?.querySelector<HTMLElement>(
+        ".discovery-view-tab.active",
+      );
+      if (!active) return;
+      setSourceIndicator({
+        left: active.offsetLeft,
+        width: active.offsetWidth,
+        visible: true,
+      });
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [mode, strategySource, strategies.length]);
+
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    function handlePointerDown(event: MouseEvent) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node)
+      ) {
+        setDropdownOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setDropdownOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [dropdownOpen]);
 
   useEffect(() => {
     const controller = new AbortController();
     setCatalogLoading(true);
     setCatalogError(null);
-    void fetch("/api/strategy-definitions", { signal: controller.signal })
-      .then((resp) =>
-        readJson<{ definitions?: StrategyDefinitionOption[] }>(resp),
-      )
-      .then((data) => {
+    void Promise.allSettled([
+      fetch("/api/strategies", { signal: controller.signal }).then((resp) =>
+        readJson<{ strategies?: RegisteredStrategy[] }>(resp),
+      ),
+      fetch("/api/strategy-definitions", { signal: controller.signal }).then(
+        (resp) => readJson<{ definitions?: StrategyDefinitionOption[] }>(resp),
+      ),
+    ])
+      .then(([strategiesRes, definitionsRes]) => {
         if (controller.signal.aborted) return;
-        const list = data.definitions ?? [];
-        setDefinitions(list);
-        if (list.length > 0) {
-          setSelectedKey((current) =>
-            current && list.some((d) => definitionKey(d) === current)
-              ? current
-              : definitionKey(list[0]),
-          );
+
+        if (strategiesRes.status === "fulfilled") {
+          const loadedStrategies = strategiesRes.value.strategies ?? [];
+          setStrategies(loadedStrategies);
+          if (loadedStrategies.length > 0) {
+            const first = loadedStrategies[0];
+            setNewType((current) => current || first.id);
+            setParamInputs((current) =>
+              Object.keys(current).length > 0
+                ? current
+                : defaultParamValues(first.id, first.parameter_schema),
+            );
+            if (!presetAppliedRef.current) {
+              setStrategySource("builtin");
+            }
+          }
         }
-      })
-      .catch((cause: unknown) => {
-        if (!controller.signal.aborted) {
+
+        if (definitionsRes.status === "fulfilled") {
+          const list = definitionsRes.value.definitions ?? [];
+          setDefinitions(list);
+          if (list.length > 0) {
+            setSelectedKey((current) =>
+              current && list.some((d) => definitionKey(d) === current)
+                ? current
+                : definitionKey(list[0]),
+            );
+          }
+        } else {
           setCatalogError(
-            cause instanceof Error
-              ? cause.message
+            definitionsRes.reason instanceof Error
+              ? definitionsRes.reason.message
               : "Unable to load strategy definitions",
           );
         }
@@ -185,6 +529,32 @@ export function Backtest() {
     return () => controller.abort();
   }, []);
 
+  useEffect(() => {
+    if (!preset) return;
+    presetAppliedRef.current = true;
+    setMode("single");
+    setStrategySource("saved");
+    setSymbol(preset.symbol);
+    setTimeframe(preset.timeframe);
+    setStart(preset.start.slice(0, 10));
+    setEnd(preset.end.slice(0, 10));
+    setSelectedKey(`${preset.strategyDefinitionId}:${preset.strategyVersion}`);
+    if (preset.initialEquity !== undefined) {
+      setInitialEquity(String(preset.initialEquity));
+    }
+    if (preset.feesBps !== undefined) {
+      setFeesBps(String(preset.feesBps));
+    }
+    if (preset.slippageBps !== undefined) {
+      setSlippageBps(String(preset.slippageBps));
+    }
+    if (preset.seed !== undefined) {
+      setSeed(preset.seed === null ? "" : String(preset.seed));
+    }
+    onPresetConsumed?.();
+  }, [preset, onPresetConsumed]);
+
+  const hasResult = result !== null;
   const resultId = result?.id ?? null;
   const resultSymbol = result?.symbol ?? null;
   const resultTimeframe = result?.timeframe ?? null;
@@ -193,7 +563,7 @@ export function Backtest() {
 
   useEffect(() => {
     if (
-      !resultId ||
+      !hasResult ||
       !resultSymbol ||
       !resultTimeframe ||
       !resultStart ||
@@ -202,9 +572,11 @@ export function Backtest() {
       return;
     }
     const controller = new AbortController();
-    setTradesLoading(true);
-    setTradesError(null);
     setCandlesError(null);
+    if (resultId) {
+      setTradesLoading(true);
+      setTradesError(null);
+    }
 
     const candleParams = new URLSearchParams({
       symbol: resultSymbol,
@@ -213,30 +585,36 @@ export function Backtest() {
       end: resultEnd,
     });
 
+    const tradesPromise = resultId
+      ? fetch(`/api/experiments/${encodeURIComponent(resultId)}/trades`, {
+          signal: controller.signal,
+        }).then(readJson<StoredTrade[]>)
+      : Promise.resolve<StoredTrade[] | null>(null);
+
     void Promise.allSettled([
-      fetch(`/api/experiments/${encodeURIComponent(resultId)}/trades`, {
-        signal: controller.signal,
-      }).then(readJson<StoredTrade[]>),
+      tradesPromise,
       fetch(`/api/candles?${candleParams}`, {
         signal: controller.signal,
       }).then(readJson<unknown[]>),
     ])
       .then(([tradesResult, candlesResult]) => {
         if (controller.signal.aborted) return;
-        if (tradesResult.status === "fulfilled") {
-          const rows = Array.isArray(tradesResult.value)
-            ? tradesResult.value
-            : [];
-          setTrades(rows);
-          setSelectedTradeIndex(rows.length > 0 ? 0 : null);
-        } else {
-          setTrades([]);
-          setSelectedTradeIndex(null);
-          setTradesError(
-            tradesResult.reason instanceof Error
-              ? tradesResult.reason.message
-              : "Unable to load trades",
-          );
+        if (resultId) {
+          if (tradesResult.status === "fulfilled") {
+            const rows = Array.isArray(tradesResult.value)
+              ? tradesResult.value
+              : [];
+            setTrades(rows);
+            setSelectedTradeIndex(rows.length > 0 ? 0 : null);
+          } else {
+            setTrades([]);
+            setSelectedTradeIndex(null);
+            setTradesError(
+              tradesResult.reason instanceof Error
+                ? tradesResult.reason.message
+                : "Unable to load trades",
+            );
+          }
         }
         if (candlesResult.status === "fulfilled") {
           const normalized = Array.isArray(candlesResult.value)
@@ -255,164 +633,253 @@ export function Backtest() {
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setTradesLoading(false);
+        if (!controller.signal.aborted && resultId) setTradesLoading(false);
       });
     return () => controller.abort();
-  }, [resultId, resultSymbol, resultTimeframe, resultStart, resultEnd]);
+  }, [
+    hasResult,
+    resultId,
+    resultSymbol,
+    resultTimeframe,
+    resultStart,
+    resultEnd,
+  ]);
 
-  useEffect(() => {
-    const host = chartHostRef.current;
-    if (!host) return;
-    const chart = createChart(host, {
-      layout: {
-        background: { type: ColorType.Solid, color: "#ffffff" },
-        textColor: "#5b616e",
-        fontFamily: '"JetBrains Mono", ui-monospace, monospace',
+  const loadSearchLeaderboard = useCallback(
+    async (
+      ctx: {
+        symbol: string;
+        timeframe: string;
+        datasetStart: string;
+        datasetEnd: string;
       },
-      grid: {
-        vertLines: { color: "#eef0f3" },
-        horzLines: { color: "#eef0f3" },
-      },
-      rightPriceScale: { borderColor: "#dee1e6" },
-      timeScale: { borderColor: "#dee1e6", timeVisible: true },
-      width: host.clientWidth || 560,
-      height: 320,
-    });
-    const series = chart.addSeries(CandlestickSeries, {
-      upColor: "#05b169",
-      downColor: "#cf202f",
-      borderVisible: false,
-      wickUpColor: "#05b169",
-      wickDownColor: "#cf202f",
-    });
-    const markers = createSeriesMarkers(series, []);
-    chartRef.current = chart;
-    seriesRef.current = series;
-    markersRef.current = markers;
+      signal?: AbortSignal,
+    ) => {
+      try {
+        const params = new URLSearchParams({
+          symbol: ctx.symbol,
+          timeframe: ctx.timeframe,
+          start: ctx.datasetStart,
+          end: ctx.datasetEnd,
+        });
+        const resp = await fetch(`/api/leaderboard?${params}`, {
+          signal,
+          cache: "no-store",
+        });
+        const rows = await readJson<SearchLeaderboardEntry[]>(resp);
+        if (signal?.aborted) return;
+        setSearchEntries(Array.isArray(rows) ? rows : []);
+        setSearchLeaderboardError(null);
+      } catch (cause) {
+        if (signal?.aborted) return;
+        setSearchLeaderboardError(
+          cause instanceof Error
+            ? cause.message
+            : "Unable to load ranked results",
+        );
+      }
+    },
+    [],
+  );
 
-    const observer =
-      typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver((entries) => {
-            const width = entries[0]?.contentRect.width;
-            if (width && width > 0) {
-              chart.applyOptions?.({ width });
-            }
-          })
-        : null;
-    observer?.observe(host);
-
-    return () => {
-      observer?.disconnect();
-      markers.detach();
-      chart.remove();
-      chartRef.current = null;
-      seriesRef.current = null;
-      markersRef.current = null;
-    };
-  }, []);
-
+  const activeSearchId = activeSearch?.run_id ?? null;
+  const activeSearchStatus = activeSearch?.status ?? null;
   useEffect(() => {
-    const chart = chartRef.current;
-    if (!chart) return;
-    const isDark = theme === "dark";
-    chart.applyOptions?.({
-      layout: {
-        background: {
-          type: ColorType.Solid,
-          color: isDark ? "#121417" : "#ffffff",
-        },
-        textColor: isDark ? "#a8acb3" : "#5b616e",
-      },
-      grid: {
-        vertLines: { color: isDark ? "#1e2127" : "#eef0f3" },
-        horzLines: { color: isDark ? "#1e2127" : "#eef0f3" },
-      },
-      rightPriceScale: { borderColor: isDark ? "#262a33" : "#dee1e6" },
-      timeScale: { borderColor: isDark ? "#262a33" : "#dee1e6" },
-    });
-  }, [theme]);
-
-  useEffect(() => {
-    const series = seriesRef.current;
-    const chart = chartRef.current;
-    if (!series || !chart) return;
-    series.setData(
-      candles.map((c) => ({
-        time: Math.floor(Date.parse(c.open_time) / 1000) as UTCTimestamp,
-        open: Number(c.open),
-        high: Number(c.high),
-        low: Number(c.low),
-        close: Number(c.close),
-      })),
-    );
-    if (candles.length > 0) {
-      chart.timeScale().fitContent();
-    }
-  }, [candles]);
-
-  useEffect(() => {
-    const markers = markersRef.current;
-    if (!markers) return;
-    const trade =
-      selectedTradeIndex !== null ? trades[selectedTradeIndex] : null;
-    if (!trade || candles.length === 0) {
-      markers.setMarkers([]);
+    if (
+      !activeSearchId ||
+      (activeSearchStatus !== "pending" &&
+        activeSearchStatus !== "running" &&
+        activeSearchStatus !== "pausing")
+    ) {
       return;
     }
-    const candleTimes = new Set(
-      candles.map((c) => Math.floor(Date.parse(c.open_time) / 1000)),
-    );
-    const entrySeconds = Math.floor(Date.parse(trade.entry_time) / 1000);
-    const exitSeconds = Math.floor(Date.parse(trade.exit_time) / 1000);
-    const nextMarkers: SeriesMarker<Time>[] = [];
-    if (candleTimes.has(entrySeconds)) {
-      nextMarkers.push({
-        time: entrySeconds as UTCTimestamp,
-        position: trade.side === "long" ? "belowBar" : "aboveBar",
-        color: "#0052ff",
-        shape: trade.side === "long" ? "arrowUp" : "arrowDown",
-        text: `Entry ${formatNumber(trade.entry_price)}`,
-      });
-    }
-    if (candleTimes.has(exitSeconds)) {
-      nextMarkers.push({
-        time: exitSeconds as UTCTimestamp,
-        position: trade.side === "long" ? "aboveBar" : "belowBar",
-        color: trade.pnl >= 0 ? "#05b169" : "#cf202f",
-        shape: "circle",
-        text: `Exit ${formatNumber(trade.exit_price)}`,
-      });
-    }
-    nextMarkers.sort((a, b) => Number(a.time) - Number(b.time));
-    markers.setMarkers(nextMarkers);
-  }, [candles, selectedTradeIndex, trades]);
+    const controller = new AbortController();
+    const timer = setInterval(async () => {
+      try {
+        const response = await fetch(
+          `/api/search-runs/${encodeURIComponent(activeSearchId)}`,
+          { signal: controller.signal },
+        );
+        if (!response.ok || controller.signal.aborted) return;
+        const next = (await response.json()) as SearchRunStatus;
+        setActiveSearch(next);
+        if (searchContext) {
+          void loadSearchLeaderboard(searchContext, controller.signal);
+        }
+      } catch {
+        // Keep polling on transient errors.
+      }
+    }, 1500);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [
+    activeSearchId,
+    activeSearchStatus,
+    loadSearchLeaderboard,
+    searchContext,
+  ]);
 
+  const selectedStrategy = strategies.find((s) => s.id === newType);
   const selectedDefinition = definitions.find(
     (d) => definitionKey(d) === selectedKey,
   );
+  const selectedSearchDefinitions = definitions.filter((d) =>
+    selectedSearchKeys.includes(definitionKey(d)),
+  );
+  const distinctSearchIds = new Set(
+    selectedSearchDefinitions.map((d) => d.strategy_id),
+  );
+  const hasStopCondition =
+    Boolean(maxCandidates.trim()) ||
+    Boolean(maxDuration.trim()) ||
+    Boolean(maxNoImprovement.trim());
   const selectedTrade =
     selectedTradeIndex !== null ? (trades[selectedTradeIndex] ?? null) : null;
 
+  function handleTypeChange(nextType: string) {
+    setNewType(nextType);
+    const schema = strategies.find((s) => s.id === nextType)?.parameter_schema;
+    setParamInputs(defaultParamValues(nextType, schema));
+    setRunError(null);
+  }
+
+  function toggleSearchSelection(item: StrategyDefinitionOption) {
+    const key = definitionKey(item);
+    setSelectedSearchKeys((current) =>
+      current.includes(key)
+        ? current.filter((k) => k !== key)
+        : [...current, key],
+    );
+  }
+
+  async function saveBuiltinDefinition(
+    explicitName?: string,
+  ): Promise<StrategyDefinitionOption> {
+    if (!newType) {
+      throw new Error("Select a strategy type first.");
+    }
+    const parameters = parseParamValues(
+      paramInputs,
+      selectedStrategy?.parameter_schema,
+    );
+    const name =
+      (explicitName ?? newName).trim() ||
+      autoDefinitionName(newType, parameters);
+
+    const response = await fetch("/api/strategy-definitions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        strategy_type: newType,
+        name,
+        parameters,
+      }),
+    });
+    const created = await readJson<StrategyDefinitionOption>(response);
+    setDefinitions((current) => [created, ...current]);
+    const key = definitionKey(created);
+    setSelectedKey(key);
+    setSelectedSearchKeys((current) =>
+      current.includes(key) ? current : [...current, key],
+    );
+    setNewName("");
+    return created;
+  }
+
+  async function handleSaveDefinitionClick() {
+    setSavingDefinition(true);
+    setRunError(null);
+    try {
+      await saveBuiltinDefinition();
+    } catch (cause) {
+      setRunError(
+        cause instanceof Error
+          ? cause.message
+          : "Unable to save strategy definition",
+      );
+    } finally {
+      setSavingDefinition(false);
+    }
+  }
+
   async function handleRunBacktest(event: React.FormEvent) {
     event.preventDefault();
-    if (!selectedDefinition) {
-      setRunError("Select a strategy definition first.");
-      return;
-    }
     if (!start || !end || start > end) {
       setRunError("Choose a valid start and end date.");
       return;
     }
+
     setRunning(true);
     setRunError(null);
-    const datasetStart = new Date(`${start}T00:00:00.000Z`).toISOString();
-    const datasetEnd = lastCandleOpen(end, timeframe);
-    const equityNum = Number(initialEquity);
-    const feesNum = Number(feesBps);
-    const slippageNum = Number(slippageBps);
-    const seedNum = seed.trim() ? Number(seed) : null;
 
     try {
+      const datasetStart = new Date(`${start}T00:00:00.000Z`).toISOString();
+      const datasetEnd = lastCandleOpen(end, timeframe);
+      const equityNum = Number(initialEquity);
+      const feesNum = Number(feesBps);
+      const slippageNum = Number(slippageBps);
+      const seedNum = seed.trim() ? Number(seed) : null;
+
+      if (strategySource === "builtin") {
+        if (!newType) {
+          setRunError("Select a strategy type first.");
+          return;
+        }
+        const parameters = parseParamValues(
+          paramInputs,
+          selectedStrategy?.parameter_schema,
+        );
+        const response = await fetch("/api/experiments", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            symbol,
+            timeframe,
+            start: datasetStart,
+            end: datasetEnd,
+            strategy_type: newType,
+            parameters,
+            persist: false,
+            initial_equity: equityNum,
+            fees_bps: feesNum,
+            slippage_bps: slippageNum,
+            seed: seedNum,
+          }),
+        });
+        const created = await readJson<BacktestRunResponse>(response);
+        const inlineTrades = Array.isArray(created.trades)
+          ? created.trades
+          : [];
+        setTrades(inlineTrades);
+        setCandles([]);
+        setSelectedTradeIndex(inlineTrades.length > 0 ? 0 : null);
+        setResult({
+          id: null,
+          symbol,
+          timeframe,
+          datasetStart,
+          datasetEnd,
+          datasetHash: created.dataset_hash,
+          strategyDefinitionId: null,
+          strategyVersion: null,
+          strategyName: newName.trim() || newType,
+          parameters,
+          initialEquity: equityNum,
+          feesBps: feesNum,
+          slippageBps: slippageNum,
+          seed: seedNum,
+          metrics: created.metrics,
+        });
+        return;
+      }
+
+      if (!selectedDefinition) {
+        setRunError("Select a strategy definition first.");
+        return;
+      }
+
       const response = await fetch("/api/experiments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -459,6 +926,115 @@ export function Backtest() {
     }
   }
 
+  async function handleRunSearch(event: React.FormEvent) {
+    event.preventDefault();
+    if (distinctSearchIds.size < 2 || !hasStopCondition) {
+      setRunError(
+        "Select at least 2 distinct strategy definitions and one stop condition.",
+      );
+      return;
+    }
+    if (!start || !end || start > end) {
+      setRunError("Choose a valid start and end date.");
+      return;
+    }
+    setRunning(true);
+    setRunError(null);
+
+    const datasetStart = new Date(`${start}T00:00:00.000Z`).toISOString();
+    const datasetEnd = lastCandleOpen(end, timeframe);
+    const equityNum = Number(initialEquity);
+    const feesNum = Number(feesBps);
+    const slippageNum = Number(slippageBps);
+    const seedNum = Number(seed || 42);
+
+    try {
+      const response = await fetch("/api/search-runs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          strategy_versions: selectedSearchDefinitions.map((d) => ({
+            strategy_id: d.strategy_id,
+            version: d.version,
+          })),
+          symbol,
+          timeframe,
+          start: datasetStart,
+          end: datasetEnd,
+          seed: seedNum,
+          initial_equity: equityNum,
+          fees_bps: feesNum,
+          slippage_bps: slippageNum,
+          max_candidates: maxCandidates.trim() ? Number(maxCandidates) : null,
+          max_duration_seconds: maxDuration.trim() ? Number(maxDuration) : null,
+          max_no_improvement: maxNoImprovement.trim()
+            ? Number(maxNoImprovement)
+            : null,
+        }),
+      });
+      const created = await readJson<SearchRunStatus>(response);
+      const nextCtx = {
+        symbol,
+        timeframe,
+        datasetStart,
+        datasetEnd,
+        initialEquity: equityNum,
+        feesBps: feesNum,
+        slippageBps: slippageNum,
+        seed: seedNum,
+      };
+      setActiveSearch(created);
+      setSearchContext(nextCtx);
+      void loadSearchLeaderboard(nextCtx);
+    } catch (cause) {
+      setRunError(
+        cause instanceof Error ? cause.message : "Search run request failed",
+      );
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  async function handlePauseResume(action: "pause" | "resume") {
+    if (!activeSearch) return;
+    setRunError(null);
+    try {
+      const response = await fetch(
+        `/api/search-runs/${encodeURIComponent(activeSearch.run_id)}/${action}`,
+        { method: "POST" },
+      );
+      const updated = await readJson<SearchRunStatus>(response);
+      setActiveSearch(updated);
+    } catch (cause) {
+      setRunError(
+        cause instanceof Error ? cause.message : `Unable to ${action} run`,
+      );
+    }
+  }
+
+  function inspectSearchResult(entry: SearchLeaderboardEntry) {
+    setTrades([]);
+    setCandles([]);
+    setSelectedTradeIndex(null);
+    setResult({
+      id: entry.experiment_id,
+      symbol: entry.symbol,
+      timeframe: entry.timeframe,
+      datasetStart: entry.dataset_start,
+      datasetEnd: entry.dataset_end,
+      datasetHash: entry.dataset_hash,
+      strategyDefinitionId: entry.strategy_definition_id,
+      strategyVersion: entry.strategy_version,
+      strategyName: entry.strategy_definition_id,
+      parameters: entry.parameters,
+      initialEquity: searchContext?.initialEquity ?? Number(initialEquity),
+      feesBps: searchContext?.feesBps ?? Number(feesBps),
+      slippageBps: searchContext?.slippageBps ?? Number(slippageBps),
+      seed: searchContext?.seed ?? (seed.trim() ? Number(seed) : null),
+      metrics: entry.metrics,
+    });
+  }
+
   function applyYesterdayRange() {
     const yesterday = yesterdayUtcDate();
     setStart(yesterday);
@@ -471,13 +1047,55 @@ export function Backtest() {
         <div>
           <h1>Backtest</h1>
           <p className="discovery-description">
-            Run a single deterministic simulation and inspect metrics and
-            trades.
+            Configure a built-in or saved strategy, run a single simulation or
+            batch search, and inspect metrics and trades in place.
           </p>
         </div>
-        <Button type="button" onClick={applyYesterdayRange}>
-          Use yesterday (UTC)
-        </Button>
+        <div className="discovery-actions">
+          <div
+            ref={modeTabsRef}
+            className="discovery-view-tabs"
+            role="tablist"
+            aria-label="Backtest mode"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "single"}
+              className={`discovery-view-tab ${mode === "single" ? "active" : ""}`}
+              onClick={() => {
+                setMode("single");
+                setRunError(null);
+              }}
+            >
+              Single backtest
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "search"}
+              className={`discovery-view-tab ${mode === "search" ? "active" : ""}`}
+              onClick={() => {
+                setMode("search");
+                setRunError(null);
+              }}
+            >
+              Batch search
+            </button>
+            <span
+              className="tab-indicator"
+              aria-hidden="true"
+              style={{
+                width: `${modeIndicator.width}px`,
+                transform: `translateX(${modeIndicator.left}px)`,
+                opacity: modeIndicator.visible ? 1 : 0,
+              }}
+            />
+          </div>
+          <Button type="button" onClick={applyYesterdayRange}>
+            Use yesterday (UTC)
+          </Button>
+        </div>
       </div>
 
       {catalogError && (
@@ -486,116 +1104,534 @@ export function Backtest() {
         </p>
       )}
 
-      {!catalogLoading && definitions.length === 0 && !catalogError && (
-        <p className="muted-meta">
-          No saved strategy definitions yet. Create one in{" "}
-          <strong>Discovery → Build &amp; run</strong> first.
-        </p>
-      )}
+      <form
+        className="backtest-controls"
+        onSubmit={mode === "single" ? handleRunBacktest : handleRunSearch}
+      >
+        <fieldset className="backtest-section backtest-section-strategy">
+          <legend className="backtest-section-title">
+            {mode === "single" ? "Strategy" : "Strategy pool & stop conditions"}
+          </legend>
 
-      <form className="backtest-controls" onSubmit={handleRunBacktest}>
-        <div className="backtest-inputs-scroll">
-          <label>
-            Strategy definition
-            <Select
-              value={selectedKey}
-              onChange={(e) => setSelectedKey(e.target.value)}
-              disabled={definitions.length === 0}
+          {mode === "single" ? (
+            <div key="single" className="backtest-panel-enter">
+              <div className="backtest-source-bar">
+                <div
+                  ref={sourceTabsRef}
+                  className="discovery-view-tabs"
+                  role="tablist"
+                  aria-label="Strategy source"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={strategySource === "builtin"}
+                    className={`discovery-view-tab ${strategySource === "builtin" ? "active" : ""}`}
+                    disabled={strategies.length === 0}
+                    onClick={() => setStrategySource("builtin")}
+                  >
+                    Built-in strategy
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={strategySource === "saved"}
+                    className={`discovery-view-tab ${strategySource === "saved" ? "active" : ""}`}
+                    onClick={() => setStrategySource("saved")}
+                  >
+                    Saved definition
+                  </button>
+                  <span
+                    className="tab-indicator"
+                    aria-hidden="true"
+                    style={{
+                      width: `${sourceIndicator.width}px`,
+                      transform: `translateX(${sourceIndicator.left}px)`,
+                      opacity: sourceIndicator.visible ? 1 : 0,
+                    }}
+                  />
+                </div>
+                {!catalogLoading &&
+                  definitions.length === 0 &&
+                  strategies.length === 0 &&
+                  !catalogError && (
+                    <span className="muted-meta">
+                      No saved strategy definitions yet.
+                    </span>
+                  )}
+              </div>
+
+              {strategySource === "saved" ? (
+                <div
+                  key="saved"
+                  className="backtest-field-grid backtest-panel-enter"
+                >
+                  <div className="backtest-dropdown-field" ref={dropdownRef}>
+                    <span
+                      id="strategy-definition-label"
+                      className="backtest-field-label"
+                    >
+                      Strategy definition
+                    </span>
+                    <div className="backtest-dropdown">
+                      <button
+                        type="button"
+                        className="backtest-dropdown-trigger"
+                        aria-labelledby="strategy-definition-label"
+                        aria-haspopup="listbox"
+                        aria-expanded={dropdownOpen}
+                        disabled={definitions.length === 0}
+                        onClick={() => setDropdownOpen((open) => !open)}
+                      >
+                        <span className="backtest-dropdown-value">
+                          {selectedDefinition
+                            ? formatDefinitionLabel(selectedDefinition)
+                            : "No saved definitions"}
+                        </span>
+                        <ChevronDown
+                          className="h-3.5 w-3.5 shrink-0 text-[var(--text-2)]"
+                          aria-hidden="true"
+                        />
+                      </button>
+                      {dropdownOpen && definitions.length > 0 && (
+                        <ul
+                          role="listbox"
+                          aria-label="Strategy definitions"
+                          className="backtest-dropdown-menu"
+                        >
+                          {definitions.map((item) => {
+                            const key = definitionKey(item);
+                            const isSelected = key === selectedKey;
+                            return (
+                              <li key={key} role="presentation">
+                                <button
+                                  type="button"
+                                  role="option"
+                                  aria-selected={isSelected}
+                                  className={`backtest-dropdown-option ${isSelected ? "selected" : ""}`}
+                                  onClick={() => {
+                                    setSelectedKey(key);
+                                    setDropdownOpen(false);
+                                  }}
+                                >
+                                  {formatDefinitionLabel(item)}
+                                </button>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div key="builtin" className="backtest-panel-enter">
+                  <div className="backtest-field-grid">
+                    <label>
+                      Strategy type
+                      <Select
+                        value={newType}
+                        onChange={(e) => handleTypeChange(e.target.value)}
+                      >
+                        {strategies.map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {strategyLabel(s.id)}
+                          </option>
+                        ))}
+                      </Select>
+                    </label>
+                    {Object.entries(
+                      selectedStrategy?.parameter_schema?.properties ?? {},
+                    ).map(([paramName, rule]) => (
+                      <label key={paramName}>
+                        {paramName}
+                        {rule.enum ? (
+                          <Select
+                            value={paramInputs[paramName] ?? ""}
+                            onChange={(e) =>
+                              setParamInputs((current) => ({
+                                ...current,
+                                [paramName]: e.target.value,
+                              }))
+                            }
+                          >
+                            {rule.enum.map((opt) => (
+                              <option key={String(opt)} value={String(opt)}>
+                                {String(opt)}
+                              </option>
+                            ))}
+                          </Select>
+                        ) : (
+                          <Input
+                            type={
+                              rule.type === "integer" || rule.type === "number"
+                                ? "number"
+                                : "text"
+                            }
+                            min={rule.minimum}
+                            max={rule.maximum}
+                            step={rule.type === "number" ? "any" : 1}
+                            value={paramInputs[paramName] ?? ""}
+                            onChange={(e) =>
+                              setParamInputs((current) => ({
+                                ...current,
+                                [paramName]: e.target.value,
+                              }))
+                            }
+                          />
+                        )}
+                      </label>
+                    ))}
+                    <label>
+                      Definition name
+                      <Input
+                        type="text"
+                        placeholder="Optional preset name"
+                        value={newName}
+                        onChange={(e) => setNewName(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  {STRATEGY_META[newType]?.hint && (
+                    <p className="muted-meta">{STRATEGY_META[newType].hint}</p>
+                  )}
+                </div>
+              )}
+            </div>
+          ) : (
+            <div
+              key="search"
+              className="backtest-search-top-grid backtest-panel-enter"
             >
-              {definitions.map((item) => (
-                <option key={definitionKey(item)} value={definitionKey(item)}>
-                  {item.name} ({item.strategy_type} · v{item.version})
-                </option>
-              ))}
-            </Select>
-          </label>
-          <label>
-            Symbol
-            <Select value={symbol} onChange={(e) => setSymbol(e.target.value)}>
-              <option>BTCUSDT</option>
-              <option>ETHUSDT</option>
-            </Select>
-          </label>
-          <label>
-            Timeframe
-            <Select
-              value={timeframe}
-              onChange={(e) => setTimeframe(e.target.value)}
-            >
-              <option>5m</option>
-              <option>15m</option>
-              <option>1h</option>
-              <option>4h</option>
-            </Select>
-          </label>
-          <label>
-            From
-            <Input
-              type="date"
-              value={start}
-              max={end}
-              onChange={(e) => setStart(e.target.value)}
-            />
-          </label>
-          <label>
-            To
-            <Input
-              type="date"
-              value={end}
-              min={start}
-              onChange={(e) => setEnd(e.target.value)}
-            />
-          </label>
-          <label>
-            Initial equity
-            <Input
-              type="number"
-              min={1}
-              value={initialEquity}
-              onChange={(e) => setInitialEquity(e.target.value)}
-            />
-          </label>
-          <label>
-            Fees (bps)
-            <Input
-              type="number"
-              min={0}
-              value={feesBps}
-              onChange={(e) => setFeesBps(e.target.value)}
-            />
-          </label>
-          <label>
-            Slippage (bps)
-            <Input
-              type="number"
-              min={0}
-              value={slippageBps}
-              onChange={(e) => setSlippageBps(e.target.value)}
-            />
-          </label>
-          <label>
-            Seed
-            <Input
-              type="number"
-              value={seed}
-              onChange={(e) => setSeed(e.target.value)}
-            />
-          </label>
+              <div className="backtest-search-pool">
+                <span className="metric-label">
+                  Select 2+ distinct strategy definitions (
+                  {distinctSearchIds.size} distinct selected)
+                </span>
+                {definitions.length === 0 ? (
+                  <p className="muted-meta">
+                    No saved definitions yet. Switch to Built-in strategy to
+                    save at least two definitions.
+                  </p>
+                ) : (
+                  <div className="backtest-definition-list">
+                    {definitions.map((item) => {
+                      const key = definitionKey(item);
+                      const checked = selectedSearchKeys.includes(key);
+                      return (
+                        <label key={key} className="backtest-definition-chip">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleSearchSelection(item)}
+                          />
+                          <span>{formatDefinitionLabel(item)}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="backtest-field-grid">
+                <label>
+                  Max candidates
+                  <Input
+                    type="number"
+                    min={1}
+                    value={maxCandidates}
+                    onChange={(e) => setMaxCandidates(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Max duration (s)
+                  <Input
+                    type="number"
+                    min={1}
+                    value={maxDuration}
+                    onChange={(e) => setMaxDuration(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Max no improvement
+                  <Input
+                    type="number"
+                    min={1}
+                    value={maxNoImprovement}
+                    onChange={(e) => setMaxNoImprovement(e.target.value)}
+                  />
+                </label>
+              </div>
+            </div>
+          )}
+        </fieldset>
+
+        <div className="backtest-sections-grid">
+          <fieldset className="backtest-section">
+            <legend className="backtest-section-title">
+              Market &amp; window
+            </legend>
+            <div className="backtest-field-grid">
+              <label>
+                Symbol
+                <Select
+                  value={symbol}
+                  onChange={(e) => setSymbol(e.target.value)}
+                >
+                  <option>BTCUSDT</option>
+                  <option>ETHUSDT</option>
+                </Select>
+              </label>
+              <label>
+                Timeframe
+                <Select
+                  value={timeframe}
+                  onChange={(e) => setTimeframe(e.target.value)}
+                >
+                  <option>5m</option>
+                  <option>15m</option>
+                  <option>1h</option>
+                  <option>4h</option>
+                </Select>
+              </label>
+              <label>
+                From
+                <Input
+                  type="date"
+                  value={start}
+                  max={end}
+                  onChange={(e) => setStart(e.target.value)}
+                />
+              </label>
+              <label>
+                To
+                <Input
+                  type="date"
+                  value={end}
+                  min={start}
+                  onChange={(e) => setEnd(e.target.value)}
+                />
+              </label>
+            </div>
+          </fieldset>
+
+          <fieldset className="backtest-section">
+            <legend className="backtest-section-title">Execution</legend>
+            <div className="backtest-field-grid">
+              <label>
+                Initial equity
+                <Input
+                  type="number"
+                  min={1}
+                  value={initialEquity}
+                  onChange={(e) => setInitialEquity(e.target.value)}
+                />
+              </label>
+              <label>
+                Fees (bps)
+                <Input
+                  type="number"
+                  min={0}
+                  value={feesBps}
+                  onChange={(e) => setFeesBps(e.target.value)}
+                />
+              </label>
+              <label>
+                Slippage (bps)
+                <Input
+                  type="number"
+                  min={0}
+                  value={slippageBps}
+                  onChange={(e) => setSlippageBps(e.target.value)}
+                />
+              </label>
+              <label>
+                Seed
+                <Input
+                  type="number"
+                  value={seed}
+                  onChange={(e) => setSeed(e.target.value)}
+                />
+              </label>
+            </div>
+          </fieldset>
         </div>
-        <Button
-          type="submit"
-          variant="ink"
-          className="backtest-submit"
-          disabled={running || !selectedDefinition}
-        >
-          {running ? "Running…" : "Run backtest"}
-        </Button>
+
+        <div className="backtest-form-actions">
+          {mode === "single" ? (
+            <>
+              {strategySource === "builtin" && (
+                <Button
+                  type="button"
+                  disabled={savingDefinition || !newType}
+                  onClick={handleSaveDefinitionClick}
+                >
+                  {savingDefinition ? "Saving…" : "Save strategy"}
+                </Button>
+              )}
+              <Button
+                type="submit"
+                variant="ink"
+                className="backtest-submit"
+                disabled={
+                  running ||
+                  (strategySource === "saved" ? !selectedDefinition : !newType)
+                }
+              >
+                {running ? "Running…" : "Run backtest"}
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="submit"
+              variant="ink"
+              className="backtest-submit"
+              disabled={
+                running || distinctSearchIds.size < 2 || !hasStopCondition
+              }
+            >
+              {running ? "Starting…" : "Run search"}
+            </Button>
+          )}
+        </div>
       </form>
 
       {runError && (
         <p className="discovery-error" role="alert">
           {runError}
         </p>
+      )}
+
+      {mode === "search" && activeSearch && (
+        <section
+          className="experiment-details backtest-search-panel"
+          aria-label="Search run status"
+        >
+          <div className="details-heading">
+            <div className="discovery-actions">
+              <h2>Search run</h2>
+              <Badge>{activeSearch.status}</Badge>
+            </div>
+            <div className="discovery-actions">
+              {(activeSearch.status === "pending" ||
+                activeSearch.status === "running") && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => handlePauseResume("pause")}
+                >
+                  Pause
+                </Button>
+              )}
+              {activeSearch.status === "paused" && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => handlePauseResume("resume")}
+                >
+                  Resume
+                </Button>
+              )}
+              {searchContext && (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => loadSearchLeaderboard(searchContext)}
+                >
+                  Refresh results
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <dl className="evidence-list">
+            <div>
+              <dt>Run ID</dt>
+              <dd className="mono">{activeSearch.run_id}</dd>
+            </div>
+            {activeSearch.completed_candidates !== undefined && (
+              <div>
+                <dt>Completed</dt>
+                <dd className="mono">{activeSearch.completed_candidates}</dd>
+              </div>
+            )}
+            {activeSearch.failed_candidates !== undefined && (
+              <div>
+                <dt>Failed</dt>
+                <dd className="mono">{activeSearch.failed_candidates}</dd>
+              </div>
+            )}
+            {activeSearch.stop_reason && (
+              <div>
+                <dt>Stop reason</dt>
+                <dd className="mono">{activeSearch.stop_reason}</dd>
+              </div>
+            )}
+            {activeSearch.error && (
+              <div>
+                <dt>Error</dt>
+                <dd className="neg-text">{activeSearch.error}</dd>
+              </div>
+            )}
+          </dl>
+
+          {searchLeaderboardError && (
+            <p className="discovery-error" role="alert">
+              {searchLeaderboardError}
+            </p>
+          )}
+
+          {searchEntries.length > 0 && (
+            <div className="leaderboard-scroll">
+              <Table className="leaderboard-table">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead scope="col">Rank</TableHead>
+                    <TableHead scope="col">Strategy</TableHead>
+                    <TableHead scope="col">Score</TableHead>
+                    <TableHead scope="col">Total return</TableHead>
+                    <TableHead scope="col">Max DD</TableHead>
+                    <TableHead scope="col">Trades</TableHead>
+                    <TableHead scope="col">Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {searchEntries.map((entry) => (
+                    <TableRow
+                      key={entry.experiment_id}
+                      className={
+                        result?.id === entry.experiment_id ? "selected-row" : ""
+                      }
+                    >
+                      <TableCell>{entry.rank}</TableCell>
+                      <TableCell className="mono">
+                        {entry.strategy_definition_id} · v
+                        {entry.strategy_version}
+                      </TableCell>
+                      <TableCell>{formatNumber(entry.score, 1)}</TableCell>
+                      <TableCell>
+                        {formatPercent(entry.metrics.total_return)}
+                      </TableCell>
+                      <TableCell>
+                        {formatPercent(entry.metrics.max_drawdown)}
+                      </TableCell>
+                      <TableCell>{entry.metrics.trade_count ?? "—"}</TableCell>
+                      <TableCell>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => inspectSearchResult(entry)}
+                        >
+                          Inspect chart
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </section>
       )}
 
       <section className="metric-tiles" aria-label="Backtest metrics">
@@ -673,7 +1709,7 @@ export function Backtest() {
           <div className="details-heading">
             <h2>
               {result
-                ? `${result.symbol} ${result.timeframe} · ${result.strategyName} (v${result.strategyVersion})`
+                ? `${result.symbol} ${result.timeframe} · ${result.strategyName} ${result.strategyVersion !== null ? `(v${result.strategyVersion})` : "(preview · not saved)"}`
                 : `${symbol} ${timeframe} · Ready to simulate`}
             </h2>
             {result && (
@@ -685,10 +1721,10 @@ export function Backtest() {
               {candlesError}
             </p>
           )}
-          <div
-            ref={chartHostRef}
-            className="backtest-chart-host"
-            aria-label="Backtest price chart"
+          <ExperimentChart
+            candles={candles}
+            selectedTrade={selectedTrade}
+            ariaLabel="Backtest price chart"
           />
           {selectedTrade && (
             <div className="backtest-chart-footer mono">
@@ -709,7 +1745,7 @@ export function Backtest() {
             <dl className="evidence-list">
               <div>
                 <dt>Experiment ID</dt>
-                <dd className="mono">{result.id}</dd>
+                <dd className="mono">{result.id ?? "Not saved"}</dd>
               </div>
               <div>
                 <dt>Dataset hash</dt>
@@ -804,7 +1840,13 @@ export function Backtest() {
                           UTC · {formatNumber(trade.exit_price)}
                         </TableCell>
                         <TableCell
-                          className={trade.pnl >= 0 ? "pos-text" : "neg-text"}
+                          className={
+                            trade.pnl > 0
+                              ? "pos-text"
+                              : trade.pnl < 0
+                                ? "neg-text"
+                                : ""
+                          }
                         >
                           {formatMoney(trade.pnl)}
                         </TableCell>

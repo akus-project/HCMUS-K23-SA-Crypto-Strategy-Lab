@@ -11,9 +11,15 @@ import {
   isSupportedSymbol,
   isSupportedTimeframe,
 } from "../market/chartContext";
-import type { SelectedTrade, StoredTrade } from "../market/marketData";
+import {
+  normalizeCandle,
+  type Candle,
+  type SelectedTrade,
+  type StoredTrade,
+} from "../market/marketData";
 import type { TraceIdentity } from "../market/traceData";
-import { BuildRunWorkbench } from "./BuildRunWorkbench";
+import type { BacktestPreset } from "./Backtest";
+import { ExperimentChart } from "./ExperimentChart";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -136,9 +142,10 @@ interface DiscoveryProps {
     identity: TraceIdentity,
     trades: readonly StoredTrade[],
   ) => void;
+  onLoadInBacktest?: (preset: BacktestPreset) => void;
 }
 
-type DiscoveryView = "build" | "leaderboard" | "runs";
+type DiscoveryView = "leaderboard" | "runs";
 const PAGE_SIZE = 20;
 
 function signClass(value: number | null | undefined): string {
@@ -150,9 +157,6 @@ function parseDiscoveryHash(hash: string): {
   view: DiscoveryView;
   experimentId: string | null;
 } {
-  if (hash.startsWith("#discovery/build")) {
-    return { view: "build", experimentId: null };
-  }
   if (hash.startsWith("#discovery/runs")) {
     return { view: "runs", experimentId: null };
   }
@@ -177,6 +181,7 @@ export function Discovery({
   onClearTrade,
   onClearTrace,
   onViewTrace,
+  onLoadInBacktest,
 }: DiscoveryProps) {
   const [discoveryView, setDiscoveryView] = useState<DiscoveryView>(
     () => parseDiscoveryHash(window.location.hash).view,
@@ -199,6 +204,7 @@ export function Discovery({
   const [detailError, setDetailError] = useState<string | null>(null);
   const [tradeError, setTradeError] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailCandles, setDetailCandles] = useState<Candle[]>([]);
   const [storedTrades, setStoredTrades] = useState<{
     id: string;
     rows: StoredTrade[];
@@ -491,6 +497,35 @@ export function Discovery({
   }, [onClearTrade, selectedId]);
 
   useEffect(() => {
+    if (!details || details.id !== selectedId) {
+      setDetailCandles([]);
+      return;
+    }
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      symbol: details.inputs.symbol,
+      timeframe: details.inputs.timeframe,
+      start: details.inputs.dataset_start,
+      end: details.inputs.dataset_end,
+    });
+    void fetch(`/api/candles?${params}`, { signal: controller.signal })
+      .then(readJson<unknown[]>)
+      .then((rows) => {
+        if (controller.signal.aborted) return;
+        const normalized = Array.isArray(rows)
+          ? rows
+              .map((row) => normalizeCandle(row))
+              .filter((row): row is Candle => row !== null)
+          : [];
+        setDetailCandles(normalized);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setDetailCandles([]);
+      });
+    return () => controller.abort();
+  }, [details, selectedId]);
+
+  useEffect(() => {
     const syncDiscovery = () => {
       const next = parseDiscoveryHash(window.location.hash);
       setDiscoveryView(next.view);
@@ -568,6 +603,11 @@ export function Discovery({
         }
       : null;
 
+  const selectedDetailTrade =
+    selectedTradeIndex !== null && storedTrades?.id === selectedId
+      ? (storedTrades.rows[selectedTradeIndex] ?? null)
+      : null;
+
   return (
     <main className="content discovery-content">
       <div className="discovery-heading">
@@ -585,15 +625,6 @@ export function Discovery({
               role="tablist"
               aria-label="Discovery views"
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={discoveryView === "build"}
-                className={`discovery-view-tab ${discoveryView === "build" ? "active" : ""}`}
-                onClick={() => switchDiscoveryView("build")}
-              >
-                Build &amp; run
-              </button>
               <button
                 type="button"
                 role="tab"
@@ -640,33 +671,7 @@ export function Discovery({
         </div>
       </div>
 
-      {selectedId === null && discoveryView === "build" && (
-        <BuildRunWorkbench
-          symbol={symbol}
-          timeframe={timeframe}
-          start={start}
-          end={end}
-          onSymbolChange={(value) => {
-            selectExperiment(null);
-            setSymbol(value);
-          }}
-          onTimeframeChange={(value) => {
-            selectExperiment(null);
-            setTimeframe(value);
-          }}
-          onStartChange={(value) => {
-            selectExperiment(null);
-            setStart(value);
-          }}
-          onEndChange={(value) => {
-            selectExperiment(null);
-            setEnd(value);
-          }}
-          onRunCompleted={() => refreshLeaderboard.current?.()}
-        />
-      )}
-
-      {selectedId === null && discoveryView !== "build" && (
+      {selectedId === null && (
         <>
           <section
             className="discovery-context"
@@ -1039,7 +1044,32 @@ export function Discovery({
               </Button>
               <h2>Experiment details</h2>
             </div>
-            <span>{selectedId}</span>
+            <div className="discovery-actions">
+              {details && onLoadInBacktest && (
+                <Button
+                  type="button"
+                  variant="ink"
+                  onClick={() =>
+                    onLoadInBacktest({
+                      symbol: details.inputs.symbol,
+                      timeframe: details.inputs.timeframe,
+                      start: details.inputs.dataset_start,
+                      end: details.inputs.dataset_end,
+                      strategyDefinitionId:
+                        details.inputs.strategy_definition_id,
+                      strategyVersion: details.inputs.strategy_version,
+                      initialEquity: details.inputs.initial_equity,
+                      feesBps: details.inputs.fees_bps,
+                      slippageBps: details.inputs.slippage_bps,
+                      seed: details.inputs.seed,
+                    })
+                  }
+                >
+                  Load in Backtest
+                </Button>
+              )}
+              <span>{selectedId}</span>
+            </div>
           </div>
           {detailLoading && <p role="status">Loading experiment details…</p>}
           {detailError && (
@@ -1055,43 +1085,53 @@ export function Discovery({
             </p>
           )}
           {details && (
-            <dl className="details-grid">
-              <div>
-                <dt>Strategy version</dt>
-                <dd>
-                  {details.inputs.strategy_definition_id} · Version{" "}
-                  {details.inputs.strategy_version}
-                </dd>
+            <>
+              <dl className="details-grid">
+                <div>
+                  <dt>Strategy version</dt>
+                  <dd>
+                    {details.inputs.strategy_definition_id} · Version{" "}
+                    {details.inputs.strategy_version}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Parameters</dt>
+                  <dd>{parametersText(details.inputs.parameters)}</dd>
+                </div>
+                <div>
+                  <dt>Dataset</dt>
+                  <dd>
+                    {details.inputs.symbol} {details.inputs.timeframe},{" "}
+                    {displayDate(details.inputs.dataset_start)} to{" "}
+                    {displayDate(details.inputs.dataset_end)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Dataset hash</dt>
+                  <dd>{details.inputs.dataset_hash}</dd>
+                </div>
+                <div>
+                  <dt>Seed</dt>
+                  <dd>{details.inputs.seed ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt>Engine version</dt>
+                  <dd>{details.inputs.engine_version}</dd>
+                </div>
+                <div>
+                  <dt>Code revision</dt>
+                  <dd>{details.inputs.code_revision}</dd>
+                </div>
+              </dl>
+              <div className="discovery-inline-chart">
+                <ExperimentChart
+                  candles={detailCandles}
+                  selectedTrade={selectedDetailTrade}
+                  ariaLabel="Experiment price chart"
+                  height={280}
+                />
               </div>
-              <div>
-                <dt>Parameters</dt>
-                <dd>{parametersText(details.inputs.parameters)}</dd>
-              </div>
-              <div>
-                <dt>Dataset</dt>
-                <dd>
-                  {details.inputs.symbol} {details.inputs.timeframe},{" "}
-                  {displayDate(details.inputs.dataset_start)} to{" "}
-                  {displayDate(details.inputs.dataset_end)}
-                </dd>
-              </div>
-              <div>
-                <dt>Dataset hash</dt>
-                <dd>{details.inputs.dataset_hash}</dd>
-              </div>
-              <div>
-                <dt>Seed</dt>
-                <dd>{details.inputs.seed ?? "—"}</dd>
-              </div>
-              <div>
-                <dt>Engine version</dt>
-                <dd>{details.inputs.engine_version}</dd>
-              </div>
-              <div>
-                <dt>Code revision</dt>
-                <dd>{details.inputs.code_revision}</dd>
-              </div>
-            </dl>
+            </>
           )}
           {traceIdentity && (
             <div className="trace-action">

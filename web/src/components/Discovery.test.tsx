@@ -7,6 +7,18 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("lightweight-charts", () => ({
+  CandlestickSeries: {},
+  ColorType: { Solid: "solid" },
+  createSeriesMarkers: () => ({ setMarkers: vi.fn(), detach: vi.fn() }),
+  createChart: () => ({
+    addSeries: () => ({ setData: vi.fn() }),
+    timeScale: () => ({ fitContent: vi.fn() }),
+    applyOptions: vi.fn(),
+    remove: vi.fn(),
+  }),
+}));
+
 import { Discovery } from "./Discovery";
 
 const fixtureEntries = [
@@ -503,5 +515,30 @@ describe("Discovery leaderboard", () => {
     expect(
       screen.queryByRole("button", { name: /select trade 1/i }),
     ).toBeNull();
+  });
+
+  it("omits Build & run tab, renders inline chart, and hands off to Backtest", async () => {
+    const onLoadInBacktest = vi.fn();
+    render(<Discovery onLoadInBacktest={onLoadInBacktest} />);
+
+    expect(screen.queryByRole("tab", { name: /build & run/i })).toBeNull();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: /select experiment 11111111-1111-4111-8111-111111111142/i,
+      }),
+    );
+
+    expect(
+      await screen.findByLabelText("Experiment price chart"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Load in Backtest" }));
+    expect(onLoadInBacktest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        symbol: "BTCUSDT",
+        timeframe: "5m",
+        strategyDefinitionId: "fixture-strategy-ma-rsi",
+        strategyVersion: 3,
+      }),
+    );
   });
 });
