@@ -63,14 +63,14 @@
 
 ### Task 4: Finite search, real orchestration replay and evidence (issue 1.4)
 
-**Files:** Modify `backend/tests/unit/test_search.py`, `backend/tests/integration/test_search_queue.py`, possibly `backend/tests/integration/test_experiment_storage.py`; create one scoped verification evidence document in `docs/`.
+**Files:** Modify `backend/tests/unit/test_search.py`, `backend/tests/integration/test_search_queue.py`, and `docs/final-project-plan.md`; add replay coverage in `backend/tests/integration/test_search_queue.py`.
 
 **Interfaces:** `PostgresJobQueue.create_run/claim_next/resume/get_run`, `SearchOrchestrator.handle_step/handle_candidate`, `ExperimentRepository.get`, `dataset_hash`, `LeaderboardRepository.entries`.
 
 - [ ] Pin bounded candidate/duration/no-improvement reasons and seed/eligible-count rejection; assert unique ordered candidate indices and domain failure continuation.
-- [ ] Construct metrics where candidate B has higher total return but lower ranking score; show persisted `best_score` follows total return and ranking follows composite score.
+- [ ] Construct metrics where candidate B has higher total return but lower ranking score; show persisted `best_score` follows total return and ranking follows composite score. Record the independent values in the existing `docs/final-project-plan.md` evidence section.
 - [ ] With real PostgreSQL, submit a seeded search, process real step and candidate via orchestration, persist experiment, capture full input/trade/seven-metric snapshot, close/reopen connections and replay on the same candles. Mutate one disposable candle, resume the run, assert `dataset_changed` with no second experiment and unchanged original record.
-- [ ] Run focused fail-first and green tests, then `make spec`, `lint`, `typecheck`, `security`, `unit`, `integration`, `build`, `web`, `docs` sequentially on the isolated Ubuntu/Docker stack. Record actual results and limitations in the evidence document.
+- [ ] Run focused tests, then `make spec`, `lint`, `typecheck`, `security`, `unit`, `integration`, `build`, `web`, `docs` sequentially on the isolated Linux Docker stack. Record actual results and limitations in `docs/final-project-plan.md`.
 - [ ] Commit scoped evidence and tests with `Refs #64`; push one PR, verify head and required Actions run URLs, then update and re-read both trackers for each verified task. Leave unchecked tasks without passing evidence.
 
 **Self-review:** This plan covers all four issue tasks and the five review-focus cases; it does not authorize product fixes, V2 work or completion by local tests alone.
