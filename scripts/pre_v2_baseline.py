@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import statistics
+import threading
 import time
 import tracemalloc
 from collections.abc import Callable
@@ -149,39 +150,63 @@ def trace_trial(count: int, with_trace: bool) -> dict[str, object]:
         ENGINE_VERSION,
         source_revision(),
     )
-    if with_trace:
-        observed = simulate(
-            candles,
-            MovingAverageStrategy(3, 12),
-            initial_equity=10_000,
-            fees_bps=2,
-            slippage_bps=1,
-            on_signal=lambda index, _context, signal: traces.append((index, signal.value)),
-        )
+    observed = simulate(
+        candles,
+        MovingAverageStrategy(3, 12),
+        initial_equity=10_000,
+        fees_bps=2,
+        slippage_bps=1,
+        on_signal=lambda index, _context, signal: traces.append((index, signal.value)),
+    )
+    peak_rss = 0
+    stop = threading.Event()
+
+    def sample_rss() -> None:
+        nonlocal peak_rss
+        while not stop.is_set():
+            status = Path("/proc/self/status").read_text(encoding="ascii")
+            rss = next(
+                int(line.split()[1]) * 1024
+                for line in status.splitlines()
+                if line.startswith("VmRSS:")
+            )
+            peak_rss = max(peak_rss, rss)
+            stop.wait(0.005)
+
+    sampler = threading.Thread(target=sample_rss, daemon=True)
     tracemalloc.start()
-    start = time.perf_counter()
-    if with_trace:
-        trace = asyncio.run(
-            trace_experiment(inputs, candles, PinnedDefinitions(), create_default_registry())
-        )
-        assert [(index, point.signal.value) for index, point in enumerate(trace.points)] == traces
-        simulation = observed
-    else:
-        simulation = simulate(
-            candles,
-            MovingAverageStrategy(3, 12),
-            initial_equity=10_000,
-            fees_bps=2,
-            slippage_bps=1,
-        )
-    elapsed = time.perf_counter() - start
-    _, peak = tracemalloc.get_traced_memory()
-    tracemalloc.stop()
+    sampler.start()
+    try:
+        start = time.perf_counter()
+        if with_trace:
+            trace = asyncio.run(
+                trace_experiment(inputs, candles, PinnedDefinitions(), create_default_registry())
+            )
+            assert [
+                (index, point.signal.value) for index, point in enumerate(trace.points)
+            ] == traces
+            simulation = observed
+        else:
+            simulation = simulate(
+                candles,
+                MovingAverageStrategy(3, 12),
+                initial_equity=10_000,
+                fees_bps=2,
+                slippage_bps=1,
+            )
+        elapsed = time.perf_counter() - start
+        _, peak = tracemalloc.get_traced_memory()
+    finally:
+        stop.set()
+        sampler.join()
+        tracemalloc.stop()
     metrics = evaluate(simulation, timeframe="1m")
     return {
         "seconds": elapsed,
         "peak_python_bytes": peak,
-        "signal_count": len(traces),
+        "peak_process_rss_bytes": peak_rss,
+        "signal_count": len(traces) if with_trace else 0,
+        "warmup_signal_count": len(traces),
         "trade_count": len(simulation.trades),
         "trades_sha256": digest(simulation.trades),
         "equity_sha256": digest(simulation.equity),
@@ -195,25 +220,50 @@ def write_result(path: Path, result: dict[str, object]) -> None:
     path.write_text(json.dumps(result, sort_keys=True, indent=2) + "\n", encoding="utf-8")
 
 
+def trace_scenarios(
+    length: int | None, with_trace: bool | None
+) -> list[tuple[str, Callable[[], dict[str, object]]]]:
+    return [
+        (
+            f"range-{size}-{'trace' if traced else 'plain'}",
+            partial(trace_trial, size, traced),
+        )
+        for size in ((length,) if length is not None else (120, 720, 1440))
+        for traced in ((with_trace,) if with_trace is not None else (False, True))
+    ]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=("generator", "trace"))
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--trials", type=int, default=3)
+    parser.add_argument("--isolated-trial", action="store_true")
+    parser.add_argument("--range", type=int, choices=(120, 720, 1440))
+    variant = parser.add_mutually_exclusive_group()
+    variant.add_argument("--with-trace", action="store_true")
+    variant.add_argument("--without-trace", action="store_true")
     args = parser.parse_args()
-    if args.trials < 3:
+    if args.isolated_trial and (
+        args.trials != 1
+        or args.mode != "trace"
+        or args.range is None
+        or args.with_trace == args.without_trace
+    ):
+        parser.error("isolated trace trial requires one range, one variant and one trial")
+    if not args.isolated_trial and args.trials < 3:
         parser.error("at least three repetitions required")
+    if not args.isolated_trial and (
+        args.range is not None or args.with_trace or args.without_trace
+    ):
+        parser.error("range and variant require an isolated trace trial")
     scenarios: list[tuple[str, Callable[[], dict[str, object]]]] = (
         [("generator-only-10000", lambda: generator_trial(10_000))]
         if args.mode == "generator"
-        else [
-            (
-                f"range-{length}-{'trace' if trace else 'plain'}",
-                partial(trace_trial, length, trace),
-            )
-            for length in (120, 720, 1440)
-            for trace in (False, True)
-        ]
+        else trace_scenarios(
+            args.range if args.isolated_trial else None,
+            args.with_trace if args.isolated_trial else None,
+        )
     )
     scenarios_result: dict[str, object] = {}
     results: dict[str, object] = {

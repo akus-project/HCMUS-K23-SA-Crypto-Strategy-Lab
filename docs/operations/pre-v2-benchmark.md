@@ -1,6 +1,8 @@
 # Issue #64 PRE-V2 benchmark — partial, recorded-source baseline
 
-**Status: incomplete for OpenSpec 2.7 and 2.8.** The trial ran on Docker Desktop's
+**Status: incomplete for OpenSpec 2.7 and 2.8.** The equal-start, resource,
+trace-RSS and browser follow-up below is additional synthetic-fixture evidence,
+not historical-market capacity or passing CI. The initial trial ran on Docker Desktop's
 Linux engine (8 visible CPUs, 8,184,819,712 bytes allocated), from base
 `399ed24e982979cc660132ff149c8ed4f2cbb381` plus benchmark scripts,
 tests and documentation in this PR. API image `sha256:47ac465382d31281cc5bb0cce1b17a21aa0b10e4b98832203f148b582e9b633f`,
@@ -196,12 +198,190 @@ parallel-per-run admission, projector or isolated model worker was
 measured here. The future [V2 stage evidence](../architecture/refinement-verification.md)
 belongs to #82, not this PRE-V2 baseline.
 
-Next: run each comparison from a restored identical PostgreSQL snapshot,
-collect concurrent per-container CPU/peak RSS and PostgreSQL wait
-durations, repeat the bounded 1,000 scenario three times under an
-approved longer laptop budget, and measure an actual browser chart
-session plus pinned larger historical ranges. Do not check 2.7 or 2.8
-until those missing observations and their named Actions gates pass.
+The following follow-up addresses the equal-start, resource, bounded
+1,000-candidate and browser gaps. It does not supply historical-market
+ranges, exact PostgreSQL query wait durations or the missing Actions gates.
+Do not check 2.7 or 2.8 until their complete acceptance evidence and named
+checks pass.
+
+## Follow-up: isolated equal-start fixture trials
+
+Raw files, including warm-ups, incomplete 540-second attempts and separate
+corrected-wait reruns: [follow-up archive](evidence/issue64-pre-v2-followup-raw.tar.gz)
+(SHA-256 `e14e3b9cd5eded8d03f74b78232b8c4c68113dd4889881988a3f2d5e82bd393f`,
+200 JSON files). The [browser observations](evidence/issue64-browser.json)
+and [visible chart screenshot](evidence/issue64-followup-chart.png) are separate.
+The repository and available local issue #64 files had **no historical candle
+archive**; all follow-up workloads use `history(120)`'s deterministic BTCUSDT
+1m synthetic fixture. The Docker Desktop Linux engine had 8 visible CPUs and
+8,184,819,712 bytes; these observations are local fixture measurements, not
+live Binance, a hosted SLO or 100,000 candidates/day.
+
+From the repository root, with the *disposable* env file and images described
+above, the exact sequential coordinator command was:
+
+```powershell
+$e = Join-Path $env:LOCALAPPDATA 'Temp\opencode\issue64-pre-v2-20261226'
+$out = Join-Path $env:LOCALAPPDATA 'Temp\opencode\issue64-followup-20261227'
+python scripts/pre_v2_followup.py --env-file (Join-Path $e 'disposable.env') `
+  --evidence $out --trials 3
+```
+
+Each trial removes **only** Compose project `csl64-pre-v2-20261226` and its
+volumes, recreates PostgreSQL with the same migrations and packaged
+API/worker images, warms it with one completed 11-candidate run, then seeds
+the same pinned versions and dataset for the measured run. Every warm-up
+completed 11/11 on the same dataset hash
+`c76829724552a46fd3a1fe62291634d98f4934fc8bfdaff7ab46de11d91e22d3`.
+This is an identical
+*logical seed procedure*, not a byte-for-byte restored database snapshot:
+database transaction IDs and warming/cache states can still differ. The
+same 3 CPU / 1,536 MiB total worker budget was split 3 CPU / 1,536 MiB
+for one worker or 1 CPU / 512 MiB each for three; API remained 1 CPU /
+512 MiB. Runs were sequential, with three fresh databases per scenario.
+The old first-batch 11-candidate smoke had a different warm-up for the
+two-run cases; it was discarded, not included in these rows.
+
+The table uses the initial equal-start files for 11, 100 one-run and 1,000
+one-run, and the separate corrected-active-wait files for the 100 and 1,000
+two-run rows. Each completion count and duration is one **independent
+trial**; `two` requests two independent runs, not parallel candidates within
+a run. All shown trials have `succeeded = unique = requested`, zero failed
+candidate jobs and zero queued/running candidate jobs at completion. Median
+throughput counts persisted unique experiments divided by end-to-end
+seconds. `CPU max` is the highest sampled Docker percentage for **one**
+worker, not the sum across workers. `RSS max` is the largest `/proc/1/status`
+`VmHWM` for **one** worker after the run, including warm-up and interpreter
+baseline, not database memory. JSON retains every per-container Docker CPU
+and cgroup-memory sample, API/DB samples and process high-water value.
+
+| Candidates/run | Runs | Workers | Completed, each trial | Elapsed seconds, three trials | Median persisted/s | Worker CPU max | Worker process RSS max, MiB |
+|---:|---:|---:|---|---|---:|---:|---:|
+| 11 | one | 1 | 11/11 ×3 | 2.44, 2.49, 2.41 | 4.504 | 74.8% | 64.21 |
+| 11 | one | 3 | 11/11 ×3 | 2.48, 3.18, 5.86 | 3.458 | 50.7% | 64.18 |
+| 11 | two | 1 | 22/22 ×3 | 4.38, 5.45, 4.57 | 4.812 | 51.3% | 63.92 |
+| 11 | two | 3 | 22/22 ×3 | 5.98, 6.63, 7.07 | 3.318 | 80.0% | 64.23 |
+| 100 | one | 1 | 100/100 ×3 | 21.80, 19.36, 23.86 | 4.588 | 115.7% | 64.53 |
+| 100 | one | 3 | 100/100 ×3 | 30.43, 31.06, 23.14 | 3.286 | 94.5% | 64.46 |
+| 100 | two | 1 | 200/200 ×3 | 42.90, 43.80, 42.50 | 4.658 | 100.8% | 64.80 |
+| 100 | two | 3 | 200/200 ×3 | 34.50, 34.40, 35.60 | 5.800 | 95.1% | 64.66 |
+| 1,000 | one | 1 | 1,000/1,000 ×3 | 293.46, 326.37, 300.87 | 3.324 | 123.4% | 67.92 |
+| 1,000 | one | 3 | 1,000/1,000 ×3 | 320.60, 336.15, 337.57 | 2.975 | 94.6% | 67.35 |
+| 1,000 | two | 1 | 2,000/2,000 ×3 | 788.60, 761.80, 797.20 | 2.536 | 138.0% | 71.91 |
+| 1,000 | two | 3 | 2,000/2,000 ×3 | 630.60, 637.30, 626.60 | 3.172 | 106.3% | 72.09 |
+
+The first two-run 1,000-candidate deadline was **540 seconds**: one worker
+persisted `1552/1590/1568` of 2,000, three persisted
+`1842/1845/1876` of 2,000; all six attempts were **incomplete**, paused
+and retained in the archive. The isolated 900-second rerun completed
+2,000/2,000 six times in `733.50/739.90/717.40` seconds for one worker and
+`612.20/601.10/608.40` for three; those raw results are retained too.
+The later corrected-active-wait rerun (900 seconds, table above) is the
+source for the reported 1,000 two-run figures. The previously recorded
+10,000-item **generator-only** throughput remains separate from all
+persisted-evaluation throughput.
+
+The initial and 900-second follow-up batches accidentally counted
+**idle** PostgreSQL connections in their `database_any_wait_samples`; their
+`database_wait_backend_seconds_estimate` fields are invalid and **must not**
+be interpreted as database contention. After a failing unit guard, the
+observer was corrected to sample only active, waiting *client backends*
+other than its own. In the 12 corrected two-run trials (100 and 1,000
+per run × one and three workers × three repeats), the resulting
+sampled waiting-backend-seconds were:
+
+| Candidates/run | Workers | Active-wait backend-seconds, three trials | Samples per trial |
+|---:|---:|---|---|
+| 100 | 1 | 4.44, 4.23, 6.07 | 61, 63, 62 |
+| 100 | 3 | 2.36, 7.09, 11.52 | 47, 46, 49 |
+| 1,000 | 1 | 43.60, 34.42, 38.26 | 1,040, 1,015, 1,046 |
+| 1,000 | 3 | 302.77, 269.06, 304.04 | 783, 790, 776 |
+
+These are **sampled occupancy integrals** (backend count × time between
+polls, sampled roughly every 0.5 seconds plus query time), not exact
+per-query wait durations. Short events can be missed and the metric
+includes active I/O/Client waits as well as locks. The three-worker
+1,000/two-run trials observed a lock-wait count of one at some polls;
+one-worker trials observed zero at their polls. Higher sampled waiting
+occupancy accompanies the faster completed three-worker two-run fixture;
+this does not prove the SQL bottleneck or predict production scaling.
+Separate per-request chart p95s and sample counts remain in each trial's
+raw JSON; the corrected 1,000/two-run chart p95s were
+`115.0/105.0/110.5` ms (one worker) and `130.0/132.1/150.6` ms
+(three workers).
+
+### Fresh-process trace parity and packaged browser
+
+To compare peak RSS without inheriting previous trials' process
+high-water marks, each of 18 trace/plain trials ran in its **own** capped
+validator process (`--cpus 1 --memory 768m --network none`), three trials
+at each 120/720/1,440-candle range and trace mode. Both variants run
+the **same signal-observing warm-up simulation** before timing or RSS
+sampling, retaining its output; only the timed operation differs. The
+per-trial JSON files in `trace-equal-prelude/` retain durations, sampled `/proc/self/status`
+`VmRSS` peaks (5 ms sampling interval), Python allocation peaks, hashes
+and trade counts. The first 18 `trace-fresh-process/` trials had unequal
+pre-measurement state and are **discarded as comparison evidence**, but
+retained in the archive. Reproduce one accepted trial from the repository root:
+
+```powershell
+$root = (Get-Location).Path
+docker run --rm --cpus 1 --memory 768m --network none `
+  -e PYTHONPATH=/workspace:/workspace/backend/src `
+  -v "${root}:/workspace:ro" -v "${out}:/evidence" `
+  csl64-pre-v2-20261226-validator /app/.venv/bin/python `
+  /workspace/scripts/pre_v2_baseline.py trace --isolated-trial `
+  --range 720 --with-trace --trials 1 --out /evidence/trace-720.json
+```
+
+| Candles | Variant | Seconds, three fresh processes | Peak process RSS, MiB | Trades |
+|---:|---|---|---|---:|
+| 120 | plain | 0.029, 0.035, 0.042 | 38.91, 39.01, 39.14 | 13 |
+| 120 | full trace | 0.706, 0.583, 0.653 | 38.26, 38.31, 38.27 | 13 |
+| 720 | plain | 0.237, 0.305, 0.237 | 40.24, 40.09, 40.15 | 84 |
+| 720 | full trace | 0.915, 0.931, 1.035 | 39.73, 39.65, 39.68 | 84 |
+| 1,440 | plain | 0.486, 0.488, 0.485 | 41.44, 41.13, 41.25 | 169 |
+| 1,440 | full trace | 1.265, 1.208, 1.309 | 41.95, 42.20, 42.01 | 169 |
+
+All six samples per range had identical dataset, trade, equity and metrics
+hashes; full-trace signal counts were 119/719/1,439 respectively. The
+trace path resolves and validates a definition and re-simulates; its
+timing includes more than a plain simulation. RSS samples can miss
+sub-5 ms peaks. The increasing ranges are pinned *synthetic*, not
+historical 90-day datasets.
+
+For a browser-visible probe, the unchanged web tree was built with
+`npm ci --offline --no-audit --no-fund` then `npm run build`, served by
+`web/server.mjs` locally, and connected only to the disposable packaged
+API through a temporary loopback port. In the Chromium tab, `Date.now`
+was pinned to the fixture's 2026-01-01 02:00 UTC for history selection
+without changing product code. Chart 1's 1m view displayed real rendered
+canvas bars for its 100 stored fixture candles; the three other default
+charts have no matching fixture history. Each trial switched chart 1
+from 5m to 1m and measured the click to completed `/api/candles` request,
+no loading/error state, visible chart canvas and two animation frames:
+idle `114.7/102.7/69.0` ms; while **40 real standalone backtests per
+trial** ran, `137.0/165.2/167.3` ms. All six chart observations settled;
+all 120 loaded-trial backtest requests succeeded, with one or two completed
+by the chart observation. Corresponding browser candle Resource Timing
+durations were idle `73.9/57.4/55.2` ms and loaded
+`104.7/123.1/122.8` ms. The JSON and screenshot link above record the
+method and raw samples. This measures a browser-session interaction
+ending after two frames, **not** a timestamp of the actual painted pixels
+or provider live-feed latency. The earlier packaged API/recorded-final
+latency probes remain the separate idle/loaded API and WebSocket evidence.
+
+**Remaining gate:** Historical candles were not locally available, so
+neither the search figures nor trace ranges prove performance on pinned
+genuine history. The logical fresh-and-warm database procedure is not
+a byte-identical restored snapshot; DB waits are sampled occupancy, not
+exact query waits. The unchanged web tree still has timing-sensitive
+local failures versus clean `origin/main` (see below), and
+[exact-head Actions run 51979259272](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/51979259272)
+did not run any of its seven job steps because GitHub reported failed
+account payments or a spending-limit block. Do not retry Actions until
+that account-level block is resolved by an authorized owner. Do not mark
+2.7–2.8 done or merge this PR on the basis of this fixture evidence.
 
 ## Local verification status
 
@@ -240,10 +420,30 @@ local timing/load sensitivity, not changed frontend behavior; they do
 **not** identify a unique scheduler cause or make either local build
 green. Other pre-existing stacks were not stopped or altered. No web
 files, assertions or timeouts were changed. The full integration suite,
-security scanner and final browser smoke were **not run** in this
-isolated benchmark pass. Do not interpret focused gates or the
-baseline comparison as a passing full `make validate`; use exact-head
-GitHub Actions for the remote web and other named checks.
+security scanner and final browser smoke were **not run** in that
+initial isolated benchmark pass. For this follow-up, with only the
+disposable packaged stack running, the full integration suite passed
+**109 tests, 3 skipped** on a fresh database with the packaged web
+server present. A first integration attempt missing the web container
+failed its web DNS smoke test (108 passed, 3 skipped); a second attempt
+with the web service present had one intermittent worker blocked-claim
+test fail (108 passed, 3 skipped); the failing worker test passed alone
+and the fresh-database full rerun passed. No test was skipped or
+modified to change these results. The precise cause of that worker
+timing failure is not established.
+
+With the disposable benchmark stack **stopped**, a separate Windows
+host run of `npm ci --offline --no-audit --no-fund`, web ESLint,
+Prettier, TypeScript, `npm run build` and `npm run test` passed;
+the last reported **124/124**. This is not the same no-cache Docker
+build environment as the red baseline/head comparison above, and
+the web tree has not changed. The follow-up backend validator passed
+272 unit tests, Ruff check/format, Mypy (66 source files) and both
+import contracts; strict OpenSpec validation passed 8 specs and 16
+changes; Markdown links passed in 185 files. A full security scan,
+full `make validate` and a green exact-head Actions run were **not**
+obtained. None of these local results overrides the Actions billing
+block or closes tasks 2.7–2.8.
 
 Raw JSON and one explicitly non-peak resource snapshot:
 [`issue64-pre-v2-raw.tar.gz`](evidence/issue64-pre-v2-raw.tar.gz)

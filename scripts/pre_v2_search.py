@@ -15,6 +15,7 @@ from uuid import UUID
 
 import httpx
 from pre_v2_baseline import SEED, definitions, history, percentile
+from pre_v2_followup import ACTIVE_WAIT_SQL, validate_trials, wait_occupancy_seconds
 from psycopg import AsyncConnection, connect
 
 from lab.backtest.experiments import dataset_hash
@@ -95,6 +96,7 @@ async def run_trial(
     chart_samples: list[float] = []
     ready_age: list[float] = []
     db_lock_wait: list[int] = []
+    db_wait_samples: list[tuple[float, int]] = []
     run_states: list[dict[str, object]] = []
     while time.perf_counter() - start < deadline_seconds:
         await timed_get(client, "/api/leaderboard?" + chart_path.split("?", 1)[1], read_samples)
@@ -106,12 +108,11 @@ async def run_trial(
             run_states = [await queue.get_run(run_id) for run_id in ids]
             metrics = await queue.metrics()
             ready_age.append(max(metrics.oldest_ready_seconds.values(), default=0))
-            cursor = await connection.execute(
-                "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"
-            )
+            cursor = await connection.execute(ACTIVE_WAIT_SQL)
             lock_row = await cursor.fetchone()
             assert lock_row is not None
             db_lock_wait.append(lock_row[0])
+            db_wait_samples.append((time.perf_counter() - start, lock_row[1]))
         if all(state["state"] in ("completed", "failed") for state in run_states):
             break
         await asyncio.sleep(0.5)
@@ -162,6 +163,8 @@ async def run_trial(
         "api_p95_seconds": percentile(read_samples, 0.95),
         "oldest_ready_seconds": ready_age,
         "database_lock_wait_samples": db_lock_wait,
+        "database_any_wait_samples": db_wait_samples,
+        "database_wait_backend_seconds_estimate": wait_occupancy_seconds(db_wait_samples),
         "dataset_sha256": expected_hash,
         "status": (
             "complete"
@@ -181,11 +184,16 @@ async def main() -> None:
     parser.add_argument("--candidates", type=int, choices=(11, 100, 1000), required=True)
     parser.add_argument("--runs", type=int, choices=(1, 2), required=True)
     parser.add_argument("--trials", type=int, default=3)
+    parser.add_argument("--isolated-trial", action="store_true")
     parser.add_argument("--deadline-seconds", type=float, default=120)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    if args.trials < 3 or args.deadline_seconds <= 0:
-        parser.error("require three trials and a positive deadline")
+    try:
+        validate_trials(args.trials, isolated=args.isolated_trial)
+    except ValueError as error:
+        parser.error(str(error))
+    if args.deadline_seconds <= 0:
+        parser.error("require a positive deadline")
     versions, hash_value = await prepare(args.candidates)
     trials: list[dict[str, object]] = []
     result: dict[str, object] = {
