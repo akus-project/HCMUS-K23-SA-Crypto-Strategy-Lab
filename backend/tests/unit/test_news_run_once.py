@@ -123,9 +123,7 @@ async def test_run_once_distinguishes_empty_feed_from_timeout_without_erasing_re
     analyzer = FixedSentimentAnalyzer()
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(
-            lambda request: httpx.Response(
-                200, stream=httpx.ByteStream(FEED), request=request
-            )
+            lambda request: httpx.Response(200, stream=httpx.ByteStream(FEED), request=request)
         )
     ) as client:
         populated = await run_once(
