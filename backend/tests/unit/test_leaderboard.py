@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -91,6 +91,29 @@ def test_score_formula_can_recompute_existing_metrics_without_backtest() -> None
     )
     assert first != second
     assert second == pytest.approx(55)
+
+
+def test_documented_score_is_sixty_six_and_final_ties_use_stable_id() -> None:
+    from lab.leaderboard.ranking import rank_entries, score_metrics
+
+    first_id, second_id = UUID(int=1), UUID(int=2)
+    first = entry(
+        experiment_id=first_id,
+        started=1,
+        total_return=0.2,
+        win_rate=0.6,
+        drawdown=0.1,
+    )
+    second = entry(
+        experiment_id=second_id,
+        started=1,
+        total_return=0.2,
+        win_rate=0.6,
+        drawdown=0.1,
+    )
+
+    assert score_metrics(first.metrics) == pytest.approx(66)
+    assert [row.experiment_id for row in rank_entries([second, first])] == [first_id, second_id]
 
 
 def test_leaderboard_excludes_malformed_required_metrics() -> None:

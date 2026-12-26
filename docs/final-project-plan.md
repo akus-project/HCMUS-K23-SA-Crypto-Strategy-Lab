@@ -116,6 +116,34 @@ Use the existing [unit](../backend/tests/unit/) and [PostgreSQL integration](../
 
 **Replay acceptance.** Record symbol, timeframe, UTC bounds, dataset hash, strategy IDs and versions, parameters, combination policy, capital, costs, seed, engine version, packaged source revision and Git SHA. The [source revision](../backend/src/lab/backtest/experiments.py) hashes package files and differs from a Git commit identifier. Preserve both. Compare ordered trades and all seven metrics on replay, excluding new run IDs and wall-clock metadata. Change one candle in a disposable copy. Expect a different hash for a new experiment and `dataset_changed` for a resumed run pinned to the old input. Preserve the original record.
 
+### Issue #64 P1.1–P1.4 baseline evidence
+
+The Task 4 tests were run in the `csl64baseline` disposable PostgreSQL Compose project on the Linux Docker engine. The source base was `f763795ccd0e8fbb2435b6e3f3c1b1affa7f907e`; Task 4 test edits were still in the worktree, so this is not a release revision. Product code, schema, API, dependencies and UI were unchanged.
+
+Finite-search coverage pins the `max_candidates`, `max_duration` and `no_improvement` stop reasons, rejects a boolean seed and insufficient eligible definitions, and checks that seeded index lookup matches the unique ordered 11-candidate generation. Domain candidate failures remain recorded without stopping later work.
+
+The persisted score-divergence fixture uses candidate A with total return 0.20, win rate 0.60 and drawdown 0.10, giving composite score `100 × (0.60 × 0.5 + 0.60 × 0.2 + 0.80 × 0.3) = 66`. Candidate B has higher total return 0.30, but win rate 0.20 and drawdown 0.50, giving `100 × (0.65 × 0.5 + 0.20 × 0.2 + 0 × 0.3) = 36.5`. PostgreSQL-backed assertions show search `best_score` is 0.30, while the leaderboard orders A before B with scores 66 and 36.5. This preserves total return as the search stop objective; it does not redefine the leaderboard formula.
+
+The replay fixture submits seed 17 and a three-candidate limit over eight final BTCUSDT 1m candles with closes 100, 110, 120, 110, 100, 110, 120 and 110. The real search step and candidate orchestration persist one composite experiment. After reconnect, the test compares pinned inputs, strategy versions, ordered trade sides/times/reasons, trade numerics and all seven metrics. Trade and floating metric comparisons use `1e-12` relative and absolute tolerances; counts, identities, timestamps, ordering and reasons are exact. Replaying the unchanged candles agrees. Raising the first candle close by 1 changes the dataset hash; resuming fails with `dataset_changed`, creates no second experiment, and leaves the first experiment snapshot unchanged.
+
+Local verification on the Task 4 worktree:
+
+| Gate | Result |
+|---|---|
+| `gmake spec` | Passed: 8 specs and 16 changes validated. |
+| `gmake lint` | Backend Ruff, formatting and import-contract checks passed; the aggregate gate failed in web Vitest (121 passed, 3 failed). |
+| `gmake typecheck` | Passed. |
+| `gmake security` | Passed: zero HIGH/CRITICAL vulnerability findings; Trivy showed `-` in the secrets column for both lockfiles. |
+| `gmake unit` | Passed: 262 tests. |
+| `gmake integration` | Blocked before the integration command by the web-image build dependency. A direct PostgreSQL-backed run excluding the unavailable web smoke test reported 106 passed, 3 skipped, 1 deselected and 2 failed. `test_trace_child_database_stall_fails_readiness_while_liveness_stays_up` failed again alone (1 failed); `test_worker_publishes_complete_immutable_trace_pages` passed alone (1 passed). |
+| `gmake build` | Failed in web Vitest: 7 failed, 117 passed of 124. Failures were two App timeouts, a missing `Historical` assertion, a server response-bound assertion, and Backtest, ChartPanel trace and Discovery timeouts. |
+| `gmake web` | Failed in web Vitest: 6 failed, 118 passed of 124. Failures were an App timeout, a missing `Historical` assertion, a server write-bound assertion, and Backtest, Discovery and News timeouts. |
+| `gmake docs` | Passed: local Markdown links validated in 180 files. |
+
+At the time these local results were recorded, no GitHub Actions run or URL existed because no PR had been opened. Record the PR run and its result in the issue after CI is triggered. The issue and OpenSpec checklists remain unchecked until required Actions checks pass.
+
+The latest local `gmake lint` run failed on `src/App.test.tsx` (stored-trade navigation and selected-trace page loading each timed out at 5 seconds) and `src/server.test.mjs` (`bounds a REST response when the API stalls after its headers`: 8,418 ms against a 7,000 ms bound). An earlier `gmake typecheck` passed; a repeat in this session was interrupted before completion. The three integration skips were reported without individual reasons by the captured short summary; one separate web smoke test was deselected because its web service was unavailable. These failures, skips and the interrupted attempt are disclosed rather than treated as passing evidence.
+
 ## P1.2 · Answer the eight architecture questions with evidence
 
 Use the following table as the oral-defense index for §40. For every substitution, keep the original implementation available, record the changed files and run the same downstream regression suite. A reviewer should be able to see where each change stops.
