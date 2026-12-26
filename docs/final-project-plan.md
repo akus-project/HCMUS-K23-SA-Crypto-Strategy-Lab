@@ -172,6 +172,81 @@ Use disposable data for fault injection. Start from [search semantics](../opensp
 | Lose PostgreSQL, then restore it | Readiness reports failure, liveness reflects process state, and recovery restores access to committed experiments. Restore a backup into an isolated database and replay a known result. |
 | Lose the model or news provider | Show the bounded failure alongside continuing market updates, successful technical evaluation and an accurate News unavailable or unclassified state. |
 
+### Issue #64 tasks 2.4–2.6 · Local reliability evidence
+
+These checks ran on 2026-12-26 from Git `HEAD` `90c20411785e16f59c4362d9cd9905afb8989a8c`. At the trial, the worktree held two uncommitted test files and task-checklist bookkeeping; this evidence section was added afterward. No product code, schema, dependency, API, UI or CI behavior was changed. The PostgreSQL trial used Compose project `csl64-issue64-recovery-20261226`, a dedicated volume and network (`10.254.0.0/24`), no published ports, generated disposable credentials, an idle local market source and disabled worker news collection. It did not call Binance or touch `csl64baseline`.
+
+The PowerShell variables used by the backend commands were:
+
+```powershell
+$tmp = Join-Path $env:LOCALAPPDATA 'Temp\opencode\issue64-reliability-20261226'
+$backup = Join-Path $tmp 'issue64-postgres-before-loss.dump'
+$args = @('-p', 'csl64-issue64-recovery-20261226',
+  '--env-file', (Join-Path $tmp 'disposable-compose.env'),
+  '-f', 'docker-compose.yml',
+  '-f', (Join-Path $tmp 'no-published-ports.yml'))
+```
+
+**2.4 — durable queue recovery and fairness.** The focused command selected `test_reclaimed_candidate_cannot_commit_twice` (three outcomes), `test_candidate_retry_acknowledges_pause_and_preserves_backoff`, `test_exhausted_infrastructure_retries_fail_the_run`, `test_concurrent_dispatch_is_unique_and_round_robin` and `test_shared_dispatcher_cycles_through_trace_and_search_classes`:
+
+```text
+docker compose @args --profile tools run --rm --no-deps validator /app/.venv/bin/python -m pytest tests/integration/test_search_queue.py tests/integration/test_trace_api.py -q -p no:cacheprovider -k 'reclaimed_candidate_cannot_commit_twice or candidate_retry_acknowledges_pause_and_preserves_backoff or exhausted_infrastructure_retries_fail_the_run or concurrent_dispatch_is_unique_and_round_robin or shared_dispatcher_cycles_through_trace_and_search_classes'
+```
+
+An initial attempt at 11:54:01–11:54:29 UTC ran while this project's background worker was healthy: 6 passed and the shared-dispatcher case failed. The worker log at 11:54:31.700834 UTC showed it had claimed the test's `search_step` job (with intentionally empty limits) and advanced the shared dispatch cursor. This was an external worker racing the fixture, not a production change or a relaxed assertion. With only this isolated worker stopped at 11:55:20–11:55:22 UTC, the same command passed **7 tests, 31 deselected** at 11:55:30–11:55:55 UTC. The worker was restarted at 11:56:09 and healthy by 11:56:25, restart count 0. This matches the repository integration setup: the validator does not depend on the worker because tests drive worker lifecycle themselves.
+
+**2.5 — market-stream and client recovery.** The PostgreSQL-backed `test_live_candles.py` run passed at 11:58:07–11:58:24 UTC. Its JUnit properties recorded source close `2026-12-26T11:58:27.820289+00:00`, matching final-candle receipt `2026-12-26T11:58:27.923959+00:00`, and monotonic publication latency **0.103673 seconds** (under five seconds). The recorded-feed test observed reconnect/backfill, a duplicate source final without duplicate stored/published final keys, the expected provisional updates and a stored BTCUSDT 1m sequence of five ordered candles. It remains a recorded-source fixture, not a real Binance outage. JUnit timestamps are from the container clock; the latency uses one monotonic clock in the test process.
+
+The backend invocations were:
+
+```powershell
+docker compose @args --profile tools run --rm --no-deps validator /app/.venv/bin/python -m pytest tests/unit/test_market_websocket.py -q -p no:cacheprovider
+docker compose @args --profile tools run --rm --no-deps --volume "${tmp}\evidence:/evidence" validator /app/.venv/bin/python -m pytest tests/integration/test_live_candles.py -q -p no:cacheprovider -o junit_family=legacy --junitxml=/evidence/live-candles.xml
+```
+
+The first command passed **4 tests** at 11:57:47–11:57:59 UTC, including a blocked subscriber being closed with code 1013 while a healthy subscriber still received a final candle. The second command passed **1 test** at 11:58:07–11:58:24 UTC. The focused web command
+`npm test -- src/App.test.tsx -t 'keeps a chart stale after reconnect until its matching candle arrives|clears stale state only for the matching timeframe after reconnect'`
+passed **2 tests, 19 deselected** at 11:58:38–11:59:40 UTC. It ran in the pinned Node image
+`node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530`. Its exact invocation was:
+
+```powershell
+$repo = (Get-Location).Path.Replace('\', '/')
+docker run --rm -v "${repo}/web:/app" -w /app node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 npm test -- src/App.test.tsx -t 'keeps a chart stale after reconnect until its matching candle arrives|clears stale state only for the matching timeframe after reconnect'
+```
+
+The UI checks keep stale state until a matching candle arrives and clear only the matching timeframe. `live-candles.xml` is in the approved temporary evidence directory, not the repository.
+
+**2.6 — PostgreSQL loss, restore and replay.** Before the fault, API `/healthz`, `/readyz` and `/metrics` each returned 200 and the worker was healthy with restart count 0. A custom-format `pg_dump` of `crypto_strategy_lab` began at 11:45:28.768 UTC; `pg_restore --list` validated the 52,574-byte archive, SHA-256 `D41DCC939FCDA2F4C4C301C61E59170B6C35575D1BBA1BE90497FFD651B82D23`. At 11:45:59.703–11:46:01.307 UTC, the trial dropped only the disposable application database with `DROP DATABASE crypto_strategy_lab WITH (FORCE)`; the PostgreSQL container itself remained healthy.
+
+The commands used for backup and restore were scoped to the isolated Compose project:
+
+```powershell
+docker compose @args --profile tools run --rm --no-deps --volume "${tmp}:/evidence" validator /app/.venv/bin/python /evidence/seed-and-replay.py seed
+docker compose @args --profile tools run --rm --no-deps --volume "${tmp}:/evidence" validator /app/.venv/bin/python /evidence/probe-api.py before-loss
+docker compose @args exec -T db pg_dump -U postgres -Fc -f /tmp/issue64-postgres-before-loss.dump crypto_strategy_lab
+docker cp csl64-issue64-recovery-20261226-db-1:/tmp/issue64-postgres-before-loss.dump $backup
+docker compose @args exec -T db pg_restore --list /tmp/issue64-postgres-before-loss.dump
+docker compose @args exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'DROP DATABASE crypto_strategy_lab WITH (FORCE)'
+docker compose @args --profile tools run --rm --no-deps --volume "${tmp}:/evidence" validator /app/.venv/bin/python /evidence/probe-api.py database-lost
+docker cp $backup csl64-issue64-recovery-20261226-db-1:/tmp/issue64-postgres-before-loss.dump
+docker compose @args exec -T db pg_restore -U postgres --create --dbname=postgres --exit-on-error /tmp/issue64-postgres-before-loss.dump
+docker compose @args --profile tools run --rm --no-deps --volume "${tmp}:/evidence" validator /app/.venv/bin/python /evidence/probe-api.py restored
+docker compose @args exec -T worker python -m lab.worker --check
+docker compose @args --profile tools run --rm --no-deps --volume "${tmp}:/evidence" validator /app/.venv/bin/python /evidence/seed-and-replay.py replay e263ccbe-db39-4b8a-b115-49796e414142
+```
+
+At the outage probe (11:46:14 UTC), `/healthz` remained 200, `/readyz` returned 503 `not_ready`, and `/metrics` returned 503. The worker entered `starting` with restart count 1 by 11:46:10.611, then was `restarting`/`unhealthy` with count 8 at 11:47:05.608. Its structured logs showed the expected `FATAL: database "crypto_strategy_lab" does not exist` connection failures. The API emitted query-free `request_complete` logs with request IDs `issue64-before-loss-*`, `issue64-database-lost-*` and `issue64-restored-*`, matching the 200/503 transitions.
+
+The backup was restored with `pg_restore --create --dbname=postgres --exit-on-error` from 11:47:22.330–11:47:25.606 UTC. The restored experiment count was 1. The API returned 200 for liveness, readiness and metrics after restore. The worker reached healthy at 11:48:04 UTC, with restart count 9; `python -m lab.worker --check` passed at 11:48:39–11:48:49 UTC. A later full `/metrics` capture at 12:00:07 UTC showed zero queued/running/succeeded/failed jobs, ready-job age, attempts, candidate failures and infrastructure failures for all three classes (`search_step`, `candidate_evaluation`, `trace_build`). Queue metrics were unavailable during the outage because `/metrics` correctly returned 503.
+
+The replay target was experiment `e263ccbe-db39-4b8a-b115-49796e414142`: BTCUSDT 1m, 2026-12-01 00:00–00:04 UTC, dataset hash `4f8b32b05120406c8d2fc2e1d7a4346c563c553b671b1b1b07334810fc672a07`, strategy version 1 with `fast_window=1` and `slow_window=2`, seed 17, engine version 1 and packaged source revision `59d9b3c8636db3d2e90a8e31b13e2b322e40e8a41e509968a1e78477f410ac6f`. The replay at 11:48:58–11:49:09 UTC matched both ordered trades and all stored metrics: two trades and total return `-0.33333333333333337`.
+
+Evidence hashes: `backend/tests/integration/test_live_candles.py` SHA-256 `C8609EA36ED0ABE1488C789EC1F6CC11599085F705BFEB4AB8CA92410C6AE123`; `backend/tests/unit/test_market_websocket.py` SHA-256 `A74C8D5CA94A85ABBCC0C5C584CAB1DAD3F59619C4D127B2D87CD4D02EC34B07`; JUnit `live-candles.xml` SHA-256 `551DB8CAA01CEFC5374A0063FA4D049F61DEDA3F68F05828DE5A953CCD2D37F0`. The temporary replay and health-probe scripts were `seed-and-replay.py` SHA-256 `8E30012B006D89A26ADD2559B50CF9151DD2E1F98A367F4908EBEDAB105B1D60` and `probe-api.py` SHA-256 `92DE0CCE4B6BBF9C979F42D36C588037A4301B9094876C94B29BF6E0B60DCC56`; both and the backup remain under the approved temp directory, not in the repository.
+
+Final sequential confirmation at 12:11–12:14 UTC repeated the task 2.4 selection (**7 passed, 31 deselected**), WebSocket unit tests (**4 passed**), live-candle integration (**1 passed**) and stale-state web tests (**2 passed, 19 deselected**). Focused Ruff lint/format checks passed. The final Markdown link check validated 180 files at 12:15:33–12:15:59 UTC, and `openspec validate "verify-research-release" --type change` reported the change valid. These local checks do not satisfy the Actions gates.
+
+The local full integration target used `docker compose @args --profile tools run --rm validator /app/.venv/bin/python -m pytest tests/integration -q -p no:cacheprovider` and was attempted at 12:01:51 UTC, but Compose failed while building the validator's required web service before pytest started. Its web Vitest build reported **119 passed and 5 failed** (four files: App, Backtest, Discovery and server); the failures were existing timeouts and the server's 7-second bound. The focused stale-state web tests above passed. This is not a passing integration gate. Tasks 2.4–2.6 remain unchecked until their named `Analyze Code / integration` and, for 2.5, `Analyze Code / web` Actions checks pass and are linked in both trackers.
+
 ### Measurement protocol
 
 These are proposed experiments. Only limits already stated in the specifications count as existing performance commitments.
