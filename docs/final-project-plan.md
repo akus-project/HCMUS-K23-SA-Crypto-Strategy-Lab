@@ -195,6 +195,27 @@ docker compose @args --profile tools run --rm --no-deps validator /app/.venv/bin
 
 An initial attempt at 11:54:01–11:54:29 UTC ran while this project's background worker was healthy: 6 passed and the shared-dispatcher case failed. The worker log at 11:54:31.700834 UTC showed it had claimed the test's `search_step` job (with intentionally empty limits) and advanced the shared dispatch cursor. This was an external worker racing the fixture, not a production change or a relaxed assertion. With only this isolated worker stopped at 11:55:20–11:55:22 UTC, the same command passed **7 tests, 31 deselected** at 11:55:30–11:55:55 UTC. The worker was restarted at 11:56:09 and healthy by 11:56:25, restart count 0. This matches the repository integration setup: the validator does not depend on the worker because tests drive worker lifecycle themselves.
 
+**2.5 — market-stream and client recovery.** The PostgreSQL-backed `test_live_candles.py` run passed at 11:58:07–11:58:24 UTC. Its JUnit properties recorded source close `2026-12-26T11:58:27.820289+00:00`, matching final-candle receipt `2026-12-26T11:58:27.923959+00:00`, and monotonic publication latency **0.103673 seconds** (under five seconds). The recorded-feed test observed reconnect/backfill, a duplicate source final without duplicate stored/published final keys, the expected provisional updates and a stored BTCUSDT 1m sequence of five ordered candles. It remains a recorded-source fixture, not a real Binance outage. JUnit timestamps are from the container clock; the latency uses one monotonic clock in the test process.
+
+The backend invocations were:
+
+```powershell
+docker compose @args --profile tools run --rm --no-deps validator /app/.venv/bin/python -m pytest tests/unit/test_market_websocket.py -q -p no:cacheprovider
+docker compose @args --profile tools run --rm --no-deps --volume "${tmp}\evidence:/evidence" validator /app/.venv/bin/python -m pytest tests/integration/test_live_candles.py -q -p no:cacheprovider -o junit_family=legacy --junitxml=/evidence/live-candles.xml
+```
+
+The first command passed **4 tests** at 11:57:47–11:57:59 UTC, including a blocked subscriber being closed with code 1013 while a healthy subscriber still received a final candle. The second command passed **1 test** at 11:58:07–11:58:24 UTC. The focused web command
+`npm test -- src/App.test.tsx -t 'keeps a chart stale after reconnect until its matching candle arrives|clears stale state only for the matching timeframe after reconnect'`
+passed **2 tests, 19 deselected** at 11:58:38–11:59:40 UTC. It ran in the pinned Node image
+`node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530`. Its exact invocation was:
+
+```powershell
+$repo = (Get-Location).Path.Replace('\', '/')
+docker run --rm -v "${repo}/web:/app" -w /app node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 npm test -- src/App.test.tsx -t 'keeps a chart stale after reconnect until its matching candle arrives|clears stale state only for the matching timeframe after reconnect'
+```
+
+The UI checks keep stale state until a matching candle arrives and clear only the matching timeframe. `live-candles.xml` is in the approved temporary evidence directory, not the repository.
+
 ### Measurement protocol
 
 These are proposed experiments. Only limits already stated in the specifications count as existing performance commitments.
