@@ -19,3 +19,5 @@ The container view locates the principal decisions in one proposed runtime. Each
 | [ADR-007: WebSocket backpressure](007-websocket-backpressure.md) | Four live charts without unbounded client buffers | Polling or unbounded fan-out | Conflation can skip intermediate open-candle updates |
 
 The selected React/TypeScript dashboard, eventual leaderboard read model and explicit backtest execution semantics are also recorded in the active design. New ADRs should be added only when a decision is resolved, with its source and approval distinguished from a proposal.
+
+**For review only (not yet accepted or implemented):** [ADR-008 — substitution and replay](008-substitution-and-replay-proposal.md) proposes precise strategy/indicator and durable-generator seams; [ADR-009 — durable events](009-durable-events-proposal.md) retains PostgreSQL and gates any outbox/broker on a real consumer and measured need. See the [architecture refinement proposal](../refinement-proposal.md) and [verification matrix](../refinement-verification.md). Their appearance here is a review index, not a change in the status of ADR-001–007.
