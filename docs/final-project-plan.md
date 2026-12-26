@@ -172,6 +172,29 @@ Use disposable data for fault injection. Start from [search semantics](../opensp
 | Lose PostgreSQL, then restore it | Readiness reports failure, liveness reflects process state, and recovery restores access to committed experiments. Restore a backup into an isolated database and replay a known result. |
 | Lose the model or news provider | Show the bounded failure alongside continuing market updates, successful technical evaluation and an accurate News unavailable or unclassified state. |
 
+### Issue #64 tasks 2.4–2.6 · Local reliability evidence
+
+These checks ran on 2026-12-26 from Git `HEAD` `90c20411785e16f59c4362d9cd9905afb8989a8c`. At the trial, the worktree held two uncommitted test files and task-checklist bookkeeping; this evidence section was added afterward. No product code, schema, dependency, API, UI or CI behavior was changed. The PostgreSQL trial used Compose project `csl64-issue64-recovery-20261226`, a dedicated volume and network (`10.254.0.0/24`), no published ports, generated disposable credentials, an idle local market source and disabled worker news collection. It did not call Binance or touch `csl64baseline`.
+
+The PowerShell variables used by the backend commands were:
+
+```powershell
+$tmp = Join-Path $env:LOCALAPPDATA 'Temp\opencode\issue64-reliability-20261226'
+$backup = Join-Path $tmp 'issue64-postgres-before-loss.dump'
+$args = @('-p', 'csl64-issue64-recovery-20261226',
+  '--env-file', (Join-Path $tmp 'disposable-compose.env'),
+  '-f', 'docker-compose.yml',
+  '-f', (Join-Path $tmp 'no-published-ports.yml'))
+```
+
+**2.4 — durable queue recovery and fairness.** The focused command selected `test_reclaimed_candidate_cannot_commit_twice` (three outcomes), `test_candidate_retry_acknowledges_pause_and_preserves_backoff`, `test_exhausted_infrastructure_retries_fail_the_run`, `test_concurrent_dispatch_is_unique_and_round_robin` and `test_shared_dispatcher_cycles_through_trace_and_search_classes`:
+
+```text
+docker compose @args --profile tools run --rm --no-deps validator /app/.venv/bin/python -m pytest tests/integration/test_search_queue.py tests/integration/test_trace_api.py -q -p no:cacheprovider -k 'reclaimed_candidate_cannot_commit_twice or candidate_retry_acknowledges_pause_and_preserves_backoff or exhausted_infrastructure_retries_fail_the_run or concurrent_dispatch_is_unique_and_round_robin or shared_dispatcher_cycles_through_trace_and_search_classes'
+```
+
+An initial attempt at 11:54:01–11:54:29 UTC ran while this project's background worker was healthy: 6 passed and the shared-dispatcher case failed. The worker log at 11:54:31.700834 UTC showed it had claimed the test's `search_step` job (with intentionally empty limits) and advanced the shared dispatch cursor. This was an external worker racing the fixture, not a production change or a relaxed assertion. With only this isolated worker stopped at 11:55:20–11:55:22 UTC, the same command passed **7 tests, 31 deselected** at 11:55:30–11:55:55 UTC. The worker was restarted at 11:56:09 and healthy by 11:56:25, restart count 0. This matches the repository integration setup: the validator does not depend on the worker because tests drive worker lifecycle themselves.
+
 ### Measurement protocol
 
 These are proposed experiments. Only limits already stated in the specifications count as existing performance commitments.
