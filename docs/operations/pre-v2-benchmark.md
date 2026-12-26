@@ -211,12 +211,39 @@ Mypy (65 source files), and import contracts (2 kept). Strict OpenSpec
 validation passed for 8 specs and 16 changes; the Markdown link
 check passed for 181 files. The full local web Docker build **did not
 pass**: its first attempt had 119/124 Vitest tests pass and its
-sequential retry had 120/124 pass, with 5-second UI test timeouts and
-the 7-second proxy response bound. No web files or tests were changed
-or weakened. The full integration suite, security scanner and final
-browser smoke were **not run** in this isolated benchmark pass; no
-Actions run for this PR was available at measurement time. Do not
-interpret focused gates as a passing full `make validate`.
+sequential retry had 120/124 pass. To isolate a branch regression,
+`git archive origin/main web` was extracted to an external temporary
+directory and `docker build --no-cache --progress=plain -f
+<web>/Dockerfile <web>` was run on the clean baseline, followed
+sequentially by the **same** no-cache build against this branch's `web/`
+with benchmark containers stopped. The Git web tree ID is identical on
+both revisions: `698ba350e465b0063969c709421f4dfc8bd1a400`.
+The clean `main` build failed **3/124**:
+
+| Clean `origin/main` failing test | Observed failure |
+|---|---|
+| `App.test.tsx` — navigates from an actual stored trade and clears only the matching chart selection | Vitest 5,000 ms test timeout |
+| `server.test.mjs` — times out a REST request when the API accepts but never responds | 8,317 ms, asserted `<7,000` ms |
+| `Backtest.test.tsx` — loads definitions, runs a backtest, renders metrics, chart candles, and selects trades in place | Vitest 5,000 ms test timeout |
+
+The identically configured benchmark-head build failed **4/124**:
+
+| Benchmark-head failing test | Observed failure |
+|---|---|
+| `App.test.tsx` — toggles between light and dark mode and persists the choice | Vitest 5,000 ms test timeout |
+| `server.test.mjs` — bounds a research write without retrying when response headers were sent: false | 8,440 ms, asserted `<7,000` ms |
+| `Backtest.test.tsx` — loads definitions, runs a backtest, renders metrics, chart candles, and selects trades in place | Vitest 5,000 ms test timeout |
+| `Discovery.test.tsx` — keeps the selected experiment chart inside its symbol and timeframe | Vitest 5,000 ms test timeout |
+
+The invariant web tree and differing timeout victims implicate
+local timing/load sensitivity, not changed frontend behavior; they do
+**not** identify a unique scheduler cause or make either local build
+green. Other pre-existing stacks were not stopped or altered. No web
+files, assertions or timeouts were changed. The full integration suite,
+security scanner and final browser smoke were **not run** in this
+isolated benchmark pass. Do not interpret focused gates or the
+baseline comparison as a passing full `make validate`; use exact-head
+GitHub Actions for the remote web and other named checks.
 
 Raw JSON and one explicitly non-peak resource snapshot:
 [`issue64-pre-v2-raw.tar.gz`](evidence/issue64-pre-v2-raw.tar.gz)
