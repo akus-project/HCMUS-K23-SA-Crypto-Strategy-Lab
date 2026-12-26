@@ -1,0 +1,36 @@
+services:
+  db:
+    ports: !reset []
+  api:
+    ports: !reset []
+    volumes:
+      - ./scripts/pre_v2_offline_api.py:/benchmark/offline_api.py:ro
+      - benchmark-feed:/benchmark/feed:ro
+    command: ["python", "/benchmark/offline_api.py"]
+    environment:
+      PYTHONPATH: /app/src
+    cpus: 1
+    mem_limit: 512m
+  worker:
+    environment:
+      NEWS_COLLECTOR_ENABLED: "false"
+      GEMINI_API_KEY: ""
+    cpus: ${BENCHMARK_WORKER_CPUS:-1}
+    mem_limit: ${BENCHMARK_WORKER_MEMORY:-512m}
+  web:
+    ports: !reset []
+  validator:
+    volumes:
+      - benchmark-feed:/benchmark/feed
+    environment:
+      GEMINI_API_KEY: ""
+      NEWS_COLLECTOR_ENABLED: "false"
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.253.0.0/24
+
+volumes:
+  benchmark-feed:
