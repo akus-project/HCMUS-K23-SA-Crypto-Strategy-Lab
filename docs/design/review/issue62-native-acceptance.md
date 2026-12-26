@@ -6,7 +6,7 @@ PostgreSQL cluster were exercised on 2026-12-26. **This was not Docker
 packaging proof.** Use the [packaged trial](issue62-packaged-acceptance.md)
 for the packaged browser gate and [verification index](issue62-closeout-verification.md)
 for exact-SHA CI and focused negative tests. Recreate preparation with the
-[local runbook](../../operations/local-runbook.md#prepare-the-pinned-historical-demo-issue-62-tasks-11-13);
+[local runbook](../../operations/local-runbook.md);
 do not reuse the trial's ephemeral database.
 
 - Two imports returned exactly **25,920** final BTCUSDT 5m bars from
