@@ -216,6 +216,37 @@ docker run --rm -v "${repo}/web:/app" -w /app node:24.22.3-bookworm-slim@sha256:
 
 The UI checks keep stale state until a matching candle arrives and clear only the matching timeframe. `live-candles.xml` is in the approved temporary evidence directory, not the repository.
 
+**2.6 — PostgreSQL loss, restore and replay.** Before the fault, API `/healthz`, `/readyz` and `/metrics` each returned 200 and the worker was healthy with restart count 0. A custom-format `pg_dump` of `crypto_strategy_lab` began at 11:45:28.768 UTC; `pg_restore --list` validated the 52,574-byte archive, SHA-256 `D41DCC939FCDA2F4C4C301C61E59170B6C35575D1BBA1BE90497FFD651B82D23`. At 11:45:59.703–11:46:01.307 UTC, the trial dropped only the disposable application database with `DROP DATABASE crypto_strategy_lab WITH (FORCE)`; the PostgreSQL container itself remained healthy.
+
+The commands used for backup and restore were scoped to the isolated Compose project:
+
+```powershell
+docker compose @args --profile tools run --rm --no-deps --volume "${tmp}:/evidence" validator /app/.venv/bin/python /evidence/seed-and-replay.py seed
+docker compose @args --profile tools run --rm --no-deps --volume "${tmp}:/evidence" validator /app/.venv/bin/python /evidence/probe-api.py before-loss
+docker compose @args exec -T db pg_dump -U postgres -Fc -f /tmp/issue64-postgres-before-loss.dump crypto_strategy_lab
+docker cp csl64-issue64-recovery-20261226-db-1:/tmp/issue64-postgres-before-loss.dump $backup
+docker compose @args exec -T db pg_restore --list /tmp/issue64-postgres-before-loss.dump
+docker compose @args exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'DROP DATABASE crypto_strategy_lab WITH (FORCE)'
+docker compose @args --profile tools run --rm --no-deps --volume "${tmp}:/evidence" validator /app/.venv/bin/python /evidence/probe-api.py database-lost
+docker cp $backup csl64-issue64-recovery-20261226-db-1:/tmp/issue64-postgres-before-loss.dump
+docker compose @args exec -T db pg_restore -U postgres --create --dbname=postgres --exit-on-error /tmp/issue64-postgres-before-loss.dump
+docker compose @args --profile tools run --rm --no-deps --volume "${tmp}:/evidence" validator /app/.venv/bin/python /evidence/probe-api.py restored
+docker compose @args exec -T worker python -m lab.worker --check
+docker compose @args --profile tools run --rm --no-deps --volume "${tmp}:/evidence" validator /app/.venv/bin/python /evidence/seed-and-replay.py replay e263ccbe-db39-4b8a-b115-49796e414142
+```
+
+At the outage probe (11:46:14 UTC), `/healthz` remained 200, `/readyz` returned 503 `not_ready`, and `/metrics` returned 503. The worker entered `starting` with restart count 1 by 11:46:10.611, then was `restarting`/`unhealthy` with count 8 at 11:47:05.608. Its structured logs showed the expected `FATAL: database "crypto_strategy_lab" does not exist` connection failures. The API emitted query-free `request_complete` logs with request IDs `issue64-before-loss-*`, `issue64-database-lost-*` and `issue64-restored-*`, matching the 200/503 transitions.
+
+The backup was restored with `pg_restore --create --dbname=postgres --exit-on-error` from 11:47:22.330–11:47:25.606 UTC. The restored experiment count was 1. The API returned 200 for liveness, readiness and metrics after restore. The worker reached healthy at 11:48:04 UTC, with restart count 9; `python -m lab.worker --check` passed at 11:48:39–11:48:49 UTC. A later full `/metrics` capture at 12:00:07 UTC showed zero queued/running/succeeded/failed jobs, ready-job age, attempts, candidate failures and infrastructure failures for all three classes (`search_step`, `candidate_evaluation`, `trace_build`). Queue metrics were unavailable during the outage because `/metrics` correctly returned 503.
+
+The replay target was experiment `e263ccbe-db39-4b8a-b115-49796e414142`: BTCUSDT 1m, 2026-12-01 00:00–00:04 UTC, dataset hash `4f8b32b05120406c8d2fc2e1d7a4346c563c553b671b1b1b07334810fc672a07`, strategy version 1 with `fast_window=1` and `slow_window=2`, seed 17, engine version 1 and packaged source revision `59d9b3c8636db3d2e90a8e31b13e2b322e40e8a41e509968a1e78477f410ac6f`. The replay at 11:48:58–11:49:09 UTC matched both ordered trades and all stored metrics: two trades and total return `-0.33333333333333337`.
+
+Evidence hashes: `backend/tests/integration/test_live_candles.py` SHA-256 `C8609EA36ED0ABE1488C789EC1F6CC11599085F705BFEB4AB8CA92410C6AE123`; `backend/tests/unit/test_market_websocket.py` SHA-256 `A74C8D5CA94A85ABBCC0C5C584CAB1DAD3F59619C4D127B2D87CD4D02EC34B07`; JUnit `live-candles.xml` SHA-256 `551DB8CAA01CEFC5374A0063FA4D049F61DEDA3F68F05828DE5A953CCD2D37F0`. The temporary replay and health-probe scripts were `seed-and-replay.py` SHA-256 `8E30012B006D89A26ADD2559B50CF9151DD2E1F98A367F4908EBEDAB105B1D60` and `probe-api.py` SHA-256 `92DE0CCE4B6BBF9C979F42D36C588037A4301B9094876C94B29BF6E0B60DCC56`; both and the backup remain under the approved temp directory, not in the repository.
+
+Final sequential confirmation at 12:11–12:14 UTC repeated the task 2.4 selection (**7 passed, 31 deselected**), WebSocket unit tests (**4 passed**), live-candle integration (**1 passed**) and stale-state web tests (**2 passed, 19 deselected**). Focused Ruff lint/format checks passed. The final Markdown link check validated 180 files at 12:15:33–12:15:59 UTC, and `openspec validate "verify-research-release" --type change` reported the change valid. These local checks do not satisfy the Actions gates.
+
+The local full integration target used `docker compose @args --profile tools run --rm validator /app/.venv/bin/python -m pytest tests/integration -q -p no:cacheprovider` and was attempted at 12:01:51 UTC, but Compose failed while building the validator's required web service before pytest started. Its web Vitest build reported **119 passed and 5 failed** (four files: App, Backtest, Discovery and server); the failures were existing timeouts and the server's 7-second bound. The focused stale-state web tests above passed. This is not a passing integration gate. Tasks 2.4–2.6 remain unchecked until their named `Analyze Code / integration` and, for 2.5, `Analyze Code / web` Actions checks pass and are linked in both trackers.
+
 ### Measurement protocol
 
 These are proposed experiments. Only limits already stated in the specifications count as existing performance commitments.
