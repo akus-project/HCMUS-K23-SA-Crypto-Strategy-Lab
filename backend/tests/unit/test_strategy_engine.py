@@ -153,6 +153,20 @@ def test_weighted_threshold_boundaries_return_hold() -> None:
     assert composite.analyze(context([1])) is Signal.HOLD
 
 
+def test_independent_majority_and_weighted_policy_examples() -> None:
+    buy, sell, hold = (FixedStrategy(signal) for signal in (Signal.BUY, Signal.SELL, Signal.HOLD))
+    assert CompositeStrategy((buy, buy, hold), MajorityPolicy()).analyze(context([1])) is Signal.BUY
+    assert CompositeStrategy((buy, sell), MajorityPolicy()).analyze(context([1])) is Signal.HOLD
+    # (0.2 - 0.3 + 0.5) / (0.2 + 0.3 + 0.5) = 0.4, strictly above 0.3.
+    assert (
+        CompositeStrategy((buy, sell, buy), WeightedPolicy((0.2, 0.3, 0.5))).analyze(context([1]))
+        is Signal.BUY
+    )
+    threshold = WeightedPolicy((0.1, 0.2), positive_threshold=0.3, negative_threshold=-0.3)
+    assert CompositeStrategy((buy, buy), threshold).analyze(context([1])) is Signal.HOLD
+    assert CompositeStrategy((sell, sell), threshold).analyze(context([1])) is Signal.HOLD
+
+
 def test_strategy_definition_revision_preserves_prior_version_and_parameters() -> None:
     schema = create_default_registry().parameter_schema("moving_average")
     first = StrategyDefinition.create(
