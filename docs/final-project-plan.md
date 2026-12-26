@@ -245,11 +245,16 @@ Evidence hashes: `backend/tests/integration/test_live_candles.py` SHA-256 `C8609
 
 Final sequential confirmation at 12:11–12:14 UTC repeated the task 2.4 selection (**7 passed, 31 deselected**), WebSocket unit tests (**4 passed**), live-candle integration (**1 passed**) and stale-state web tests (**2 passed, 19 deselected**). Focused Ruff lint/format checks passed. The final Markdown link check validated 180 files at 12:15:33–12:15:59 UTC, and `openspec validate "verify-research-release" --type change` reported the change valid. These local checks do not satisfy the Actions gates.
 
-The local full integration target used `docker compose @args --profile tools run --rm validator /app/.venv/bin/python -m pytest tests/integration -q -p no:cacheprovider` and was attempted at 12:01:51 UTC, but Compose failed while building the validator's required web service before pytest started. Its web Vitest build reported **119 passed and 5 failed** (four files: App, Backtest, Discovery and server); the failures were existing timeouts and the server's 7-second bound. The focused stale-state web tests above passed. This is not a passing integration gate. Tasks 2.4–2.6 remain unchecked until their named `Analyze Code / integration` and, for 2.5, `Analyze Code / web` Actions checks pass and are linked in both trackers.
+The local full integration target used `docker compose @args --profile tools run --rm validator /app/.venv/bin/python -m pytest tests/integration -q -p no:cacheprovider` and was attempted at 12:01:51 UTC, but Compose failed while building the validator's required web service before pytest started. Its web Vitest build reported **119 passed and 5 failed** (four files: App, Backtest, Discovery and server); the failures were timeouts and the server's 7-second bound. The focused stale-state web tests above passed. This was not a passing local integration gate; tasks 2.4–2.6 were subsequently verified by [Analyze Code run 51963288569](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/51963288569) at `9b6dfb04be371682eba93d506787a2894000f48e` and checked in both trackers.
 
 ### Measurement protocol
 
 These are proposed experiments. Only limits already stated in the specifications count as existing performance commitments.
+
+The [partial PRE-V2 issue #64 baseline](operations/pre-v2-benchmark.md) records
+real packaged queue evaluations and separate offline fixture/trace measurements;
+its missing resource, equal-snapshot and 1,000-candidate repetitions keep
+tasks 2.7–2.8 open. It is not final V2 stage evidence.
 
 1. Use an identical image, dataset, candidate list, CPU and memory budget for each comparison. Record versions, machine, database state and warm-up. Run each scenario at least three times, keeping raw samples and failed attempts. Compare the median throughput and report p95 latency with sample counts.
 2. Start with 11 real candidates. Expand to 100 and 1,000 only with enough distinct versions. For four independent strategy IDs with `v` versions each, the eligible space is `(v + 1)^4 − 1 − 4v`. Three versions each give 243 possibilities and five give 1,275. Use valid distinct parameters. Separate a generator-only 10,000-item stress test from runs that actually simulate, evaluate, store and rank every candidate.
