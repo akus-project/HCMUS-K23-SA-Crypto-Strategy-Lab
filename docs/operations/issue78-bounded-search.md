@@ -165,8 +165,16 @@ predates the two follow-up test edits and is **not** their exact-head gate.
 PR #95's first head `58bb96283b81a2a17cbefa164f0295a1e16219fc`
 passed all seven named jobs in
 [Analyze Code run 52173815349](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/52173815349).
-The subsequently strengthened tied-metrics assertion and this tracker
-reconciliation require a new exact-head run.
+The strengthened tied-metrics assertion on the second head
+`59998228e153024638c2cf04d8c028b5d89492e2` passed all seven jobs in
+[Analyze Code run 52174915657](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/52174915657).
+The tracker-only follow-up still requires a final exact-head run.
+The local `tasks.md` now marks 5/5 verified against the code, runtime
+fixtures and second-head checks. Per the follow-up instruction, remote issue
+#78 was **not** edited: its Implementation Checklist remains 0/5, so the
+trackers intentionally disagree until the issue is synchronized by the user
+after the follow-up merges. The issue is still open; this record is not an
+archive or closure.
 On the follow-up worktree, the two targeted integration tests passed (2/2).
 A focused search/API/service/migration run passed 39/39 after an earlier
 38-passed/1-failed attempt; the existing out-of-order fixture that failed
