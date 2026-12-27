@@ -1,0 +1,14 @@
+{
+  "source": "packaged local production web server and packaged API with 120 synthetic BTCUSDT 1m candles",
+  "browser": "Chromium 152 on Windows; local OpenCode browser",
+  "method": "Built the unchanged web tree with npm run build, served web/server.mjs at localhost:15173 and routed /api to the isolated API at localhost:18064. In this browser tab only, Date.now was pinned to 2026-01-01T02:00:00Z before switching chart 1 from 5m back to 1m, so the normal history request selected 100 stored fixture candles. Cleared resource timings at the 1m click; measured click until the 1m candle request completed, chart 1 had canvases with no error/loading message, and two animation frames passed. The resource duration is browser Resource Timing; the click duration is an upper-bound observation, not an instrumented pixel-paint timestamp. Each loaded trial issued 40 serial POST /api/experiments requests with persist:false against the same 120-candle fixture while the chart interaction ran. The other default charts have no matching fixture history. No UI or product code was changed.",
+  "screenshot": "issue64-followup-chart.png",
+  "samples": [
+    {"mode": "idle", "settled": true, "click_to_two_frames_ms": 114.7, "candle_resource_ms": 73.9, "canvas_count": 7, "backtests_at_paint": 0},
+    {"mode": "idle", "settled": true, "click_to_two_frames_ms": 102.7, "candle_resource_ms": 57.4, "canvas_count": 7, "backtests_at_paint": 0},
+    {"mode": "idle", "settled": true, "click_to_two_frames_ms": 69.0, "candle_resource_ms": 55.2, "canvas_count": 7, "backtests_at_paint": 0},
+    {"mode": "standalone", "settled": true, "click_to_two_frames_ms": 137.0, "candle_resource_ms": 104.7, "canvas_count": 7, "backtests_at_paint": 2, "backtests_completed": 40, "backtest_errors": 0},
+    {"mode": "standalone", "settled": true, "click_to_two_frames_ms": 165.2, "candle_resource_ms": 123.1, "canvas_count": 7, "backtests_at_paint": 1, "backtests_completed": 40, "backtest_errors": 0},
+    {"mode": "standalone", "settled": true, "click_to_two_frames_ms": 167.3, "candle_resource_ms": 122.8, "canvas_count": 7, "backtests_at_paint": 2, "backtests_completed": 40, "backtest_errors": 0}
+  ]
+}
