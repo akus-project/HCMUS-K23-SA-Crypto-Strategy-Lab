@@ -36,6 +36,41 @@ Review the existing workspaces against `docs/design/mockups/crypto-strategy-lab-
 
 ## Risks / Trade-offs
 
+### Substitution acceptance batch (2.1–2.3)
+
+Reuse #77's registered MACD and fixture prices in
+`backend/tests/unit/test_strategy_engine.py`, its candidate-source registry
+and downstream parity example in `test_search_orchestration.py`, and
+`normalize_recorded_candles` with the recorded-format cases in
+`test_market_data.py`. Extend acceptance coverage in one PostgreSQL-backed
+test module and a small child-process driver under `backend/tests/integration/`.
+Reuse `test_search_queue.py` definitions/search inputs and the production
+queue/orchestrator, repositories, simulation, evaluation, trace and ranking
+paths; no replacement business logic or dependency is permitted.
+
+Four logical slices: catalog/persisted MACD composite/evaluation/trace;
+nonzero-cursor alternate-source continuation; recorded normalization to
+aggregation and actual HTTP chart/backtest parity; evidence and verification.
+Use a fresh disposable PostgreSQL project, generated local credentials,
+offline market source and no unscoped worker. First process commits a real
+candidate and pauses at cursor 1; a separate process reads that cursor,
+resumes and evaluates remaining candidates using the unchanged orchestrator.
+Compare an identical random-source candidate's trades, metrics and rank.
+Record PIDs, cursor, members, results and source revision. API selection of
+the alternate algorithm is not claimed: seed the existing versioned queue
+contract directly, without changing API semantics.
+
+For provider parity compare the existing Binance recorded REST format with
+the existing second recorded format, then ingest each through production
+persistence/aggregation in a bounded fixture range. Observe the packaged
+chart HTTP payload and standalone backtest result; no UI product change.
+Keep fixture prices clearly synthetic recorded inputs, not a new live
+provider integration. Browser observations and exact changed-file inventory
+supplement assertions. Rejected alternative: infer acceptance from #77 unit
+tests alone, which cannot demonstrate durable restart or HTTP payload parity.
+New files are test/evidence only; no product API, configuration, schema,
+migration or dependency. No runtime files are replaced or deleted.
+
 Changing inputs between trials → pin workload and Git SHA. Environment unavailable → mark the trial pending and retain previous results with their own revision. Avoid unrelated deployment claims.
 
 ## Migration Plan
