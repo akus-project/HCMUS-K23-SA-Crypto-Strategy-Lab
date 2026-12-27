@@ -1,7 +1,10 @@
 # Issue #64 substitution acceptance
 
-Status: in progress; tasks 2.1–2.3 remain unchecked pending complete local
-verification and the named exact-head Analyze Code checks.
+Status: tasks 2.1–2.3 are checked against the first exact-head
+[Analyze Code run 52095755540](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/52095755540)
+at `0b6b57b605aafb8da51dc0c52dc889edf9d293fe`: all seven required
+jobs passed. This report and the task tracker changed afterward, so their
+final tracking commit requires its own exact-head CI verification.
 
 ## Revision and boundaries
 
@@ -223,6 +226,6 @@ chunk-size warning. Neither prompted a dependency or configuration change.
 
 The focused suite, Docker backend gates, OpenSpec validation, docs link check
 and scoped browser payload observation passed. The packaged Docker web build
-failed locally; do not report that gate as passing. Exact-head
-CI is pending. This report does not establish tasks 2.7–2.8, an independent
-operator rehearsal, issue closure or release readiness.
+failed locally; do not report that gate as passing. Exact-head CI for the
+tracking commit is pending. This report does not establish tasks 2.7–2.8,
+an independent operator rehearsal, issue closure or release readiness.
