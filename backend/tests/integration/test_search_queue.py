@@ -3,8 +3,10 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import sys
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from pathlib import Path
 from threading import Event
 from time import monotonic
 from uuid import UUID, uuid4
@@ -1021,13 +1023,13 @@ async def test_serial_opt_out_retains_legacy_dispatch_without_parallel_global_ca
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("SEARCH_GLOBAL_ACTIVE_EVALUATIONS", "1")
-    run_ids = (uuid4(), uuid4())
+    run_ids = (uuid4(), uuid4(), uuid4())
     try:
         async with await AsyncConnection.connect(
             os.environ["DATABASE_URL"], autocommit=True
         ) as conn:
             queue = PostgresJobQueue(conn)
-            for run_id in run_ids:
+            for run_id in run_ids[:2]:
                 await create_run(queue, run_id=run_id, max_candidates=2)
                 await conn.execute(
                     "UPDATE search_runs SET state = 'running' WHERE id = %s", (run_id,)
@@ -1039,8 +1041,30 @@ async def test_serial_opt_out_retains_legacy_dispatch_without_parallel_global_ca
                     candidate_index=0,
                     run_after=CONTROLLED_NOW,
                 )
-            assert await queue.claim_next("serial-a", now=CONTROLLED_NOW) is not None
-            assert await queue.claim_next("serial-b", now=CONTROLLED_NOW) is not None
+            await queue.create_run(
+                run_id=run_ids[2],
+                seed=17,
+                inputs={},
+                limits={"max_candidates": 2},
+                parallel_window=2,
+            )
+            await conn.execute(
+                "UPDATE search_runs SET state = 'running' WHERE id = %s", (run_ids[2],)
+            )
+            await queue.enqueue(
+                run_ids[2],
+                "candidate_evaluation",
+                {"members": []},
+                candidate_index=0,
+                run_after=CONTROLLED_NOW,
+            )
+            parallel = await queue.claim_next("parallel", now=CONTROLLED_NOW, run_id=run_ids[2])
+            assert parallel is not None and parallel.run_id == run_ids[2]
+            assert (await queue.get_run(run_ids[0]))["parallel_window"] is None
+            assert (await queue.get_run(run_ids[2]))["parallel_window"] == 2
+            for worker, run_id in (("serial-a", run_ids[0]), ("serial-b", run_ids[1])):
+                claimed = await queue.claim_next(worker, now=CONTROLLED_NOW, run_id=run_id)
+                assert claimed is not None and claimed.run_id == run_id
     finally:
         for run_id in run_ids:
             await delete_run(run_id)
@@ -1306,6 +1330,196 @@ async def test_staged_candidate_is_accepted_after_coordinator_restart() -> None:
                 ) == ("completed", 1, 1)
         finally:
             await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_parallel_worker_process_crash_recovers_expired_lease_without_duplicate_acceptance(
+    tmp_path: Path,
+) -> None:
+    run_id = uuid4()
+    registry, strategy_definitions = definitions()
+    start = datetime(2032, 1, 1, tzinfo=UTC) + timedelta(minutes=run_id.int % 500_000)
+    history = [
+        Candle(
+            "BTCUSDT",
+            "1m",
+            start + timedelta(minutes=index),
+            Decimal(price),
+            Decimal(price + 2),
+            Decimal(price - 2),
+            Decimal(price),
+            None,
+            True,
+        )
+        for index, price in enumerate((100, 102, 107, 110, 96, 92, 100, 105, 112, 99))
+    ]
+    first: asyncio.subprocess.Process | None = None
+    replacement: asyncio.subprocess.Process | None = None
+    environment = {**os.environ, "NEWS_COLLECTOR_ENABLED": "0"}
+    first_log = tmp_path / "first-worker.log"
+    replacement_log = tmp_path / "replacement-worker.log"
+    try:
+        with psycopg.connect(os.environ["DATABASE_URL"]) as candles:
+            repository = CandleRepository(candles)
+            for candle in history:
+                repository.upsert(candle)
+        with psycopg.connect(os.environ["DATABASE_URL"]) as candles:
+            assert dataset_hash(
+                CandleRepository(candles).history("BTCUSDT", "1m", start, history[-1].open_time)
+            ) == dataset_hash(history)
+        async with await AsyncConnection.connect(
+            os.environ["DATABASE_URL"], autocommit=True
+        ) as connection:
+            for definition in strategy_definitions:
+                await StrategyDefinitionRepository(connection).add(definition)
+            queue = PostgresJobQueue(connection)
+            await queue.create_run(
+                run_id=run_id,
+                seed=17,
+                inputs=search_inputs(
+                    strategy_definitions,
+                    start=start,
+                    end=history[-1].open_time,
+                    content_hash=dataset_hash(history),
+                ),
+                limits={"max_candidates": 2},
+                parallel_window=2,
+            )
+            await queue.enqueue(run_id, "search_step", {}, run_after=datetime.now(UTC))
+            step = await queue.claim_next("setup", run_id=run_id)
+            assert step is not None and step.job_class == "search_step"
+            assert await SearchOrchestrator(connection, registry).handle_step(
+                step, worker_id="setup"
+            )
+            cursor = await connection.execute(
+                """
+                SELECT candidate_index, id, state FROM jobs
+                WHERE run_id = %s AND job_class = 'candidate_evaluation'
+                ORDER BY candidate_index
+                """,
+                (run_id,),
+            )
+            reserved = await cursor.fetchall()
+            assert [row[0] for row in reserved] == [0, 1]
+            assert [row[2] for row in reserved] == ["queued", "queued"]
+
+            with psycopg.connect(os.environ["MIGRATION_DATABASE_URL"]) as blocker:
+                blocker.execute("LOCK TABLE candles IN ACCESS EXCLUSIVE MODE")
+                with first_log.open("w") as log:
+                    first = await asyncio.create_subprocess_exec(
+                        sys.executable,
+                        "-m",
+                        "lab.worker",
+                        env=environment,
+                        stdout=log,
+                        stderr=asyncio.subprocess.STDOUT,
+                    )
+                async with asyncio.timeout(20):
+                    while True:
+                        cursor = await connection.execute(
+                            """
+                            SELECT state, lock_owner, lease_expires_at, attempts
+                            FROM jobs WHERE id = %s
+                            """,
+                            (reserved[0][1],),
+                        )
+                        claimed = await cursor.fetchone()
+                        if claimed is not None and claimed[0] == "running":
+                            break
+                        assert first.returncode is None, first_log.read_text()
+                        await asyncio.sleep(0.05)
+                assert claimed[1] is not None and claimed[2] is not None
+                assert claimed[3] == 1
+                first.kill()
+                await asyncio.wait_for(first.wait(), timeout=5)
+                assert first.returncode != 0
+                blocker.rollback()
+
+            async with asyncio.timeout(40):
+                while datetime.now(UTC) <= claimed[2]:
+                    await asyncio.sleep(0.1)
+            with replacement_log.open("w") as log:
+                replacement = await asyncio.create_subprocess_exec(
+                    sys.executable,
+                    "-m",
+                    "lab.worker",
+                    env=environment,
+                    stdout=log,
+                    stderr=asyncio.subprocess.STDOUT,
+                )
+            async with asyncio.timeout(35):
+                while True:
+                    run = await queue.get_run(run_id)
+                    if run["state"] in ("completed", "failed"):
+                        break
+                    assert replacement.returncode is None, replacement_log.read_text()
+                    await asyncio.sleep(0.1)
+            cursor = await connection.execute(
+                "SELECT candidate_index, state, attempts, last_error FROM jobs "
+                "WHERE run_id = %s ORDER BY candidate_index NULLS FIRST",
+                (run_id,),
+            )
+            job_states = await cursor.fetchall()
+            assert (run["state"], run["tested"], run["accepted"], run["failed"]) == (
+                "completed",
+                2,
+                2,
+                0,
+            ), (run["stop_reason"], job_states, replacement_log.read_text())
+            cursor = await connection.execute(
+                """
+                SELECT candidate_index, id, attempts,
+                       payload::jsonb #>> '{outcome,experiment_id}'
+                FROM jobs WHERE run_id = %s AND job_class = 'candidate_evaluation'
+                ORDER BY candidate_index
+                """,
+                (run_id,),
+            )
+            jobs = await cursor.fetchall()
+            assert [row[:3] for row in jobs] == [
+                (0, reserved[0][1], 2),
+                (1, reserved[1][1], 1),
+            ]
+            assert len({row[3] for row in jobs}) == 2
+            assert all(row[3] is not None for row in jobs)
+            cursor = await connection.execute(
+                "SELECT count(*) FROM experiments WHERE id = ANY(%s)",
+                ([row[3] for row in jobs],),
+            )
+            assert (await cursor.fetchone())[0] == 2
+    finally:
+        for process in (first, replacement):
+            if process is not None and process.returncode is None:
+                process.kill()
+                await asyncio.wait_for(process.wait(), timeout=5)
+        async with await AsyncConnection.connect(os.environ["MIGRATION_DATABASE_URL"]) as cleanup:
+            cursor = await cleanup.execute(
+                """
+                SELECT (payload::jsonb #>> '{outcome,experiment_id}')::uuid
+                FROM jobs
+                WHERE run_id = %s AND job_class = 'candidate_evaluation'
+                  AND payload::jsonb #>> '{outcome,experiment_id}' IS NOT NULL
+                """,
+                (run_id,),
+            )
+            experiment_ids = [row[0] for row in await cursor.fetchall()]
+            await cleanup.execute("DELETE FROM search_runs WHERE id = %s", (run_id,))
+            if experiment_ids:
+                await cleanup.execute(
+                    "DELETE FROM leaderboard_entries WHERE experiment_id = ANY(%s)",
+                    (experiment_ids,),
+                )
+                await cleanup.execute(
+                    "DELETE FROM trades WHERE experiment_id = ANY(%s)", (experiment_ids,)
+                )
+                await cleanup.execute(
+                    "DELETE FROM experiments WHERE id = ANY(%s)", (experiment_ids,)
+                )
+            await cleanup.execute(
+                "DELETE FROM candles WHERE symbol = 'BTCUSDT' AND timeframe = '1m' "
+                "AND open_time BETWEEN %s AND %s",
+                (start, history[-1].open_time),
+            )
 
 
 @pytest.mark.asyncio
