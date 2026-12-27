@@ -131,9 +131,7 @@ def test_candidate_registry_rejects_unknown_version_or_cursor_without_random_fal
     ]
     candidate_registry = create_default_candidate_registry()
     with pytest.raises(ValueError, match="incompatible candidate source"):
-        candidate_registry.resolve(
-            "lexicographic_composite", "99", defs, registry, seed=1
-        )
+        candidate_registry.resolve("lexicographic_composite", "99", defs, registry, seed=1)
     with pytest.raises(ValueError, match="incompatible cursor format"):
         candidate_registry.resolve(
             "lexicographic_composite", "1", defs, registry, seed=1, cursor_format="index:v2"

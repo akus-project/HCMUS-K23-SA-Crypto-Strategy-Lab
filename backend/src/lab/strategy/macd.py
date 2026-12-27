@@ -119,9 +119,7 @@ class MacdStrategy:
         values = closes(context)
         if values is None or len(values) < self.slow_period + self.signal_period - 1:
             return Signal.HOLD
-        series = compute_macd_series(
-            values, self.fast_period, self.slow_period, self.signal_period
-        )
+        series = compute_macd_series(values, self.fast_period, self.slow_period, self.signal_period)
         latest = series[-1]
         if latest is None:
             return Signal.HOLD

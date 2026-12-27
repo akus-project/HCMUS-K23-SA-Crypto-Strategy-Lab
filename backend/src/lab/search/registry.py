@@ -158,9 +158,7 @@ class CandidateSourceRegistry:
         key = (algorithm_id, algorithm_version)
         entry = self._entries.get(key)
         if entry is None:
-            raise ValueError(
-                f"incompatible candidate source: {algorithm_id}@{algorithm_version}"
-            )
+            raise ValueError(f"incompatible candidate source: {algorithm_id}@{algorithm_version}")
         expected_cursor_format, factory = entry
         if cursor_format is not None and cursor_format != expected_cursor_format:
             raise ValueError(

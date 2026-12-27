@@ -131,16 +131,37 @@ def test_recorded_adapter_matches_binance_hash_and_backtest_inputs() -> None:
 
     canonical = [
         Candle(
-            "BTCUSDT", "1m", t0, Decimal("100"), Decimal("102"), Decimal("99"), Decimal("101"),
-            None, True,
+            "BTCUSDT",
+            "1m",
+            t0,
+            Decimal("100"),
+            Decimal("102"),
+            Decimal("99"),
+            Decimal("101"),
+            None,
+            True,
         ),
         Candle(
-            "BTCUSDT", "1m", t1, Decimal("101"), Decimal("105"), Decimal("100"), Decimal("104"),
-            Decimal("5.5"), True,
+            "BTCUSDT",
+            "1m",
+            t1,
+            Decimal("101"),
+            Decimal("105"),
+            Decimal("100"),
+            Decimal("104"),
+            Decimal("5.5"),
+            True,
         ),
         Candle(
-            "BTCUSDT", "1m", t2, Decimal("104"), Decimal("106"), Decimal("103"), Decimal("105"),
-            Decimal("3.0"), True,
+            "BTCUSDT",
+            "1m",
+            t2,
+            Decimal("104"),
+            Decimal("106"),
+            Decimal("103"),
+            Decimal("105"),
+            Decimal("3.0"),
+            True,
         ),
     ]
 
@@ -215,9 +236,7 @@ def test_recorded_adapter_matches_binance_hash_and_backtest_inputs() -> None:
     strategy = MovingAverageStrategy(fast_window=1, slow_window=2)
     assert simulate(
         normalized, strategy, initial_equity=1000.0, fees_bps=0.0, slippage_bps=0.0
-    ) == simulate(
-        canonical, strategy, initial_equity=1000.0, fees_bps=0.0, slippage_bps=0.0
-    )
+    ) == simulate(canonical, strategy, initial_equity=1000.0, fees_bps=0.0, slippage_bps=0.0)
 
 
 @pytest.mark.parametrize(

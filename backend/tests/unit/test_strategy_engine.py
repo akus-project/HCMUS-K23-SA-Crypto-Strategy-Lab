@@ -579,7 +579,11 @@ def test_unknown_or_invalid_declared_indicator_is_rejected_before_evaluation() -
     assert sim.trades == ()
 
 
-def test_import_linter_catches_forbidden_strategy_import_and_passes_on_repo() -> None:
+def test_import_linter_catches_forbidden_strategy_import_and_passes_on_repo(
+    tmp_path: object,
+) -> None:
+    import os
+    import shutil
     import subprocess
     import sys
     from pathlib import Path
@@ -590,16 +594,43 @@ def test_import_linter_catches_forbidden_strategy_import_and_passes_on_repo() ->
         lint_imports = Path(sys.executable).with_name("lint-imports")
 
     clean = subprocess.run(
-        [str(lint_imports)], cwd=backend_dir, capture_output=True, text=True, check=False
+        [str(lint_imports), "--no-cache"],
+        cwd=backend_dir,
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert clean.returncode == 0, clean.stdout + clean.stderr
 
-    probe_file = backend_dir / "src" / "lab" / "strategy" / "_forbidden_probe.py"
-    try:
-        probe_file.write_text("import psycopg\n", encoding="utf-8")
-        broken = subprocess.run(
-            [str(lint_imports)], cwd=backend_dir, capture_output=True, text=True, check=False
-        )
-        assert broken.returncode != 0
-    finally:
-        probe_file.unlink(missing_ok=True)
+    work_dir = Path(str(tmp_path))
+    shutil.copy2(backend_dir / "pyproject.toml", work_dir / "pyproject.toml")
+    pkg = work_dir / "src" / "lab"
+    (pkg / "kernel").mkdir(parents=True)
+    (pkg / "strategy").mkdir(parents=True)
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "kernel" / "__init__.py").write_text("", encoding="utf-8")
+    for mod in (
+        "__init__.py",
+        "domain.py",
+        "builtins.py",
+        "composite.py",
+        "indicators.py",
+        "macd.py",
+        "registry.py",
+        "definitions.py",
+        "resolution.py",
+    ):
+        (pkg / "strategy" / mod).write_text("", encoding="utf-8")
+    (pkg / "strategy" / "_forbidden_probe.py").write_text("import psycopg\n", encoding="utf-8")
+
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(work_dir / "src")
+    broken = subprocess.run(
+        [str(lint_imports), "--no-cache"],
+        cwd=work_dir,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert broken.returncode != 0

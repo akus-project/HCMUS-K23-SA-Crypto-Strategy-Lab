@@ -128,8 +128,4 @@ def normalize_recorded_candles(payloads: Sequence[Mapping[str, object]]) -> list
             continue
         by_key[key] = candle
 
-    return [
-        by_key[key]
-        for key in sorted(by_key)
-        if by_key[key].is_final
-    ]
+    return [by_key[key] for key in sorted(by_key) if by_key[key].is_final]
