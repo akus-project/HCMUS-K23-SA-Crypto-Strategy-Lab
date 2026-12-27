@@ -836,3 +836,13 @@ the still-running scanner was observed to exit 1, so it is **not** a
 passing security check. A same-policy diagnostic scan retains its own
 output separately. Integration and exact-head Actions evidence are not
 yet established for this batch.
+The subsequent same-policy security diagnostic completed with **exit 0**,
+reporting zero qualifying vulnerabilities in `backend/uv.lock` and
+`web/package-lock.json`, without exclusions or policy changes. This
+successful scan is distinct from the earlier timed-shell/exit-1 attempt.
+The separate
+[`validation log bundle`](evidence/issue64-historical-validation-raw.tar.gz)
+(SHA-256 `c98e5ffd901313d64fc5a148cc330ee207c7003df2d0182cf8307c3dcd6a2814`)
+retains both failed Docker web build logs, the successful host web and
+isolated unit logs, the security diagnostic output, the disposable
+validation overlay and their manifest. It contains no credential file.
