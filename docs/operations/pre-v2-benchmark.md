@@ -846,3 +846,25 @@ The separate
 retains both failed Docker web build logs, the successful host web and
 isolated unit logs, the security diagnostic output, the disposable
 validation overlay and their manifest. It contains no credential file.
+
+### PR #89 CI and marker-test synchronization
+
+[Analyze Code run 52086148691](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/52086148691)
+on head `b4ad67a626030f76c026302f2020cb4084b10878` passed spec, lint,
+unit, integration, build and docs, but failed web (**123 passed, 1 failed**).
+The optional `build-and-publish` job was skipped. The failing assertion
+in `ChartPanel.trace.test.tsx` expected historical signal/entry/exit markers
+but read an empty marker array immediately after the historical-window
+region appeared. The same failure reproduced locally on focused
+repetition 3 before the fix.
+
+The region is rendered from loaded page state; marker application occurs
+in a separate React effect. Waiting for the region alone does not await
+that imperative effect. The test now waits for its unchanged complete
+marker assertion using the existing Testing Library `waitFor` default,
+matching the selected-execution assertion later in the same test.
+No product behavior, marker expectation, timeout or runner setting changed.
+Afterward, ten full trace-file repetitions passed (8 tests each), then
+the full host web suite passed 124/124 with lint, formatting and TypeScript.
+This test-only synchronization fix requires its own new exact-head CI run;
+the previous six passing jobs do not establish a green run for the new head.
