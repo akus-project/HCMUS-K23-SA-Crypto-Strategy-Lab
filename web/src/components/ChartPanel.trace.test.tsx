@@ -260,27 +260,29 @@ it("places stored execution markers on verified historical candles without live 
   };
   const view = renderChart(historicalSelection);
   await screen.findByRole("region", { name: "Historical trace window" });
-  expect(traceMarkers).toHaveBeenLastCalledWith(
-    expect.arrayContaining([
-      expect.objectContaining({
-        text: "",
-        shape: "arrowUp",
-        color: "#1E7A52",
-        time: Date.parse(candles[0].open_time) / 1000,
-      }),
-      expect.objectContaining({
-        id: `entry:${historicalSelection.trades![0].entry_time}`,
-        text: "",
-        position: "belowBar",
-        time: Date.parse(candles[1].open_time) / 1000,
-      }),
-      expect.objectContaining({
-        id: `exit:${historicalSelection.trades![0].exit_time}`,
-        text: "",
-        position: "aboveBar",
-        time: Date.parse(candles[2].open_time) / 1000,
-      }),
-    ]),
+  await waitFor(() =>
+    expect(traceMarkers).toHaveBeenLastCalledWith(
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: "",
+          shape: "arrowUp",
+          color: "#1E7A52",
+          time: Date.parse(candles[0].open_time) / 1000,
+        }),
+        expect.objectContaining({
+          id: `entry:${historicalSelection.trades![0].entry_time}`,
+          text: "",
+          position: "belowBar",
+          time: Date.parse(candles[1].open_time) / 1000,
+        }),
+        expect.objectContaining({
+          id: `exit:${historicalSelection.trades![0].exit_time}`,
+          text: "",
+          position: "aboveBar",
+          time: Date.parse(candles[2].open_time) / 1000,
+        }),
+      ]),
+    ),
   );
   view.rerender(
     <ChartPanel

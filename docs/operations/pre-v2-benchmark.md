@@ -1,8 +1,11 @@
 # Issue #64 PRE-V2 benchmark — partial, recorded-source baseline
 
-**Status: incomplete for OpenSpec 2.7 and 2.8.** The equal-start, resource,
-trace-RSS and browser follow-up below is additional synthetic-fixture evidence,
-not historical-market capacity or passing CI. The initial trial ran on Docker Desktop's
+**Status: incomplete for OpenSpec 2.7 and 2.8.** The early sections retain
+synthetic-fixture evidence. The [historical follow-up](#historical-data-follow-up-separate-from-the-synthetic-baseline)
+adds pinned market data, completed and censored comparisons, historical
+trace/API/browser samples and explicit acceptance gaps. Neither section
+establishes general capacity or substitutes for passing exact-head CI.
+The initial trial ran on Docker Desktop's
 Linux engine (8 visible CPUs, 8,184,819,712 bytes allocated), from base
 `399ed24e982979cc660132ff149c8ed4f2cbb381` plus benchmark scripts,
 tests and documentation in this PR. API image `sha256:47ac465382d31281cc5bb0cce1b17a21aa0b10e4b98832203f148b582e9b633f`,
@@ -458,3 +461,410 @@ Raw JSON and one explicitly non-peak resource snapshot:
 `c441cd7681cdc77adae145a771434ea9f17f3d6b8b88fee326d3fcf30751f7a2`;
 `latency-candle-w1.json`
 `1b826c78d93ead76322e584a8135448c8cc7136dc214855efe86695b6401525f`.
+
+## Historical-data follow-up (separate from the synthetic baseline)
+
+PR #87 was subsequently merged as `24b07a76ac09096031e8c25422289b9f6378e507`
+after all seven jobs passed in [Analyze Code run 52024779101, attempt 2](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/52024779101).
+The billing and local-web observations above describe **earlier attempts**,
+not that final green run. This follow-up starts from that merge; it does
+not reinterpret the synthetic results as market-data measurements.
+
+The previously retained issue #64 trial directories contained measurements
+and a synthetic generator, but no historical candle archive. For a
+non-commercial academic experiment, use Binance Vision's
+[official spot kline archive](https://data.binance.vision/) and
+[dataset terms](https://github.com/binance/binance-public-data/blob/master/TERMS_AND_CONDITIONS.md)
+(CC BY-NC-SA 4.0 for these datasets). Do not commit or redistribute the
+raw market CSVs; keep the downloaded files in a scoped disposable directory.
+The existing `backend/src/lab/market/archive.py` verifier pins:
+
+| UTC month | Source and `.CHECKSUM` sidecar | Archive SHA-256 | Final 5m candles |
+|---|---|---|---:|
+| 2026-01 | [BTCUSDT-5m-2026-01.zip](https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/5m/BTCUSDT-5m-2026-01.zip) | `0b95c0dd7a22e374604527581a896930058e6d5426e55d34c9ec3e118a6b979e` | 8,928 |
+| 2026-02 | [BTCUSDT-5m-2026-02.zip](https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/5m/BTCUSDT-5m-2026-02.zip) | `329314be85423f40b4ddcc77bde1c78c71bd8a7ff5915f342bf972b949e71e34` | 8,064 |
+| 2026-03 | [BTCUSDT-5m-2026-03.zip](https://data.binance.vision/data/spot/monthly/klines/BTCUSDT/5m/BTCUSDT-5m-2026-03.zip) | `e4a615e1558cd80acff53593a4659d3addc933bdbed1149ed252b8588aaccb3c` | 8,928 |
+
+Each sidecar is at the same URL with `.CHECKSUM` appended. The existing
+reader checks the sidecar and ZIP checksum, one expected CSV, 12 columns,
+microsecond UTC timestamps, close time, positive finite OHLC, nonnegative
+volume, unique contiguous opens and final status. Its 25,920-candle
+January 1 00:00–March 31 23:55 UTC normalization hashes to
+`60f7de055e3440c0bb8c422ce4a50040128b91ab662e7b2246a329e6bb0a216b`.
+The verifier reads the complete archive to validate its pins; search and
+trace use only the first N validated final candles as simulation input.
+These are historical prices replayed locally, **not** evidence of live
+exchange publication time.
+The packaged recorded-source ingest path requires contiguous final **1m**
+candles, whereas these official archives contain **5m** candles. Do not
+invent intervening 1m prices or present file-append time as an exchange
+close timestamp: keep the existing separate synthetic recorded-source
+close→WebSocket probe as a publication-path measurement, with its source
+and clock limitation explicit.
+
+### Increasing-range trace evidence
+
+Each measurement ran in a fresh capped Linux validator (`--network none`,
+one CPU, 768 MiB), three independent processes per mode and range, on the
+same archived 5m prefixes. Both modes retained the same untimed,
+signal-observing warm-up simulation before timing and sampling process
+RSS every 5 ms. The traced path additionally validates and re-simulates
+the pinned experiment, so this is not a trace-callback-only overhead
+comparison. Timings and `VmRSS` sampled peaks below are per trial, not
+confidence bounds or whole-host high-water marks:
+
+| Candles (UTC prefix) | Mode | Measured seconds ×3 | Peak process RSS MiB ×3 | Trades |
+|---:|---|---|---|---:|
+| 120 (Jan 1, 00:00–09:55) | plain | 0.026, 0.042, 0.033 | 40.75, 40.86, 40.02 | 15 |
+| 120 | trace | 0.789, 1.218, 0.739 | 40.80, 40.80, 40.99 | 15 |
+| 720 (Jan 1–3) | plain | 0.263, 0.207, 0.244 | 40.71, 39.57, 40.12 | 75 |
+| 720 | trace | 0.839, 1.386, 0.996 | 40.96, 40.74, 40.57 | 75 |
+| 1,440 (Jan 1–5) | plain | 0.401, 0.865, 0.556 | 41.91, 41.73, 41.48 | 160 |
+| 1,440 | trace | 1.220, 1.415, 1.237 | 42.69, 41.75, 42.24 | 160 |
+
+Within every range all six raw samples have identical dataset, trade,
+equity and metric SHA-256 hashes. The full trace records 119, 719 or
+1,439 ordered signal points; sampled RSS can miss shorter peaks. To
+reproduce a single trial with the pinned archives in `$archive`:
+
+```powershell
+$root = (Get-Location).Path
+docker run --rm --network none --cpus 1 --memory 768m `
+  -e PYTHONPATH=/workspace:/workspace/backend/src `
+  -v "${root}:/workspace:ro" -v "${archive}:/archive:ro" `
+  -v "${evidence}:/evidence" -w /workspace `
+  csl64-pre-v2-20261226-validator /app/.venv/bin/python `
+  /workspace/scripts/pre_v2_baseline.py trace --isolated-trial `
+  --range 720 --with-trace --trials 1 --archive-dir /archive `
+  --out /evidence/trace-historical-720-with-t1.json
+```
+
+### Packaged historical search, one versus three workers
+
+The isolated Compose project `csl64-pre-v2-20261226` used unpublished ports,
+disposable credentials, its own network and PostgreSQL volumes, and disabled
+news and external market feeds. Images built from this branch were API
+`sha256:cc9831b6a9d0cae0b0426afc22a12ff4af61ab48f499512c273bebe27c613383`,
+worker `sha256:ac62c3d925cfae74ccdf1174701c81c76df84eb3a657b038d2750c9b08cee249`
+and validator `sha256:2e6ad8334c04b615971f2456f4efe27c113de38d380fe8fc77145b63b1618c43`.
+For each attempt the coordinator removed **only this project's** previous
+volumes, started a fresh database and identical packaged API, and warmed it
+with an 11-candidate run before measuring. The one-worker case had a
+three-CPU/1,536-MiB worker allowance; the three-worker case had three
+one-CPU/512-MiB allowances. API and database limits were unchanged. All
+measured workloads used the same first 120 final BTCUSDT 5m candles (Jan 1,
+00:00–09:55 UTC, dataset hash
+`a9020653a1a21d8b8b4cfadd12b4a8061884b20cbf3880d2d595b911ec8e3c45`),
+fixed seed and pinned strategy definitions. One run executes candidates
+sequentially; two runs admit **independent** runs concurrently. The 11- and
+100-candidate scenarios use three versions per strategy. Every line below
+contains three **fresh-stack** measured trials, not three reads of one run.
+
+| Candidates/run | Runs | Workers | End-to-end seconds ×3 | Median unique persisted/s | Chart read p95 seconds ×3 |
+|---:|---:|---:|---|---:|---|
+| 11 | 1 | 1 | 2.553, 3.438, 3.495 | 3.200 | 0.097, 0.126, 0.171 |
+| 11 | 1 | 3 | 6.310, 3.274, 5.433 | 2.025 | 0.129, 0.161, 0.147 |
+| 11 | 2 | 1 | 5.529, 4.556, 5.342 | 4.118 | 0.095, 0.095, 0.083 |
+| 11 | 2 | 3 | 8.204, 9.350, 7.092 | 2.682 | 0.162, 0.164, 0.105 |
+| 100 | 1 | 1 | 26.463, 32.469, 23.772 | 3.779 | 0.122, 0.288, 0.093 |
+| 100 | 1 | 3 | 32.037, 38.619, 27.984 | 3.121 | 0.151, 0.393, 0.130 |
+| 100 | 2 | 1 | 58.398, 52.306, 48.260 | 3.824 | 0.170, 0.128, 0.100 |
+| 100 | 2 | 3 | 35.048, 38.761, 38.158 | 5.241 | 0.152, 0.195, 0.156 |
+
+All 24 measured runs completed: per trial
+`requested = jobs = succeeded = unique = 11, 22, 100 or 200`, respectively,
+with zero failed/remaining jobs and zero recorded read errors. A separate
+first three-worker warm-up yielded one leaderboard **503** while workers
+were active. It was rejected, not counted as a measured trial; a subsequent
+fresh-stack retry completed. The recorded 503 is a failure observation,
+not a successful read sample. The coordinator records sampled chart/rank
+latencies, oldest-ready ages, active database waiting-backend counts,
+`docker stats` CPU/cgroup memory and process `VmHWM` for each trial. Across
+the 100-candidate one-run trials the *sampled* peak of an individual
+worker's cgroup ranged from 106.6–114.2 MiB (one worker) and
+109.3–111.5 MiB (three workers); for two runs these ranges were
+99.2–112.7 and 108.7–109.3 MiB. `docker stats` snapshots are neither
+summed simultaneous container peaks nor process high-water marks; raw
+resource samples and individual `VmHWM` values must be inspected separately.
+Sampled database waiting-backend seconds ranged from 0–9.50 per trial
+and at most one lock-waiting backend was sampled. These estimates are
+not exact query wait durations or evidence that PostgreSQL dominates.
+The 100-candidate two-run median improved with three workers, but
+single-run results and 11-candidate two-run results did not. Do not
+extrapolate the short trials to 100,000 backtests/day. Generator-only
+throughput remains the separate **synthetic** 10,000-item figure above;
+those candidates were not persisted or evaluated.
+
+### Packaged historical API under standalone backtests
+
+On the same isolated packaged API after a completed historical search,
+`pre_v2_latency.py` issued 40 chart and 40 leaderboard reads in each
+of three idle trials, then repeated those reads concurrently with 40
+standalone nonpersisting historical 5m backtests in each of three loaded
+trials. Client timeout was 15 seconds per request. All six trials had
+the expected 40/40 read samples, all loaded trials had 40 backtest
+samples, and none recorded an HTTP or transport failure:
+
+| Mode | Chart read p95 seconds ×3 | Rank read p95 seconds ×3 | Backtest p95 seconds ×3 |
+|---|---|---|---|
+| Idle | 0.239, 0.178, 0.162 | 0.181, 0.173, 0.165 | No backtests |
+| Standalone backtests | 0.254, 0.232, 0.227 | 0.203, 0.255, 0.278 | 0.250, 0.201, 0.224 |
+
+These are local client→packaged-API response times for the same seeded
+120-candle archived range, not browser render or external exchange
+latencies. The separate 1m recorded-final WebSocket fixture is necessary
+for the live-ingest path; its source-file append is **not** Binance close.
+
+On a fresh disposable packaged stack, the unchanged recorded **synthetic
+1m** source appended six finals to its private feed and observed the
+subscribed WebSocket on the same monotonic clock, with an eight-second
+receipt timeout per candle. Idle append→receipt durations were
+`0.0836/0.0550/0.0735` seconds; loaded durations were
+`0.0961/0.1713/0.0610` seconds. Each loaded trial made 40 successful
+standalone backtest requests and all three receipts overlapped the
+backtest task. The raw result includes UTC source-append and receipt
+timestamps, all six candle keys and the per-trial overlap flags.
+The three loaded measurements were under the five-second publication
+threshold **for this recorded fixture**; no exchange close, external
+clock offset, network disconnection or 5m historical live ingest was
+measured.
+
+### Censored historical 1,000-candidate attempts
+
+The original historical matrix used a 360-second observation deadline for
+one run and 900 seconds for two runs. These are observer deadlines, not
+product duration-limit settings. At the deadline the observer requests
+pause, waits two seconds and reads back counts; elapsed times below include
+that readback. Preserve these attempts separately from any longer-deadline
+completed comparison:
+
+| Workers | Independent runs | Trial | Unique persisted / requested | Elapsed seconds | Observation |
+|---:|---:|---:|---:|---:|---|
+| 1 | 1 | 1 | 913 / 1,000 | 362.7 | Censored |
+| 1 | 1 | 2 | 957 / 1,000 | 362.6 | Censored |
+| 1 | 1 | 3 | 976 / 1,000 | 362.9 | Censored |
+| 3 | 1 | 1 | 908 / 1,000 | 362.7 | Censored |
+| 3 | 1 | 2 | 853 / 1,000 | 362.5 | Censored |
+| 3 | 1 | 3 | 888 / 1,000 | 362.7 | Censored |
+| 1 | 2 | 1 | 1,783 / 2,000 | 902.7 | Censored |
+| 1 | 2 | 2 | 1,678 / 2,000 | 902.7 | Censored |
+
+No request errors were recorded in these eight measured attempts. They
+are not eight completed workloads: unscheduled candidates must not be
+counted as failures or successful evaluations. The original background
+shell handle later reported `Shell.NotFoundError`; a read-only inspection
+initially found the second two-run validator still active, so it was left
+alone. At the next reconciliation neither the coordinator nor its scoped
+containers was running. No measured output exists for one-worker/two-run
+trial 3 or the three three-worker/two-run trials; these four are **not
+observed**, not completed or timed-out measurements.
+
+The slowest recorded rates were approximately 853/362.5 = 2.35
+persisted/s for one run and 1,678/902.7 = 1.86 persisted/s for two runs.
+A separate matched follow-up therefore uses 600 seconds for both
+single-run worker counts and 1,350 seconds for both two-run worker counts,
+with exactly three trials per combination. These bounds allow headroom
+above the observed approximately 425- and 1,076-second linear completion
+estimates; they are not a guarantee that completion will occur. Original
+censored files remain untouched and longer-deadline output is retained
+separately. The follow-up uses the same pre-V2 images and revision
+`24b07a76ac09096031e8c25422289b9f6378e507`, not the subsequently merged
+#77 implementation at `ec9166a6c9b87479286dd907f0698f8b22247cd6`.
+
+The longer-deadline single-run follow-up completed all six workloads:
+one-worker durations were `497.61/398.13/382.51` seconds and three-worker
+durations were `416.96/438.94/433.92` seconds. Each trial persisted exactly
+1,000 unique successful results with zero failed or remaining candidate
+jobs and no recorded request or resource-monitor errors. Median throughput
+was approximately 2.512 versus 2.305 persisted experiments/second:
+additional workers did not improve this sequential single-run workload.
+
+All three one-worker/two-run follow-ups still missed the 1,350-second
+observation deadline, persisting `1,919/1,814/1,746` of 2,000 in
+`1352.95/1352.53/1352.84` seconds. Each recorded zero failed candidate
+jobs and no request/resource-monitor errors. Their queued/running
+candidate counts at readback were `0/1/0`; the rest of the requested
+candidates had not yet produced a result. These are three retained
+**failed completion attempts**, not a completed-comparison median. Do
+not report the saved fraction as full completion or silently raise
+deadlines again to obtain a favorable capacity claim.
+
+The three-worker/two-run follow-up completed all 2,000 unique successful
+experiments in `1130.60/902.17/936.55` seconds, with zero failed/remaining
+candidate jobs and no request or resource-monitor errors. Its completed
+median was 2.135 persisted experiments/second. Because all three
+one-worker counterparts are censored, **there is no completed matched
+two-run speedup percentage**. The evidence supports completion within
+this bound for three workers on this host, not a general throughput
+promise. No further deadline extensions were attempted.
+
+| Workers | Runs | Chart read p95 seconds ×3 | Chart/rank sample count per trial | Max sampled individual-worker CPU percent ×3 | Max individual-worker process VmHWM MiB ×3 |
+|---:|---:|---|---|---|---|
+| 1 | 1 | 0.186, 0.131, 0.109 | 606, 528, 515 | 110.39, 106.16, 104.74 | 67.65, 67.63, 66.91 |
+| 3 | 1 | 0.132, 0.138, 0.127 | 543, 567, 564 | 105.83, 92.53, 112.01 | 63.48, 67.92, 67.76 |
+| 1 | 2 (censored) | 0.189, 0.199, 0.239 | 1509, 1469, 1435 | 145.41, 133.00, 145.46 | 71.91, 71.25, 70.62 |
+| 3 | 2 | 0.222, 0.147, 0.153 | 1215, 1066, 1092 | 99.42, 95.60, 84.85 | 66.77, 68.89, 71.98 |
+
+Each row retains every per-container sample, not just these maxima.
+Docker CPU percentages can exceed 100% when a container uses more than
+one CPU; a maximum individual worker is not aggregate utilization.
+`VmHWM` includes interpreter startup and warm-up, unlike a sampled cgroup
+peak. Sampled active waiting-backend seconds were
+`58.50/48.45/68.51` for the censored one-worker/two-run trials and
+`687.48/530.39/571.76` for the completed three-worker/two-run trials.
+These occupancy estimates include active I/O/client waits, may miss short
+events and do not isolate a query or prove a root bottleneck. More
+workers were not a universal improvement: source sequencing, repeated
+history access, simulation and synchronous persistence/ranking remain
+candidate costs, not a diagnosed SQL-only fault. Product optimization
+belongs in a separate approved change.
+
+### Longer historical standalone workload and browser
+
+With search load stopped, a fresh disposable database was seeded with the
+first 1,440 archived 5m candles. The same API probe retained three idle
+and three loaded trials, 40 chart reads and 40 rank reads per trial,
+plus 40 nonpersisting standalone backtests per loaded trial over all
+1,440 candles. No request failures were recorded; request timeout was
+15 seconds. Chart p95 seconds were idle `0.2875/0.2789/0.2794` and
+loaded `0.6154/0.4645/0.5632`; rank p95s were idle
+`0.1685/0.1491/0.1417` and loaded `0.4247/0.4477/0.4981`.
+Loaded backtest p95s were `0.5552/0.5054/0.5574` seconds.
+
+The unchanged production web build was served by `web/server.mjs` at
+loopback port 15174, proxying the original packaged API at port 18065.
+In the Chromium tab only, `Date.now` was pinned to Jan 6, 2026 00:00 UTC,
+so Chart 1's normal 100-candle request selected archived prices. Switching
+Chart 1 from 15m to 5m settled with visible canvases, no chart error/loading
+message and two animation frames in idle
+`443.4/209.4/164.4` ms and loaded `192.2/155.1/360.5` ms.
+Browser candle Resource Timing durations were idle
+`324.5/151.6/105.0` ms and loaded `147.3/111.7/314.8` ms.
+All three loaded observations overlapped 40 serial real standalone
+backtests over the 1,440-candle archived range; all 120 requests succeeded.
+The interaction deadline was 10 seconds, request timeout 15 seconds.
+Other default chart contexts were not seeded. Raw method and six samples:
+[`issue64-historical-browser.json`](evidence/issue64-historical-browser.json).
+This is not an instrumented pixel-paint timestamp, exchange latency,
+proof of general event-loop isolation, or a concurrent browser/search
+measurement. The simultaneous search measurements above are API chart
+reads, not browser paints.
+
+**Acceptance limitations:** 2.7 remains unchecked: the 1,000-candidate
+two-run one-worker side has no complete matched repetitions; database
+waits are sampled occupancy, not exact query durations; and browser
+observations overlapped standalone backtests, not durable search.
+2.8's historical trace and API/browser samples are retained, but
+final-candle samples remain the explicitly synthetic 1m recorded source
+with a 120-candle standalone workload, not historical long-range load or
+an external 5m exchange-close measurement. Its named exact-head checks
+are also required before checking it. These gaps are not silently
+waived by passing regression tests.
+
+### Retained evidence and provenance
+
+The sealed pre-V2 bundle
+[`issue64-historical-raw.tar.gz`](evidence/issue64-historical-raw.tar.gz)
+has SHA-256
+`db86c76c276fe22bf327a8ebc3d11f41abde63230557c804c020877a8b664f97`.
+It retains 159 measurement/index/manifest/log files plus the benchmark
+Python sources and a manifest of their hashes, original image IDs,
+base revision and limitations. Raw market ZIPs/CSVs and the disposable
+credential file are excluded. The initial bootstrap failure occurred
+before measurement: PostgreSQL's transient initialization server briefly
+satisfied readiness before the TCP server restarted, and `db-bootstrap`
+received `the database system is starting up`. The first follow-up log
+is retained; one fresh-stack retry ran the twelve measured attempts.
+No product readiness or timeout behavior was modified.
+
+Reproduce a fresh-stack archived search trial from the repository root
+using the existing disposable environment file and the downloaded three
+archives with their `.CHECKSUM` files:
+
+```powershell
+$archive = Join-Path $env:LOCALAPPDATA 'Temp\opencode\issue64-historical-20261227'
+python -c "from pathlib import Path;from scripts.pre_v2_followup import measure;import sys;r=Path(sys.argv[1]);e=r/'reproduction';e.mkdir(exist_ok=True);measure(r/'disposable.env',e,3,2,1000,1350,1,r,120)" $archive
+```
+
+This command resets only Compose project `csl64-pre-v2-20261226` and its
+volumes; never run it alongside another trial of that project. Create
+fresh nonproduction credentials locally as described above. Reproduction
+after integrating a newer `main` must use the original pinned images
+or check out the original product revision with these retained benchmark
+sources; it is not automatically the same pre-V2 experiment.
+
+### Integrated-branch local validation
+
+After sealing the pre-V2 bundle, the branch merged main at
+`ec9166a6c9b87479286dd907f0698f8b22247cd6` without conflicts.
+Subsequent validation checks the integrated source tree, not the runtime
+used for the measurements. Strict OpenSpec validation passed all 8
+current specs and 16 active changes. Before integration, the targeted
+benchmark suite passed 15 tests, Ruff check/format passed and Mypy passed
+67 source files; those results are not a substitute for integrated checks.
+
+The first integrated Docker web build failed: Vitest reported **90 passed,
+32 failed, one unhandled worker-start error**, and only 122 of the expected
+124 tests were reported because `marketData.test.ts` could not start its
+fork worker. The build ran concurrently with other local validation.
+This is a failed local gate, not a waived timeout or a passing build.
+Tests, assertions, worker settings and timeouts were not modified.
+The branch and merged main have the identical Git web tree
+`698ba350e465b0063969c709421f4dfc8bd1a400`; the failed build included
+timeout and assertion failures across App, Backtest, ChartPanel, Discovery
+and News tests. An unchanged tree establishes no introduced frontend diff,
+not a passing baseline or a diagnosed unique scheduler cause.
+
+The sequential Windows-host commands `npm run lint`, `format:check`,
+`typecheck`, `test` and `build` all passed, including **124/124 tests**.
+The subsequent isolated Docker web build still failed: **92 passed,
+25 failed, one worker error**, with only 117 of 124 tests reported.
+No third Docker retry or test-setting change was made. The different
+environments' outcomes are retained separately; the host success does
+not turn the Docker build green.
+
+The integrated full backend unit suite initially reported **283 passed,
+6 failed** during overlapping validation: five subprocess/child-readiness
+timeouts and one unexpected trace error-reason assertion. The eight
+trace error-reason cases passed alone, then the full sequential rerun
+passed **289/289** in 83.09 seconds without test or source changes.
+The precise cause of the first trace mismatch is not established.
+Integrated Mypy passed 71 source files; Ruff check/format passed 117 files;
+both import-boundary contracts passed. Markdown links passed in all 185
+files. The first security command reached its 600-second shell bound;
+the still-running scanner was observed to exit 1, so it is **not** a
+passing security check. A same-policy diagnostic scan retains its own
+output separately. Integration and exact-head Actions evidence are not
+yet established for this batch.
+The subsequent same-policy security diagnostic completed with **exit 0**,
+reporting zero qualifying vulnerabilities in `backend/uv.lock` and
+`web/package-lock.json`, without exclusions or policy changes. This
+successful scan is distinct from the earlier timed-shell/exit-1 attempt.
+The separate
+[`validation log bundle`](evidence/issue64-historical-validation-raw.tar.gz)
+(SHA-256 `c98e5ffd901313d64fc5a148cc330ee207c7003df2d0182cf8307c3dcd6a2814`)
+retains both failed Docker web build logs, the successful host web and
+isolated unit logs, the security diagnostic output, the disposable
+validation overlay and their manifest. It contains no credential file.
+
+### PR #89 CI and marker-test synchronization
+
+[Analyze Code run 52086148691](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/52086148691)
+on head `b4ad67a626030f76c026302f2020cb4084b10878` passed spec, lint,
+unit, integration, build and docs, but failed web (**123 passed, 1 failed**).
+The optional `build-and-publish` job was skipped. The failing assertion
+in `ChartPanel.trace.test.tsx` expected historical signal/entry/exit markers
+but read an empty marker array immediately after the historical-window
+region appeared. The same failure reproduced locally on focused
+repetition 3 before the fix.
+
+The region is rendered from loaded page state; marker application occurs
+in a separate React effect. Waiting for the region alone does not await
+that imperative effect. The test now waits for its unchanged complete
+marker assertion using the existing Testing Library `waitFor` default,
+matching the selected-execution assertion later in the same test.
+No product behavior, marker expectation, timeout or runner setting changed.
+Afterward, ten full trace-file repetitions passed (8 tests each), then
+the full host web suite passed 124/124 with lint, formatting and TypeScript.
+This test-only synchronization fix requires its own new exact-head CI run;
+the previous six passing jobs do not establish a green run for the new head.

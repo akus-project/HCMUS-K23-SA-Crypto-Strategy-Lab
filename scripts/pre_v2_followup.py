@@ -145,7 +145,15 @@ def process_highwater(names: list[str]) -> dict[str, int | None]:
 
 
 def measure(
-    env_file: Path, evidence: Path, workers: int, runs: int, count: int, deadline: int, trial: int
+    env_file: Path,
+    evidence: Path,
+    workers: int,
+    runs: int,
+    count: int,
+    deadline: int,
+    trial: int,
+    archive_dir: Path | None = None,
+    candle_count: int = 120,
 ) -> dict[str, object]:
     # The project name is fixed so this can never remove unrelated stacks.
     compose = [*COMPOSE[:4], "--env-file", str(env_file), *COMPOSE[4:]]
@@ -177,6 +185,19 @@ def measure(
     )
 
     def validator(candidate_count: int, output: str, duration: int, run_count: int) -> None:
+        archive_args = (
+            [
+                "--volume",
+                f"{archive_dir.resolve()}:/archive:ro",
+            ]
+            if archive_dir is not None
+            else []
+        )
+        dataset_args = (
+            ["--archive-dir", "/archive", "--candle-count", str(candle_count)]
+            if archive_dir is not None
+            else []
+        )
         run(
             [
                 *compose,
@@ -187,6 +208,7 @@ def measure(
                 "--no-deps",
                 "--volume",
                 f"{evidence.resolve()}:/evidence",
+                *archive_args,
                 "validator",
                 "/app/.venv/bin/python",
                 "/workspace/scripts/pre_v2_search.py",
@@ -199,6 +221,7 @@ def measure(
                 "1",
                 "--deadline-seconds",
                 str(duration),
+                *dataset_args,
                 "--out",
                 f"/evidence/{output}",
             ]
@@ -230,7 +253,11 @@ def measure(
         ["api-1", *[f"worker-{index}" for index in range(1, workers + 1)]]
     )
     result: dict[str, object] = {
-        "source": "synthetic deterministic fixture, not historical or live market data",
+        "source": (
+            "pinned Binance Vision BTCUSDT 5m final prefix, not live market data"
+            if archive_dir is not None
+            else "synthetic deterministic fixture, not historical or live market data"
+        ),
         "workers": workers,
         "independent_runs": runs,
         "candidates_per_run": count,
@@ -259,15 +286,27 @@ def main() -> None:
     )
     parser.add_argument("--trials", type=int, default=3)
     parser.add_argument("--runs", type=int, nargs="+", choices=(1, 2), default=[1, 2])
+    parser.add_argument("--archive-dir", type=Path)
+    parser.add_argument("--candle-count", type=int, default=120)
     args = parser.parse_args()
     if args.trials < 1:
         parser.error("at least one trial required")
+    if args.candle_count < 1 or (args.archive_dir is None and args.candle_count != 120):
+        parser.error("candle count requires a historical archive")
     args.evidence.mkdir(parents=True, exist_ok=True)
     try:
         for workers, runs, count, deadline in selected_scenarios(args.candidates, args.runs):
             for trial in range(1, args.trials + 1):
                 result = measure(
-                    args.env_file, args.evidence, workers, runs, count, deadline, trial
+                    args.env_file,
+                    args.evidence,
+                    workers,
+                    runs,
+                    count,
+                    deadline,
+                    trial,
+                    args.archive_dir,
+                    args.candle_count,
                 )
                 search = result["search"]
                 assert isinstance(search, dict)

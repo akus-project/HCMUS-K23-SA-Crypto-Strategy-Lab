@@ -14,6 +14,24 @@ Extend existing tests only where evidence is missing. Use independently derived 
 
 Follow P1.3 for equal workload comparisons, at least three trials and separate generator versus persisted evaluation results. Use the existing architecture hub, README, runbook and linked issue for evidence. A synthetic throughput number alone cannot demonstrate durable completion. No new product files, dependencies, APIs, workflow changes or schema. Replace only stale claims and remove temporary probes.
 
+For the historical 2.7–2.8 follow-up, reuse `backend/src/lab/market/archive.py`
+for pinned official Binance normalization and the existing
+`scripts/pre_v2_{baseline,followup,search,latency,final_candle}.py` drivers.
+Keep the synthetic generator-only and recorded-final-source probes separate
+from historical prices. Extend only benchmark inputs and failure recording;
+do not add a second archive normalizer or change runtime code. A
+`scripts/__init__.py` package marker permits shared typed benchmark imports
+in both direct-script and test execution. No dependencies, product APIs or
+configuration surfaces are added. Retain raw measured/censored attempts,
+source/image/dataset hashes and observer deadlines, excluding credentials
+and raw market archives. Rejected alternative: rebuilding against #77
+before historical measurement, which would confound pre-V2 evidence.
+Seal the original-revision evidence before merging current main for branch
+regression validation. Complete-workload claims require completed matched
+trials; a censored result remains incomplete rather than receiving an
+extrapolated completion time. No replacement benchmark implementation is
+introduced and no product code is deleted.
+
 Review the existing workspaces against `docs/design/mockups/crypto-strategy-lab-v0.2.html`, the Light/Dark tokens in `docs/design/coinbase-design.md` and `docs/design/approvals.md`. Material UI changes require a new approved mockup.
 
 ## Risks / Trade-offs

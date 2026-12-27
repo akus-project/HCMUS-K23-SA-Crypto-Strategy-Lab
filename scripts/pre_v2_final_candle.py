@@ -11,12 +11,12 @@ from pathlib import Path
 from time import monotonic
 
 import httpx
-from pre_v2_baseline import START, history
 from psycopg import connect as pg_connect
 from websockets.asyncio.client import ClientConnection
 from websockets.asyncio.client import connect as ws_connect
 
 from lab.market.persistence import CandleRepository
+from scripts.pre_v2_baseline import START, history
 
 FEED = Path("/benchmark/feed/candles.jsonl")
 
