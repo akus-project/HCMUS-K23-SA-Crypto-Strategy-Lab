@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, cast
 from uuid import UUID, uuid4
 
 from psycopg import AsyncConnection
-from psycopg.types.json import Json
+from psycopg.types.json import Json, Jsonb
 
 from lab.config import search_global_active_evaluations
 
@@ -255,7 +255,29 @@ class PostgresJobQueue:
         row = await cursor.fetchone()
         if row is None:
             raise KeyError(f"unknown search run: {run_id}")
-        return dict(zip(names, row, strict=True))
+        run = dict(zip(names, row, strict=True))
+        if run["parallel_window"] is None:
+            run["reserved"] = run["next_candidate_index"] + (
+                1 if run["current_candidate_index"] is not None else 0
+            )
+            run["evaluated"] = run["tested"]
+            run["discarded"] = 0
+        else:
+            cursor = await self._connection.execute(
+                """
+                SELECT count(*) FILTER (WHERE evaluated_at IS NOT NULL),
+                       count(*) FILTER (WHERE state = 'discarded')
+                FROM jobs WHERE run_id = %s AND job_class = 'candidate_evaluation'
+                """,
+                (run_id,),
+            )
+            counts = await cursor.fetchone()
+            assert counts is not None
+            run["reserved"] = run["next_reserved_index"]
+            run["evaluated"], run["discarded"] = counts
+        run["accepted"] = run["tested"]
+        run["failed"] = run["failure_count"]
+        return run
 
     async def request_pause(self, run_id: UUID, *, now: datetime | None = None) -> str:
         now = now or datetime.now(UTC)
@@ -314,7 +336,9 @@ class PostgresJobQueue:
             await self._connection.execute(
                 """
                 UPDATE search_runs SET state = 'running',
-                    active_since = CASE WHEN started_at IS NOT NULL THEN %s END
+                    active_since = CASE WHEN started_at IS NOT NULL THEN %s END,
+                    run_generation = run_generation + CASE
+                        WHEN parallel_window IS NOT NULL THEN 1 ELSE 0 END
                 WHERE id = %s
                 """,
                 (resumed_at, run_id),
@@ -372,7 +396,10 @@ class PostgresJobQueue:
                     now=claimed_at
                 )
             cursor = await self._connection.execute(
-                "SELECT last_job_class, last_run_id FROM queue_dispatch_state WHERE id = 1 FOR UPDATE"
+                """
+                SELECT last_job_class, last_run_id
+                FROM queue_dispatch_state WHERE id = 1 FOR UPDATE
+                """
             )
             row = await cursor.fetchone()
             if row is None:
@@ -400,6 +427,7 @@ class PostgresJobQueue:
                         (job_class,),
                     )
                     return trace_job
+                parallel_capacity = True
                 if job_class == "candidate_evaluation":
                     cursor = await self._connection.execute(
                         """
@@ -409,8 +437,9 @@ class PostgresJobQueue:
                         """,
                         (claimed_at,),
                     )
-                    if (await cursor.fetchone())[0] >= search_global_active_evaluations():
-                        continue
+                    active = await cursor.fetchone()
+                    assert active is not None
+                    parallel_capacity = active[0] < search_global_active_evaluations()
                 cursor = await self._connection.execute(
                     """
                     SELECT job.id, job.run_id, job.job_class, job.candidate_index, job.payload,
@@ -420,6 +449,8 @@ class PostgresJobQueue:
                     FROM jobs AS job JOIN search_runs AS run ON run.id = job.run_id
                     WHERE job.job_class = %s AND job.state = 'queued' AND job.run_after <= %s
                       AND (%s::uuid IS NULL OR job.run_id = %s::uuid)
+                      AND (job.job_class <> 'candidate_evaluation'
+                           OR run.parallel_window IS NULL OR %s::boolean)
                       AND (
                         (job.job_class = 'search_step' AND run.state IN ('queued', 'running'))
                         OR (job.job_class = 'candidate_evaluation' AND run.state = 'running')
@@ -436,7 +467,7 @@ class PostgresJobQueue:
                     FOR UPDATE OF job, run SKIP LOCKED
                     LIMIT 1
                     """,
-                    (job_class, claimed_at, run_id, run_id, last_run_id),
+                    (job_class, claimed_at, run_id, run_id, parallel_capacity, last_run_id),
                 )
                 job_row = await cursor.fetchone()
                 if job_row is None:
@@ -607,6 +638,48 @@ class PostgresJobQueue:
                 await self._enqueue_step_if_absent(run_id, completed_at)
             return True
 
+    async def stage_parallel_candidate(
+        self,
+        job: Job,
+        *,
+        worker_id: str,
+        outcome: Mapping[str, object],
+        now: datetime,
+    ) -> bool:
+        async with self._connection.transaction():
+            cursor = await self._connection.execute(
+                "SELECT state, run_generation FROM search_runs WHERE id = %s FOR UPDATE",
+                (job.run_id,),
+            )
+            run = await cursor.fetchone()
+            if run is None or run[0] not in ("running", "pause_requested"):
+                return False
+            cursor = await self._connection.execute(
+                """
+                UPDATE jobs SET state = 'succeeded', outcome = %s, evaluated_at = %s,
+                    completed_at = %s, lock_owner = NULL, lease_expires_at = NULL
+                WHERE id = %s AND run_id = %s AND candidate_index = %s
+                  AND state = 'running' AND lock_owner = %s AND lease_expires_at > %s
+                  AND lease_generation = %s
+                """,
+                (
+                    Jsonb(dict(outcome)),
+                    now,
+                    now,
+                    job.id,
+                    job.run_id,
+                    job.candidate_index,
+                    worker_id,
+                    now,
+                    run[1],
+                ),
+            )
+            if cursor.rowcount != 1:
+                return False
+            if run[0] == "running":
+                await self._enqueue_step_if_absent(job.run_id, now)
+            return True
+
     async def retry(
         self,
         job_id: UUID,
@@ -767,6 +840,12 @@ class PostgresJobQueue:
             (now, run_id, run_id),
         )
         for job_id, job_run_id, job_class, attempts in await cursor.fetchall():
+            cursor = await self._connection.execute(
+                "SELECT id FROM search_runs WHERE id = %s FOR UPDATE SKIP LOCKED",
+                (job_run_id,),
+            )
+            if await cursor.fetchone() is None:
+                continue
             if attempts >= MAX_ATTEMPTS:
                 await self._connection.execute(
                     """
