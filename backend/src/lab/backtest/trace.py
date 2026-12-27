@@ -35,6 +35,9 @@ _REPLAY_COMPATIBLE_FINGERPRINT = "1a100d2a66376482f94621d3bad831375e06fbc2aeb89d
 _PREFIX_VIEW_COMPATIBLE_FINGERPRINT = (
     "1e2996d8efe3990b8138c4e7f1c2ec53aaa18b82a22598cc15c07a159e72a7ea"
 )
+_DECLARED_INDICATORS_COMPATIBLE_FINGERPRINT = (
+    "b253cfc798a0feaf38ea89a870de9739ccf2a0fea33230216f2444fea81d17c6"
+)
 _REPLAY_COMPATIBLE_FILES = (
     "backtest/engine.py",
     "backtest/indicators.py",
@@ -129,6 +132,7 @@ def _verify_engine_provenance(inputs: ExperimentInput) -> None:
         compatible = _replay_compatibility_fingerprint() in (
             _REPLAY_COMPATIBLE_FINGERPRINT,
             _PREFIX_VIEW_COMPATIBLE_FINGERPRINT,
+            _DECLARED_INDICATORS_COMPATIBLE_FINGERPRINT,
         )
     except OSError:
         compatible = False
