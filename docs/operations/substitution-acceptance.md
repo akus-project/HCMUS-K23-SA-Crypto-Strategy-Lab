@@ -224,8 +224,31 @@ Logs are `host-ci.log`, `host-lint.log`, `host-format-check.log`,
 Install reported one low-severity vulnerability; the build reported a
 chunk-size warning. Neither prompted a dependency or configuration change.
 
+## Tracking-head CI and poll-test synchronization
+
+At tracking head `7a1e43a6b9f08ad2e1d8283b5a018521252dd86c`,
+[Analyze Code run 52096559386](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/52096559386)
+passed six required jobs and failed `integration` in the Docker web build:
+123/124 web tests passed. The unchanged `Backtest.test.tsx` stale-poll test
+could not find Resume after the streamed `running` response completed; the
+failure was not in PostgreSQL. Rendering Resume does not itself establish
+that the polling effect has disposed its pending request. The test now waits
+for every observed poll request's abort signal before completing the stream;
+it retains both Resume and paused assertions and makes no product edit.
+
+Before this synchronization, eight isolated host runs and a full 124/124
+host suite passed, while a local unchanged Docker build failed 122/124 on
+`App.test.tsx`'s five-second deadline and `server.test.mjs`'s seven-second
+elapsed bound. After synchronization, six isolated runs and sequential host
+lint, format, typecheck, 124/124 tests and build passed. The local Docker
+build still failed 123/124 on the unchanged `server.test.mjs` elapsed bound
+(7,749 ms against 7,000 ms). Neither deadline nor test concurrency was
+changed. Passing exact-head CI for the fix commit remains necessary.
+GitHub issue #64 was restored to main's 7/15 checklist pending merge;
+this branch's task tracker still records the first passing seven-job run.
+
 The focused suite, Docker backend gates, OpenSpec validation, docs link check
 and scoped browser payload observation passed. The packaged Docker web build
 failed locally; do not report that gate as passing. Exact-head CI for the
-tracking commit is pending. This report does not establish tasks 2.7–2.8,
+test-synchronization commit is pending. This report does not establish tasks 2.7–2.8,
 an independent operator rehearsal, issue closure or release readiness.
