@@ -750,15 +750,15 @@ proof of general event-loop isolation, or a concurrent browser/search
 measurement. The simultaneous search measurements above are API chart
 reads, not browser paints.
 
-**Acceptance limitations:** 2.7 remains unchecked: the 1,000-candidate
+**Acceptance limitations as of sealed #89:** 2.7 remained unchecked: the 1,000-candidate
 two-run one-worker side has no complete matched repetitions; database
 waits are sampled occupancy, not exact query durations; and browser
 observations overlapped standalone backtests, not durable search.
-2.8's historical trace and API/browser samples are retained, but
+2.8's historical trace and API/browser samples were retained, but
 final-candle samples remain the explicitly synthetic 1m recorded source
 with a 120-candle standalone workload, not historical long-range load or
 an external 5m exchange-close measurement. Its named exact-head checks
-are also required before checking it. These gaps are not silently
+were also required before checking it. These gaps are not silently
 waived by passing regression tests.
 
 ### Retained evidence and provenance
@@ -868,3 +868,174 @@ Afterward, ten full trace-file repetitions passed (8 tests each), then
 the full host web suite passed 124/124 with lint, formatting and TypeScript.
 This test-only synchronization fix requires its own new exact-head CI run;
 the previous six passing jobs do not establish a green run for the new head.
+
+## 2.7–2.8 acceptance crosswalk against the sealed pre-V2 evidence
+
+PR #90 merged the #89 evidence at
+`7c243e5a27876ca8ae1698d8d207117c5f362fbf`. The following
+comparison preserves its measured pre-V2 product revision rather than
+running the subsequently changed product as if it were the baseline.
+The historical source revision is
+`24b07a76ac09096031e8c25422289b9f6378e507`. The sealed 159-file
+archive above was rechecked against **every** manifest member SHA-256 before
+this follow-up; all matched. Its original eight censored 360/900-second
+attempts and three censored one-worker/two-run 1,350-second follow-ups are
+retained, not replaced by completed samples or extrapolated durations.
+
+| Acceptance requirement | Existing measured evidence | Remaining boundary |
+|---|---|---|
+| 2.7 equal 1/3-worker workload, three trials and reconciled success/failure | Historical 11/100 one- and two-run rows above; 1,000 single-run six completions, sealed three-worker/two-run three completions and three new one-worker/two-run completions below, all pinned to the same first 120 archived 5m candles and pre-V2 images. Search JSON records requested, persisted unique, failed and remaining per trial. | Earlier one-worker/two-run 1,350-second attempts remain censored. The completed follow-up used a 2,100-second observation deadline instead of 1,350 seconds and ran on a later fresh stack; this is an observed local comparison, not a causal speedup experiment. |
+| 2.7 resources, queue/DB waits and API/chart latency during durable search | Per-trial Docker CPU/cgroup samples, process `VmHWM`, oldest-ready age, chart/rank p95 and sample counts in the sealed archive; the new browser follow-up below observes three actual chart interactions in each of six fresh-stack 200-candidate searches. | Waiting-backend-seconds are sampled occupancy, not exact per-query wait time. The browser's two-frame observation is not an instrumented pixel-paint timestamp. |
+| 2.7 separate generator-only throughput | 10,000 distinct synthetic generated candidates, three runs and list hash above; zero were simulated, persisted or ranked. | Do not use generated/s as completed evaluation throughput or infer a 100,000/day capacity. |
+| 2.8 increasing-range trace/plain runtime, peak memory and trade parity | 120/720/1,440 archived 5m ranges × two modes × three fresh capped processes, with process RSS samples and identical trade/equity/metric hashes above. | Trace includes definition resolution, validation and re-simulation; sampled 5 ms RSS may miss shorter peaks. |
+| 2.8 packaged API responsiveness idle versus standalone backtests | Historical 120- and 1,440-candle chart/rank reads, 40 reads per route per trial, three idle and three loaded trials, 40 successful standalone backtests per loaded trial; browser chart interactions during long historical standalone load are also recorded above. | Packaged local-client and two-frame browser timings are not exchange latency or a pixel-paint timestamp. |
+| 2.8 final-candle latency idle versus standalone backtests | Recorded synthetic 1m file append→packaged WebSocket receipt, three idle and three loaded trials, 40 successful 120-candle standalone requests per loaded trial; timestamps, eight-second receipt timeout and overlap flags above. | No exchange-close or historical 5m live timing was measured. A longer archived standalone workload during the recorded 1m publication path has not been measured. |
+
+New evidence must retain its own source/script/image hashes, fresh-stack
+inputs, sample counts, observer deadlines, failures and censored outcomes;
+it must not modify the sealed #89 bundle or imply a general speedup.
+
+### Bounded completed historical two-run comparison
+
+To close only the three missing completed one-worker samples, an external
+coordinator reused the unchanged `scripts/pre_v2_followup.py` and
+`scripts/pre_v2_search.py` with pinned #89 API/worker/validator image IDs.
+Each trial used its own Compose project and network, fresh PostgreSQL
+volumes, disposable credentials, the same 11-candidate warm-up, seed,
+strategy versions, first 120 validated archived BTCUSDT 5m candles and
+dataset hash `a9020653a1a21d8b8b4cfadd12b4a8061884b20cbf3880d2d595b911ec8e3c45`.
+The total worker budget stayed at three CPUs and 1,536 MiB, with a
+one-CPU/512-MiB packaged API. The longer **2,100-second observer deadline**
+was chosen after the three 1,350-second censored attempts: those had
+persisted 1,746–1,919 of 2,000 and did not show the remaining tail. The
+longer bound was not applied to the sealed three-worker trials, which
+completed before their 1,350-second deadline. All original censored files
+remain in the #89 bundle; no incomplete attempt was converted to a success.
+
+| Workers | Trial elapsed seconds ×3 | Persisted unique successes / requested each | Chart read p95 ms ×3 (samples) | Sampled peak individual worker CPU % ×3 | Peak individual worker `VmHWM` MiB ×3 |
+|---:|---|---|---|---|---|
+| 1 (new, 2,100 s bound) | 1085.19 / 971.72 / 971.39 | 2,000 / 2,000 ×3 | 142.0 / 110.7 / 111.9 (1,344 / 1,255 / 1,252) | 119.64 / 123.65 / 120.16 | 71.96 / 72.00 / 71.40 |
+| 3 (#89 sealed, 1,350 s bound) | 1130.60 / 902.17 / 936.55 | 2,000 / 2,000 ×3 | 222.3 / 146.7 / 152.7 (1,215 / 1,066 / 1,092) | 99.42 / 95.60 / 84.85 | 66.77 / 68.89 / 71.98 |
+
+Every new and sealed completed trial records `succeeded = unique =
+requested = 2,000`, `failed = remaining = 0`, and no request or resource
+observer errors. New raw resource sample counts are 1,044 / 945 / 942;
+sealed three-worker counts are 1,770 / 1,440 / 1,495. New maximum
+individual-worker sampled cgroup usage was 121.10 / 120.30 / 115.50 MiB,
+versus sealed three-worker 122.50 / 120.20 / 122.20 MiB. These are not
+whole-host peaks; per-container maxima cannot be summed as if simultaneous.
+Both groups' chart and rank read samples are paired one-for-one.
+Sampled waiting-backend occupancy was 45.31 / 51.61 / 41.50 backend-seconds
+for one worker and 687.48 / 530.39 / 571.76 for three, **not** exact SQL
+query wait time or proof of database bottleneck.
+
+Median completed throughput was 2.058 versus 2.135 persisted/s for one
+and three workers respectively (median elapsed 971.72 versus 936.55 s).
+The observed three-worker median was approximately 3.8% higher, but
+these groups ran at different times, with different observer deadlines
+and fresh logical databases rather than byte-identical restored snapshots.
+The sequential single-run median above still favored one worker, and the
+three-worker two-run first trial was slower. No general worker-scaling
+claim, steady-state capacity promise, or speedup from censored attempts
+follows from these six completed observations.
+
+### Browser chart responsiveness during durable search
+
+The follow-up raw [acceptance bundle](evidence/issue64-acceptance-raw.tar.gz)
+(SHA-256 `7a2003f005395c53eb3019e630ef873dcc6382b052bb54f0b02d38907d49af09`,
+39 hashed files, 395,355 bytes) contains the three new one-worker 1,000-candidate
+trial JSON/resource/warm-up files, six separate browser/search
+JSON/resource/warm-up sets, the browser observer JSONs, screenshot,
+external coordinator/observer scripts and their manifest. Its verifier
+checked every member hash on re-extraction; the original sealed #89
+archive remains unchanged. Credential files and market ZIP/CSV sources
+are **not** included. The manifest pins the image IDs, dataset SHA-256,
+benchmark script hashes and served web bundle hashes; only two web
+test files differ between the original product revision and the current
+web tree, not production frontend code.
+
+The unchanged production `web/server.mjs` served a local production Vite
+build via loopback to the original packaged API, which was published only
+on a separate disposable stack's loopback port. The browser's clock was
+pinned to Jan 1, 2026 10:00 UTC to request the normal 100 historical
+BTCUSDT 5m chart candles from the same first-120-candle archived prefix
+as search. Six fresh PostgreSQL projects each warmed 11 candidates then
+ran **two independent 100-candidate durable searches**: three trials
+with one worker, three with three. The same 3 CPU/1,536 MiB total
+worker budget, API limit, seed, versions and dataset hash as the larger
+comparison were used. The search observer deadline was 240 seconds,
+and each chart interaction had a 10-second observation deadline.
+After search candidate completions passed the warm-up's 11, each trial
+switched Chart 1 from 15m to 5m three times, awaited the 5m candle
+HTTP response, visible canvases without a loading/error message and
+two animation frames. The 5m Resource Timing entries were cleared
+before each click; counts of succeeded candidate jobs were read
+before and after each interaction.
+
+| Workers | Trial | Click→two frames ms (three interactions) | Candle resource ms (three interactions) | Completed candidates before→after first / last |
+|---:|---:|---|---|---|
+| 1 | 1 | 332.6 / 249.5 / 190.8 | 52.7 / 124.7 / 63.0 | 45→47 / 49→50 |
+| 1 | 2 | 200.3 / 178.2 / 218.7 | 86.2 / 77.3 / 99.5 | 13→14 / 16→17 |
+| 1 | 3 | 329.6 / 220.4 / 186.8 | 173.7 / 136.6 / 70.0 | 15→16 / 18→18 |
+| 3 | 1 | 295.6 / 158.1 / 421.0 | 185.4 / 69.5 / 317.5 | 14→15 / 16→17 |
+| 3 | 2 | 193.8 / 191.7 / 215.8 | 77.0 / 85.0 / 108.7 | 17→19 / 21→23 |
+| 3 | 3 | 249.8 / 177.7 / 231.1 | 115.5 / 82.4 / 120.4 | 16→18 / 21→23 |
+
+Each of the 18 observed interactions returned 100 historical candles,
+HTTP 200 and visible canvases; none reached its deadline or produced
+an observer error. Each of the six searches completed 200/200 unique
+persisted successful candidate jobs with zero failed/remaining or
+recorded request/resource errors. Some subsecond browser windows saw
+no *new* completion, but all occurred after the warm-up and before
+their durable search completed; candidate counts during observation
+ranged 13–50 out of 211 including the warm-up. These samples show
+browser chart responsiveness **during** a modest durable search, not
+an instrumented paint timestamp under the 1,000-candidate run, an
+exchange latency, or a causal effect of worker count.
+
+To reproduce one browser trial from a checkout with the original
+pre-V2 images, run the following **from the repository root**, on a
+fresh disposable Docker stack (do not point `$out` at retained
+measurements):
+
+```powershell
+$out = Join-Path $env:LOCALAPPDATA 'Temp\opencode\issue64-acceptance-20261227'
+$archive = Join-Path $env:LOCALAPPDATA 'Temp\opencode\issue64-historical-20261227'
+New-Item -ItemType Directory -Force $out | Out-Null
+tar -xzf docs/operations/evidence/issue64-acceptance-raw.tar.gz -C $out
+Copy-Item (Join-Path $out 'drivers\*') $out
+$web = Join-Path $out 'web'
+New-Item -ItemType Directory -Force $web | Out-Null
+Copy-Item web/package.json,web/package-lock.json,web/.prettierignore,web/eslint.config.js,web/index.html,web/server.mjs,web/vite.config.ts,web/tsconfig*.json $web
+Copy-Item web/src (Join-Path $web 'src') -Recurse
+npm --prefix $web ci --offline --no-audit --no-fund
+npm --prefix $web run build
+$secrets = 1..3 | ForEach-Object { [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(24)).ToLowerInvariant() }
+@("DB_ADMIN_PASSWORD=$($secrets[0])","DB_PASSWORD=$($secrets[1])","DB_MIGRATION_PASSWORD=$($secrets[2])","BENCHMARK_WORKER_CPUS=3","BENCHMARK_WORKER_MEMORY=1536m") | Set-Content (Join-Path $out 'disposable.env')
+$env:PYTHONPATH = (Get-Location).Path
+python (Join-Path $out 'browser-search.py') --workers 1 --trials 1
+```
+
+Before the command, verify the three monthly ZIPs **and** their
+`.CHECKSUM` sidecars are present in `$archive`, and check the local
+API/worker/validator image IDs against the acceptance manifest; this
+command does not download or rebuild them. The observer's `--workers`
+and `--trials` selectors create separately named projects and refuse
+to overwrite an existing browser result. The included
+`drivers/remaining-w1.py` records the one-worker 2,100-second
+comparison; it is preserved **for audit only** and was not run
+again for the browser observations. Do not run the default
+hardcoded #89 project coordinator against an existing stack.
+
+For 2.8, the increasing archived trace/plain parity, three idle
+and three loaded historical 120- and 1,440-candle packaged API
+trials, and three idle and three loaded recorded-final 1m
+WebSocket samples with 40 successful standalone backtests per loaded
+trial remain the sealed #89 evidence above. The recorded-final
+probe uses **120 synthetic 1m candles**: the official 5m archive
+cannot supply the contiguous 1m final ingest feed, and no
+long-range historical standalone workload ran concurrently with
+that final-candle probe. No exchange-close, external clock or
+live-stream final-candle latency is claimed. This limitation
+does not change the separate observed packaged API responses
+under the long archived standalone workload.
