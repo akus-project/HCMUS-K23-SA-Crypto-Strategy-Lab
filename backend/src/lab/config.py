@@ -14,6 +14,28 @@ class ConfigurationError(ValueError):
     """Raised when a required runtime setting is absent or invalid."""
 
 
+def _bounded_search_setting(name: str, *, maximum: int, default: int | None) -> int | None:
+    raw = os.environ.get(name)
+    if raw is None or not raw.strip():
+        return default
+    if not raw.isdecimal():
+        raise ConfigurationError(f"{name} must be an integer between 1 and {maximum}")
+    value = int(raw)
+    if not 1 <= value <= maximum:
+        raise ConfigurationError(f"{name} must be an integer between 1 and {maximum}")
+    return value
+
+
+def search_candidate_window() -> int | None:
+    return _bounded_search_setting("SEARCH_CANDIDATE_WINDOW", maximum=4, default=None)
+
+
+def search_global_active_evaluations() -> int:
+    value = _bounded_search_setting("SEARCH_GLOBAL_ACTIVE_EVALUATIONS", maximum=8, default=8)
+    assert value is not None
+    return value
+
+
 def database_url() -> str:
     """Return the configured database URL without exposing credentials in errors."""
     value = os.environ.get("DATABASE_URL", "").strip()

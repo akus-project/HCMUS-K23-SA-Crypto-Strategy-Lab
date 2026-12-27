@@ -921,6 +921,1014 @@ async def test_concurrent_dispatch_is_unique_and_round_robin() -> None:
 
 
 @pytest.mark.asyncio
+async def test_parallel_reservation_is_bounded_and_shared_between_two_runs() -> None:
+    run_ids = (uuid4(), uuid4())
+    registry, strategy_definitions = definitions()
+    async with await AsyncConnection.connect(
+        os.environ["DATABASE_URL"], autocommit=True
+    ) as connection:
+        for definition in strategy_definitions:
+            await StrategyDefinitionRepository(connection).add(definition)
+        queue = PostgresJobQueue(connection)
+        try:
+            for run_id in run_ids:
+                await queue.create_run(
+                    run_id=run_id,
+                    seed=17,
+                    inputs=search_inputs(strategy_definitions),
+                    limits={"max_candidates": 8},
+                    parallel_window=4,
+                )
+                await queue.enqueue(run_id, "search_step", {}, run_after=CONTROLLED_NOW)
+                step = await queue.claim_next("coordinator", now=CONTROLLED_NOW, run_id=run_id)
+                assert step is not None and step.job_class == "search_step"
+                assert await SearchOrchestrator(connection, registry).handle_step(
+                    step, worker_id="coordinator", now=CONTROLLED_NOW
+                )
+            cursor = await connection.execute(
+                """
+                SELECT run_id, count(*), min(candidate_index), max(candidate_index)
+                FROM jobs WHERE run_id = ANY(%s) AND job_class = 'candidate_evaluation'
+                GROUP BY run_id
+                """,
+                (list(run_ids),),
+            )
+            assert {row[0]: row[1:] for row in await cursor.fetchall()} == {
+                run_ids[0]: (4, 0, 3),
+                run_ids[1]: (4, 0, 3),
+            }
+            claimed = [
+                await queue.claim_next(f"evaluation-{index}", now=CONTROLLED_NOW)
+                for index in range(8)
+            ]
+            assert all(
+                job is not None and job.job_class == "candidate_evaluation" for job in claimed
+            )
+            assert {job.run_id for job in claimed} == set(run_ids)
+            assert len({job.run_id for job in claimed[::2]}) == 1
+            assert len({job.run_id for job in claimed[1::2]}) == 1
+            assert await queue.claim_next("overflow", now=CONTROLLED_NOW) is None
+        finally:
+            for run_id in run_ids:
+                await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_parallel_global_cap_frees_only_expired_or_completed_leases(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SEARCH_GLOBAL_ACTIVE_EVALUATIONS", "2")
+    run_ids = (uuid4(), uuid4())
+    try:
+        async with await AsyncConnection.connect(
+            os.environ["DATABASE_URL"], autocommit=True
+        ) as connection:
+            queue = PostgresJobQueue(connection)
+            for run_id in run_ids:
+                await queue.create_run(
+                    run_id=run_id,
+                    seed=17,
+                    inputs={},
+                    limits={"max_candidates": 8},
+                    parallel_window=4,
+                )
+                await connection.execute(
+                    "UPDATE search_runs SET state = 'running' WHERE id = %s", (run_id,)
+                )
+                for index in range(4):
+                    await queue.enqueue(
+                        run_id,
+                        "candidate_evaluation",
+                        {"members": []},
+                        candidate_index=index,
+                        run_after=CONTROLLED_NOW,
+                    )
+            first = await queue.claim_next("first", now=CONTROLLED_NOW)
+            second = await queue.claim_next("second", now=CONTROLLED_NOW)
+            assert first is not None and second is not None
+            assert first.run_id != second.run_id
+            assert await queue.claim_next("third", now=CONTROLLED_NOW) is None
+            assert await queue.acknowledge(first.id, worker_id="first", now=CONTROLLED_NOW)
+            admitted = await queue.claim_next("third", now=CONTROLLED_NOW)
+            assert admitted is not None and admitted.run_id == first.run_id
+    finally:
+        for run_id in run_ids:
+            await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_serial_opt_out_retains_legacy_dispatch_without_parallel_global_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SEARCH_GLOBAL_ACTIVE_EVALUATIONS", "1")
+    run_ids = (uuid4(), uuid4())
+    try:
+        async with await AsyncConnection.connect(
+            os.environ["DATABASE_URL"], autocommit=True
+        ) as conn:
+            queue = PostgresJobQueue(conn)
+            for run_id in run_ids:
+                await create_run(queue, run_id=run_id, max_candidates=2)
+                await conn.execute(
+                    "UPDATE search_runs SET state = 'running' WHERE id = %s", (run_id,)
+                )
+                await queue.enqueue(
+                    run_id,
+                    "candidate_evaluation",
+                    {"members": []},
+                    candidate_index=0,
+                    run_after=CONTROLLED_NOW,
+                )
+            assert await queue.claim_next("serial-a", now=CONTROLLED_NOW) is not None
+            assert await queue.claim_next("serial-b", now=CONTROLLED_NOW) is not None
+    finally:
+        for run_id in run_ids:
+            await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_expired_parallel_lease_does_not_deadlock_a_locked_pause_run() -> None:
+    run_id = uuid4()
+    try:
+        async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as pause_conn:
+            async with await AsyncConnection.connect(
+                os.environ["DATABASE_URL"], autocommit=True
+            ) as claim_conn:
+                queue = PostgresJobQueue(claim_conn)
+                await queue.create_run(
+                    run_id=run_id,
+                    seed=17,
+                    inputs={},
+                    limits={"max_candidates": 4},
+                    parallel_window=4,
+                )
+                await claim_conn.execute(
+                    "UPDATE search_runs SET state = 'running' WHERE id = %s", (run_id,)
+                )
+                job_id = await queue.enqueue(
+                    run_id,
+                    "candidate_evaluation",
+                    {"members": []},
+                    candidate_index=0,
+                    run_after=CONTROLLED_NOW,
+                )
+                assert (
+                    await queue.claim_next("expired-owner", now=CONTROLLED_NOW, run_id=run_id)
+                    is not None
+                )
+                await claim_conn.execute("UPDATE jobs SET attempts = 3 WHERE id = %s", (job_id,))
+                await pause_conn.execute(
+                    "SELECT id FROM search_runs WHERE id = %s FOR UPDATE", (run_id,)
+                )
+                async with asyncio.timeout(2):
+                    assert (
+                        await queue.claim_next(
+                            "recovery-owner",
+                            now=CONTROLLED_NOW + timedelta(seconds=31),
+                            run_id=run_id,
+                        )
+                        is None
+                    )
+    finally:
+        await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_parallel_completion_stages_out_of_order_without_exposing_experiments() -> None:
+    run_id = uuid4()
+    registry, strategy_definitions = definitions()
+    start = datetime.now(UTC).replace(second=0, microsecond=0) - timedelta(minutes=9)
+    history = [
+        Candle(
+            "BTCUSDT",
+            "1m",
+            start + timedelta(minutes=index),
+            Decimal(price),
+            Decimal(price + 2),
+            Decimal(price - 2),
+            Decimal(price),
+            None,
+            True,
+        )
+        for index, price in enumerate((100, 110, 120, 110, 100, 110, 120, 110))
+    ]
+    with psycopg.connect(os.environ["DATABASE_URL"]) as candle_connection:
+        for candle in history:
+            CandleRepository(candle_connection).upsert(candle)
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        for definition in strategy_definitions:
+            await StrategyDefinitionRepository(conn).add(definition)
+        queue = PostgresJobQueue(conn)
+        try:
+            await queue.create_run(
+                run_id=run_id,
+                seed=17,
+                inputs=search_inputs(
+                    strategy_definitions,
+                    start=start,
+                    end=history[-1].open_time,
+                    content_hash=dataset_hash(history),
+                ),
+                limits={"max_candidates": 2},
+                parallel_window=2,
+            )
+            await queue.enqueue(run_id, "search_step", {}, run_after=CONTROLLED_NOW)
+            orchestrator = SearchOrchestrator(conn, registry)
+            step = await queue.claim_next("stage-worker", now=CONTROLLED_NOW, run_id=run_id)
+            assert step is not None
+            assert await orchestrator.handle_step(
+                step, worker_id="stage-worker", now=CONTROLLED_NOW
+            )
+            jobs = [
+                await queue.claim_next(f"stage-worker-{index}", now=CONTROLLED_NOW, run_id=run_id)
+                for index in range(2)
+            ]
+            assert all(job is not None for job in jobs)
+            assert [job.candidate_index for job in jobs] == [0, 1]
+            assert await orchestrator.handle_candidate(
+                jobs[1], worker_id="stage-worker-1", now=CONTROLLED_NOW + timedelta(seconds=1)
+            )
+            assert (await queue.get_run(run_id))["tested"] == 0
+            cursor = await conn.execute(
+                """
+                SELECT count(*) FROM experiments AS e
+                JOIN strategy_definitions AS d
+                  ON d.strategy_id = e.strategy_definition_id
+                WHERE d.name LIKE %s
+                """,
+                (f"search-{run_id}-%",),
+            )
+            assert (await cursor.fetchone())[0] == 0
+            assert await orchestrator.handle_candidate(
+                jobs[0], worker_id="stage-worker-0", now=CONTROLLED_NOW + timedelta(seconds=2)
+            )
+            run = await queue.get_run(run_id)
+            assert run["tested"] == 2
+            assert run["next_candidate_index"] == 2
+            cursor = await conn.execute(
+                """
+                SELECT d.name FROM experiments AS e
+                JOIN strategy_definitions AS d
+                  ON d.strategy_id = e.strategy_definition_id
+                WHERE d.name LIKE %s ORDER BY d.name
+                """,
+                (f"search-{run_id}-%",),
+            )
+            assert [row[0] for row in await cursor.fetchall()] == [
+                f"search-{run_id}-0",
+                f"search-{run_id}-1",
+            ]
+        finally:
+            await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_parallel_terminal_failure_stops_in_index_order_and_discards_staged_suffix() -> None:
+    run_id = uuid4()
+    registry, strategy_definitions = definitions()
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        for definition in strategy_definitions:
+            await StrategyDefinitionRepository(conn).add(definition)
+        queue = PostgresJobQueue(conn)
+        try:
+            await queue.create_run(
+                run_id=run_id,
+                seed=17,
+                inputs=search_inputs(strategy_definitions),
+                limits={"max_no_improvement": 1},
+                parallel_window=4,
+            )
+            await queue.enqueue(run_id, "search_step", {}, run_after=CONTROLLED_NOW)
+            orchestrator = SearchOrchestrator(conn, registry)
+            step = await queue.claim_next("failure-worker", now=CONTROLLED_NOW, run_id=run_id)
+            assert step is not None
+            assert await orchestrator.handle_step(
+                step, worker_id="failure-worker", now=CONTROLLED_NOW
+            )
+            jobs = [
+                await queue.claim_next(f"failure-{index}", now=CONTROLLED_NOW, run_id=run_id)
+                for index in range(2)
+            ]
+            assert all(job is not None for job in jobs)
+            assert await queue.stage_parallel_candidate(
+                jobs[1],
+                worker_id="failure-1",
+                outcome={"failure": "candidate-1"},
+                now=CONTROLLED_NOW + timedelta(seconds=1),
+            )
+            async with conn.transaction():
+                await orchestrator._accept_parallel(run_id, CONTROLLED_NOW + timedelta(seconds=1))
+            assert (await queue.get_run(run_id))["tested"] == 0
+            assert await queue.stage_parallel_candidate(
+                jobs[0],
+                worker_id="failure-0",
+                outcome={"failure": "candidate-0"},
+                now=CONTROLLED_NOW + timedelta(seconds=2),
+            )
+            async with conn.transaction():
+                await orchestrator._accept_parallel(run_id, CONTROLLED_NOW + timedelta(seconds=2))
+            run = await queue.get_run(run_id)
+            assert (run["state"], run["stop_reason"], run["tested"], run["failure_count"]) == (
+                "completed",
+                "no_improvement",
+                1,
+                1,
+            )
+            assert run["stop_before_index"] == 1
+            cursor = await conn.execute(
+                """
+                SELECT candidate_index, state FROM jobs
+                WHERE run_id = %s AND job_class = 'candidate_evaluation'
+                ORDER BY candidate_index
+                """,
+                (run_id,),
+            )
+            assert (await cursor.fetchall())[:2] == [(0, "succeeded"), (1, "discarded")]
+            assert not await queue.stage_parallel_candidate(
+                jobs[1],
+                worker_id="failure-1",
+                outcome={"failure": "late"},
+                now=CONTROLLED_NOW + timedelta(seconds=3),
+            )
+        finally:
+            await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_staged_candidate_is_accepted_after_coordinator_restart() -> None:
+    run_id = uuid4()
+    registry, strategy_definitions = definitions()
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        for definition in strategy_definitions:
+            await StrategyDefinitionRepository(conn).add(definition)
+        queue = PostgresJobQueue(conn)
+        try:
+            await queue.create_run(
+                run_id=run_id,
+                seed=17,
+                inputs=search_inputs(strategy_definitions),
+                limits={"max_candidates": 1},
+                parallel_window=1,
+            )
+            await queue.enqueue(run_id, "search_step", {}, run_after=CONTROLLED_NOW)
+            step = await queue.claim_next("first-process", now=CONTROLLED_NOW, run_id=run_id)
+            assert step is not None
+            assert await SearchOrchestrator(conn, registry).handle_step(
+                step, worker_id="first-process", now=CONTROLLED_NOW
+            )
+            candidate = await queue.claim_next("first-process", now=CONTROLLED_NOW, run_id=run_id)
+            assert candidate is not None
+            assert await queue.stage_parallel_candidate(
+                candidate,
+                worker_id="first-process",
+                outcome={"failure": "candidate failure"},
+                now=CONTROLLED_NOW + timedelta(seconds=1),
+            )
+            assert (await queue.get_run(run_id))["tested"] == 0
+            async with await AsyncConnection.connect(
+                os.environ["DATABASE_URL"], autocommit=True
+            ) as restarted:
+                recovered_queue = PostgresJobQueue(restarted)
+                recovered_step = await recovered_queue.claim_next(
+                    "restarted-process", now=CONTROLLED_NOW + timedelta(seconds=2), run_id=run_id
+                )
+                assert recovered_step is not None
+                assert await SearchOrchestrator(restarted, registry).handle_step(
+                    recovered_step,
+                    worker_id="restarted-process",
+                    now=CONTROLLED_NOW + timedelta(seconds=2),
+                )
+                recovered_run = await recovered_queue.get_run(run_id)
+                assert (
+                    recovered_run["state"],
+                    recovered_run["tested"],
+                    recovered_run["failure_count"],
+                ) == ("completed", 1, 1)
+        finally:
+            await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_parallel_deadline_preserves_prefix_and_discards_unfinished_suffix() -> None:
+    run_id = uuid4()
+    registry, strategy_definitions = definitions()
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        for definition in strategy_definitions:
+            await StrategyDefinitionRepository(conn).add(definition)
+        queue = PostgresJobQueue(conn)
+        try:
+            await queue.create_run(
+                run_id=run_id,
+                seed=17,
+                inputs=search_inputs(strategy_definitions),
+                limits={"max_duration_seconds": 5},
+                parallel_window=4,
+            )
+            await queue.enqueue(run_id, "search_step", {}, run_after=CONTROLLED_NOW)
+            step = await queue.claim_next("time-worker", now=CONTROLLED_NOW, run_id=run_id)
+            assert step is not None
+            orchestrator = SearchOrchestrator(conn, registry)
+            assert await orchestrator.handle_step(step, worker_id="time-worker", now=CONTROLLED_NOW)
+            earlier = await queue.claim_next("time-0", now=CONTROLLED_NOW, run_id=run_id)
+            later = await queue.claim_next("time-1", now=CONTROLLED_NOW, run_id=run_id)
+            assert earlier is not None and later is not None
+            assert await queue.stage_parallel_candidate(
+                earlier,
+                worker_id="time-0",
+                outcome={"failure": "candidate failure"},
+                now=CONTROLLED_NOW + timedelta(seconds=3),
+            )
+            await orchestrator._accept_parallel(run_id, CONTROLLED_NOW + timedelta(seconds=3))
+            assert (await queue.get_run(run_id))["tested"] == 1
+            assert await orchestrator._stop_at_deadline(
+                later, worker_id="time-1", now=CONTROLLED_NOW + timedelta(seconds=6)
+            )
+            run = await queue.get_run(run_id)
+            assert (run["state"], run["stop_reason"], run["tested"]) == (
+                "completed",
+                "max_duration",
+                1,
+            )
+            assert run["duration_cutoff_at"] == CONTROLLED_NOW + timedelta(seconds=5)
+            assert run["stop_before_index"] == 1
+            assert run["discarded"] >= 1
+            assert not await queue.stage_parallel_candidate(
+                later,
+                worker_id="time-1",
+                outcome={"failure": "late"},
+                now=CONTROLLED_NOW + timedelta(seconds=7),
+            )
+        finally:
+            await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_restarted_acceptance_records_active_duration_cutoff() -> None:
+    run_id = uuid4()
+    registry, strategy_definitions = definitions()
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        for definition in strategy_definitions:
+            await StrategyDefinitionRepository(conn).add(definition)
+        queue = PostgresJobQueue(conn)
+        try:
+            await queue.create_run(
+                run_id=run_id,
+                seed=17,
+                inputs=search_inputs(strategy_definitions),
+                limits={"max_duration_seconds": 5},
+                parallel_window=2,
+            )
+            await queue.enqueue(run_id, "search_step", {}, run_after=CONTROLLED_NOW)
+            step = await queue.claim_next("deadline", now=CONTROLLED_NOW, run_id=run_id)
+            assert step is not None
+            orchestrator = SearchOrchestrator(conn, registry)
+            assert await orchestrator.handle_step(step, worker_id="deadline", now=CONTROLLED_NOW)
+            job = await queue.claim_next("deadline", now=CONTROLLED_NOW, run_id=run_id)
+            assert job is not None
+            assert await queue.stage_parallel_candidate(
+                job,
+                worker_id="deadline",
+                outcome={"failure": "candidate error"},
+                now=CONTROLLED_NOW + timedelta(seconds=3),
+            )
+            await orchestrator._accept_parallel(run_id, CONTROLLED_NOW + timedelta(seconds=6))
+            run = await queue.get_run(run_id)
+            assert (run["state"], run["stop_reason"], run["tested"]) == (
+                "completed",
+                "max_duration",
+                1,
+            )
+            assert run["duration_cutoff_at"] == CONTROLLED_NOW + timedelta(seconds=5)
+            assert run["stop_before_index"] == 1
+        finally:
+            await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_restarted_acceptance_discards_result_after_duration_cutoff() -> None:
+    run_id = uuid4()
+    registry, strategy_definitions = definitions()
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        for definition in strategy_definitions:
+            await StrategyDefinitionRepository(conn).add(definition)
+        queue = PostgresJobQueue(conn)
+        try:
+            await queue.create_run(
+                run_id=run_id,
+                seed=17,
+                inputs=search_inputs(strategy_definitions),
+                limits={"max_duration_seconds": 5},
+                parallel_window=2,
+            )
+            await queue.enqueue(run_id, "search_step", {}, run_after=CONTROLLED_NOW)
+            step = await queue.claim_next("deadline", now=CONTROLLED_NOW, run_id=run_id)
+            assert step is not None
+            orchestrator = SearchOrchestrator(conn, registry)
+            assert await orchestrator.handle_step(step, worker_id="deadline", now=CONTROLLED_NOW)
+            job = await queue.claim_next("deadline", now=CONTROLLED_NOW, run_id=run_id)
+            assert job is not None
+            assert await queue.stage_parallel_candidate(
+                job,
+                worker_id="deadline",
+                outcome={"failure": "too late"},
+                now=CONTROLLED_NOW + timedelta(seconds=6),
+            )
+            await orchestrator._accept_parallel(run_id, CONTROLLED_NOW + timedelta(seconds=6))
+            run = await queue.get_run(run_id)
+            assert (run["state"], run["stop_reason"], run["tested"]) == (
+                "completed",
+                "max_duration",
+                0,
+            )
+            assert run["duration_cutoff_at"] == CONTROLLED_NOW + timedelta(seconds=5)
+            assert run["stop_before_index"] == 0
+            assert run["discarded"] == 2
+        finally:
+            await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_restarted_acceptance_keeps_contiguous_results_before_cutoff() -> None:
+    run_id = uuid4()
+    registry, strategy_definitions = definitions()
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        for definition in strategy_definitions:
+            await StrategyDefinitionRepository(conn).add(definition)
+        queue = PostgresJobQueue(conn)
+        try:
+            await queue.create_run(
+                run_id=run_id,
+                seed=17,
+                inputs=search_inputs(strategy_definitions),
+                limits={"max_duration_seconds": 5},
+                parallel_window=2,
+            )
+            await queue.enqueue(run_id, "search_step", {}, run_after=CONTROLLED_NOW)
+            step = await queue.claim_next("deadline", now=CONTROLLED_NOW, run_id=run_id)
+            assert step is not None
+            orchestrator = SearchOrchestrator(conn, registry)
+            assert await orchestrator.handle_step(step, worker_id="deadline", now=CONTROLLED_NOW)
+            jobs = [
+                await queue.claim_next(f"deadline-{index}", now=CONTROLLED_NOW, run_id=run_id)
+                for index in range(2)
+            ]
+            assert all(job is not None for job in jobs)
+            for index in (1, 0):
+                assert await queue.stage_parallel_candidate(
+                    jobs[index],
+                    worker_id=f"deadline-{index}",
+                    outcome={"failure": "evaluated before cutoff"},
+                    now=CONTROLLED_NOW + timedelta(seconds=3 + index),
+                )
+            await orchestrator._accept_parallel(run_id, CONTROLLED_NOW + timedelta(seconds=6))
+            run = await queue.get_run(run_id)
+            assert (run["state"], run["stop_reason"], run["tested"]) == (
+                "completed",
+                "max_duration",
+                2,
+            )
+            assert run["duration_cutoff_at"] == CONTROLLED_NOW + timedelta(seconds=5)
+        finally:
+            await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_parallel_pause_drains_two_leases_without_refilling() -> None:
+    run_id = uuid4()
+    registry, strategy_definitions = definitions()
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        for definition in strategy_definitions:
+            await StrategyDefinitionRepository(conn).add(definition)
+        queue = PostgresJobQueue(conn)
+        try:
+            await queue.create_run(
+                run_id=run_id,
+                seed=17,
+                inputs=search_inputs(strategy_definitions),
+                limits={"max_candidates": 8},
+                parallel_window=2,
+            )
+            await queue.enqueue(run_id, "search_step", {}, run_after=CONTROLLED_NOW)
+            step = await queue.claim_next("pause-coordinator", now=CONTROLLED_NOW, run_id=run_id)
+            assert step is not None
+            orchestrator = SearchOrchestrator(conn, registry)
+            assert await orchestrator.handle_step(
+                step, worker_id="pause-coordinator", now=CONTROLLED_NOW
+            )
+            jobs = [
+                await queue.claim_next(f"pause-{index}", now=CONTROLLED_NOW, run_id=run_id)
+                for index in range(2)
+            ]
+            assert all(job is not None for job in jobs)
+            assert (
+                await queue.request_pause(run_id, now=CONTROLLED_NOW + timedelta(seconds=1))
+                == "pause_requested"
+            )
+            assert await queue.stage_parallel_candidate(
+                jobs[1],
+                worker_id="pause-1",
+                outcome={"failure": "candidate-1"},
+                now=CONTROLLED_NOW + timedelta(seconds=2),
+            )
+            await orchestrator._accept_parallel(run_id, CONTROLLED_NOW + timedelta(seconds=2))
+            assert (await queue.get_run(run_id))["state"] == "pause_requested"
+            assert await queue.stage_parallel_candidate(
+                jobs[0],
+                worker_id="pause-0",
+                outcome={"failure": "candidate-0"},
+                now=CONTROLLED_NOW + timedelta(seconds=3),
+            )
+            await orchestrator._accept_parallel(run_id, CONTROLLED_NOW + timedelta(seconds=3))
+            run = await queue.get_run(run_id)
+            assert (run["state"], run["tested"], run["next_reserved_index"]) == (
+                "paused",
+                2,
+                2,
+            )
+            assert run["active_seconds"] == pytest.approx(3)
+            assert (
+                await queue.claim_next(
+                    "late-reservation", now=CONTROLLED_NOW + timedelta(seconds=4), run_id=run_id
+                )
+                is None
+            )
+        finally:
+            await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_parallel_expired_owner_cannot_stage_after_pause_and_resume() -> None:
+    run_id = uuid4()
+    now = datetime.now(UTC)
+    try:
+        async with await AsyncConnection.connect(
+            os.environ["DATABASE_URL"], autocommit=True
+        ) as conn:
+            queue = PostgresJobQueue(conn)
+            await queue.create_run(
+                run_id=run_id,
+                seed=17,
+                inputs={},
+                limits={"max_candidates": 2},
+                parallel_window=2,
+            )
+            await conn.execute(
+                "UPDATE search_runs SET state = 'running', active_since = %s WHERE id = %s",
+                (now, run_id),
+            )
+            candidate_id = await queue.enqueue(
+                run_id,
+                "candidate_evaluation",
+                {"members": []},
+                candidate_index=0,
+                run_after=now,
+            )
+            old = await queue.claim_next("old-owner", now=now, run_id=run_id)
+            assert old is not None and old.id == candidate_id
+            old_generation = (await queue.get_run(run_id))["run_generation"]
+            assert await queue.request_pause(run_id, now=now + timedelta(seconds=1)) == (
+                "pause_requested"
+            )
+            assert (
+                await queue.claim_next("reclaimer", now=now + timedelta(seconds=31), run_id=run_id)
+                is None
+            )
+            assert (await queue.get_run(run_id))["state"] == "paused"
+            assert await queue.resume(run_id, now=now + timedelta(seconds=60)) == "running"
+            assert (await queue.get_run(run_id))["run_generation"] > old_generation
+            assert not await queue.stage_parallel_candidate(
+                old,
+                worker_id="old-owner",
+                outcome={"failure": "stale"},
+                now=now + timedelta(seconds=60),
+            )
+            new = await queue.claim_next(
+                "new-owner", now=now + timedelta(seconds=60), run_id=run_id
+            )
+            assert new is not None and new.id == candidate_id
+            assert await queue.stage_parallel_candidate(
+                new,
+                worker_id="new-owner",
+                outcome={"failure": "new"},
+                now=now + timedelta(seconds=61),
+            )
+    finally:
+        await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_parallel_exhausted_candidate_space_finishes_without_refill_loop() -> None:
+    run_id = uuid4()
+    registry, strategy_definitions = definitions()
+    selected = strategy_definitions[:2]
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        for definition in selected:
+            await StrategyDefinitionRepository(conn).add(definition)
+        queue = PostgresJobQueue(conn)
+        try:
+            await queue.create_run(
+                run_id=run_id,
+                seed=17,
+                inputs=search_inputs(selected),
+                limits={"max_candidates": 8},
+                parallel_window=4,
+            )
+            await queue.enqueue(run_id, "search_step", {}, run_after=CONTROLLED_NOW)
+            orchestrator = SearchOrchestrator(conn, registry)
+            step = await queue.claim_next("space", now=CONTROLLED_NOW, run_id=run_id)
+            assert step is not None
+            assert await orchestrator.handle_step(step, worker_id="space", now=CONTROLLED_NOW)
+            candidate = await queue.claim_next("space", now=CONTROLLED_NOW, run_id=run_id)
+            assert candidate is not None
+            assert await queue.stage_parallel_candidate(
+                candidate,
+                worker_id="space",
+                outcome={"failure": "candidate error"},
+                now=CONTROLLED_NOW + timedelta(seconds=1),
+            )
+            step = await queue.claim_next(
+                "space", now=CONTROLLED_NOW + timedelta(seconds=1), run_id=run_id
+            )
+            assert step is not None and step.job_class == "search_step"
+            assert await orchestrator.handle_step(
+                step, worker_id="space", now=CONTROLLED_NOW + timedelta(seconds=1)
+            )
+            run = await queue.get_run(run_id)
+            assert (run["state"], run["stop_reason"], run["tested"]) == (
+                "completed",
+                "space_exhausted",
+                1,
+            )
+            assert (
+                await queue.claim_next(
+                    "space", now=CONTROLLED_NOW + timedelta(seconds=2), run_id=run_id
+                )
+                is None
+            )
+        finally:
+            await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_frozen_indexed_w1_w4_produce_same_metrics_and_trades() -> None:
+    registry, strategy_definitions = definitions()
+    run_ids = (uuid4(), uuid4())
+    start = datetime.now(UTC).replace(second=0, microsecond=0) - timedelta(minutes=12)
+    history = [
+        Candle(
+            "BTCUSDT",
+            "1m",
+            start + timedelta(minutes=index),
+            Decimal(price),
+            Decimal(price + 2),
+            Decimal(price - 2),
+            Decimal(price),
+            None,
+            True,
+        )
+        for index, price in enumerate((100, 102, 107, 110, 96, 92, 100, 105, 112, 99))
+    ]
+    with psycopg.connect(os.environ["DATABASE_URL"]) as candle_connection:
+        for candle in history:
+            CandleRepository(candle_connection).upsert(candle)
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        for definition in strategy_definitions:
+            await StrategyDefinitionRepository(conn).add(definition)
+        queue = PostgresJobQueue(conn)
+        orchestrator = SearchOrchestrator(conn, registry)
+        results = []
+        try:
+            for run_id, window in zip(run_ids, (1, 4), strict=True):
+                await queue.create_run(
+                    run_id=run_id,
+                    seed=17,
+                    inputs=search_inputs(
+                        strategy_definitions,
+                        start=start,
+                        end=history[-1].open_time,
+                        content_hash=dataset_hash(history),
+                    ),
+                    limits={"max_candidates": 3},
+                    parallel_window=window,
+                )
+                await queue.enqueue(run_id, "search_step", {}, run_after=CONTROLLED_NOW)
+                step = await queue.claim_next("parity", now=CONTROLLED_NOW, run_id=run_id)
+                assert step is not None
+                assert await orchestrator.handle_step(step, worker_id="parity", now=CONTROLLED_NOW)
+            for run_id, window in zip(run_ids, (1, 4), strict=True):
+                if window == 4:
+                    jobs = [
+                        await queue.claim_next(f"parity-{index}", now=CONTROLLED_NOW, run_id=run_id)
+                        for index in range(3)
+                    ]
+                    assert all(
+                        job is not None and job.job_class == "candidate_evaluation" for job in jobs
+                    )
+                    for index in (2, 1, 0):
+                        assert await orchestrator.handle_candidate(
+                            jobs[index],
+                            worker_id=f"parity-{index}",
+                            now=CONTROLLED_NOW + timedelta(seconds=index + 1),
+                        )
+                else:
+                    for index in range(3):
+                        candidate = await queue.claim_next(
+                            "parity", now=CONTROLLED_NOW + timedelta(seconds=index), run_id=run_id
+                        )
+                        assert (
+                            candidate is not None and candidate.job_class == "candidate_evaluation"
+                        )
+                        assert await orchestrator.handle_candidate(
+                            candidate,
+                            worker_id="parity",
+                            now=CONTROLLED_NOW + timedelta(seconds=index + 1),
+                        )
+                        if index < 2:
+                            step = await queue.claim_next(
+                                "parity",
+                                now=CONTROLLED_NOW + timedelta(seconds=index + 1),
+                                run_id=run_id,
+                            )
+                            assert step is not None and step.job_class == "search_step"
+                            assert await orchestrator.handle_step(
+                                step,
+                                worker_id="parity",
+                                now=CONTROLLED_NOW + timedelta(seconds=index + 1),
+                            )
+                run = await queue.get_run(run_id)
+                assert (run["state"], run["tested"], run["stop_reason"]) == (
+                    "completed",
+                    3,
+                    "max_candidates",
+                )
+                cursor = await conn.execute(
+                    """
+                    SELECT j.candidate_index, e.metrics, e.id
+                    FROM jobs AS j JOIN experiments AS e
+                      ON e.id = (j.payload::jsonb #>> '{outcome,experiment_id}')::uuid
+                    WHERE j.run_id = %s AND j.job_class = 'candidate_evaluation'
+                    ORDER BY j.candidate_index
+                    """,
+                    (run_id,),
+                )
+                snapshots = []
+                for candidate_index, metrics, experiment_id in await cursor.fetchall():
+                    trade_cursor = await conn.execute(
+                        """
+                        SELECT seq, side, entry_time, entry_price, exit_time,
+                               exit_price, quantity, pnl, fees, exit_reason
+                        FROM trades WHERE experiment_id = %s ORDER BY seq
+                        """,
+                        (experiment_id,),
+                    )
+                    snapshots.append((candidate_index, metrics, await trade_cursor.fetchall()))
+                results.append((run["best_score"], snapshots))
+            assert len(results[0][1]) == 3
+            assert results[0] == results[1]
+        finally:
+            for run_id in run_ids:
+                await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_parallel_changed_dataset_fails_before_staging_an_experiment() -> None:
+    run_id = uuid4()
+    registry, strategy_definitions = definitions()
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        for definition in strategy_definitions:
+            await StrategyDefinitionRepository(conn).add(definition)
+        queue = PostgresJobQueue(conn)
+        try:
+            await queue.create_run(
+                run_id=run_id,
+                seed=17,
+                inputs=search_inputs(strategy_definitions, content_hash="missing-dataset"),
+                limits={"max_candidates": 4},
+                parallel_window=4,
+            )
+            await queue.enqueue(run_id, "search_step", {}, run_after=CONTROLLED_NOW)
+            step = await queue.claim_next("dataset", now=CONTROLLED_NOW, run_id=run_id)
+            assert step is not None
+            orchestrator = SearchOrchestrator(conn, registry)
+            assert await orchestrator.handle_step(step, worker_id="dataset", now=CONTROLLED_NOW)
+            candidate = await queue.claim_next("dataset", now=CONTROLLED_NOW, run_id=run_id)
+            assert candidate is not None
+            assert await orchestrator.handle_candidate(
+                candidate, worker_id="dataset", now=CONTROLLED_NOW
+            )
+            run = await queue.get_run(run_id)
+            assert (run["state"], run["stop_reason"], run["tested"]) == (
+                "failed",
+                "dataset_changed",
+                0,
+            )
+            assert run["evaluated"] == 0
+            cursor = await conn.execute(
+                """
+                SELECT count(*) FROM experiments AS e
+                JOIN strategy_definitions AS d ON d.strategy_id = e.strategy_definition_id
+                WHERE d.name LIKE %s
+                """,
+                (f"search-{run_id}-%",),
+            )
+            assert (await cursor.fetchone())[0] == 0
+        finally:
+            await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_expired_parallel_computation_is_measured_and_cannot_stage(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    from lab.strategy.domain import Signal, StrategyContext
+
+    run_id = uuid4()
+    registry, strategy_definitions = definitions()
+    start = datetime.now(UTC).replace(second=0, microsecond=0) - timedelta(minutes=14)
+    history = [
+        Candle(
+            "BTCUSDT",
+            "1m",
+            start + timedelta(minutes=index),
+            Decimal(price),
+            Decimal(price + 2),
+            Decimal(price - 2),
+            Decimal(price),
+            None,
+            True,
+        )
+        for index, price in enumerate((100, 110, 120, 110, 100, 110, 120, 110))
+    ]
+    started = Event()
+    release = Event()
+    analyze = CompositeStrategy.analyze
+
+    def slow_candidate(self: CompositeStrategy, context: StrategyContext) -> Signal:
+        started.set()
+        if not release.wait(10):
+            raise AssertionError("slow candidate was never released")
+        return analyze(self, context)
+
+    monkeypatch.setattr(CompositeStrategy, "analyze", slow_candidate)
+    with psycopg.connect(os.environ["DATABASE_URL"]) as candles:
+        for candle in history:
+            CandleRepository(candles).upsert(candle)
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        for definition in strategy_definitions:
+            await StrategyDefinitionRepository(conn).add(definition)
+        queue = PostgresJobQueue(conn)
+        try:
+            await queue.create_run(
+                run_id=run_id,
+                seed=17,
+                inputs=search_inputs(
+                    strategy_definitions,
+                    start=start,
+                    end=history[-1].open_time,
+                    content_hash=dataset_hash(history),
+                ),
+                limits={"max_candidates": 2},
+                parallel_window=2,
+            )
+            await queue.enqueue(run_id, "search_step", {}, run_after=CONTROLLED_NOW)
+            orchestrator = SearchOrchestrator(conn, registry)
+            step = await queue.claim_next("old-worker", now=CONTROLLED_NOW, run_id=run_id)
+            assert step is not None
+            assert await orchestrator.handle_step(step, worker_id="old-worker", now=CONTROLLED_NOW)
+            candidate = await queue.claim_next("old-worker", now=CONTROLLED_NOW, run_id=run_id)
+            assert candidate is not None
+            with caplog.at_level(logging.INFO, logger="lab.search.orchestration"):
+                compute = asyncio.create_task(
+                    orchestrator.handle_candidate(
+                        candidate, worker_id="old-worker", now=CONTROLLED_NOW
+                    )
+                )
+                try:
+                    assert await asyncio.to_thread(started.wait, 5)
+                    async with await AsyncConnection.connect(
+                        os.environ["DATABASE_URL"], autocommit=True
+                    ) as observer:
+                        await PostgresJobQueue(observer).claim_next(
+                            "new-worker",
+                            now=CONTROLLED_NOW + timedelta(seconds=31),
+                            run_id=run_id,
+                        )
+                finally:
+                    release.set()
+                assert not await compute
+            stale_events = [
+                record
+                for record in caplog.records
+                if record.getMessage() == "parallel_candidate_stale_compute"
+            ]
+            assert len(stale_events) == 1
+            assert stale_events[0].stale_compute_seconds >= 0
+            assert (await queue.get_run(run_id))["tested"] == 0
+        finally:
+            await delete_run(run_id)
+
+
+@pytest.mark.asyncio
 async def test_stale_search_step_worker_cannot_enqueue_a_candidate() -> None:
     run_id = uuid4()
     registry, strategy_definitions = definitions()
