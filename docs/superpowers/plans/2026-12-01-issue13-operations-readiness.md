@@ -8,7 +8,7 @@
 
 **Tech Stack:** Python 3.12, FastAPI, PostgreSQL, Docker Compose, Python standard library, existing Make/CI validation.
 
-**Spec:** `openspec/changes/bootstrap-crypto-strategy-lab/design.md` decision 12 and task 3.15; Issue #13.
+**Spec:** `openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md` decision 12 and task 3.15; Issue #13.
 
 ## Global Constraints
 

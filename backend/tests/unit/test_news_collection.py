@@ -10,11 +10,16 @@ import httpx
 import pytest
 
 from lab.news import (
+    COINDESK_RSS_URL,
+    COINTELEGRAPH_RSS_URL,
     MAX_RSS_RESPONSE_BYTES,
+    SEC_PRESS_RELEASES_URL,
     NewsCollectionService,
     NormalizedNewsItem,
+    RssNewsProvider,
     SecRssNewsProvider,
     canonicalize_url,
+    create_default_news_providers,
     deterministic_news_id,
     extract_related_coins,
     parse_rss_feed,
@@ -198,3 +203,36 @@ async def test_second_provider_and_failure_isolation_via_port() -> None:
     assert results[2].fetched == 1
     assert results[2].stored == 1
     assert len(store.items) == 3
+
+
+@pytest.mark.asyncio
+async def test_rss_provider_supports_custom_feed_and_source_override() -> None:
+    crawl_time = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
+    transport = httpx.MockTransport(
+        lambda req: httpx.Response(200, stream=httpx.ByteStream(SAMPLE_SEC_FEED), request=req)
+    )
+    async with httpx.AsyncClient(transport=transport) as client:
+        provider = RssNewsProvider(
+            provider_name="coindesk_rss",
+            feed_url=COINDESK_RSS_URL,
+            source_override="CoinDesk",
+            user_agent="csl-test/1.0",
+            client=client,
+        )
+        items = await provider.fetch(crawl_time=crawl_time)
+
+    assert provider.provider_name == "coindesk_rss"
+    assert len(items) == 2
+    assert items[0].source == "CoinDesk"
+
+
+def test_create_default_news_providers_includes_crypto_and_sec_feeds() -> None:
+    providers = create_default_news_providers()
+    assert [provider.provider_name for provider in providers] == [
+        "coindesk_rss",
+        "cointelegraph_rss",
+        "sec_rss",
+    ]
+    assert providers[0]._feed_url == COINDESK_RSS_URL
+    assert providers[1]._feed_url == COINTELEGRAPH_RSS_URL
+    assert providers[2]._feed_url == SEC_PRESS_RELEASES_URL

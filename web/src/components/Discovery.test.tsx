@@ -7,6 +7,20 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const { setData } = vi.hoisted(() => ({ setData: vi.fn() }));
+
+vi.mock("lightweight-charts", () => ({
+  CandlestickSeries: {},
+  ColorType: { Solid: "solid" },
+  createSeriesMarkers: () => ({ setMarkers: vi.fn(), detach: vi.fn() }),
+  createChart: () => ({
+    addSeries: () => ({ setData }),
+    timeScale: () => ({ fitContent: vi.fn() }),
+    applyOptions: vi.fn(),
+    remove: vi.fn(),
+  }),
+}));
+
 import { Discovery } from "./Discovery";
 
 const fixtureEntries = [
@@ -139,8 +153,70 @@ describe("Discovery leaderboard", () => {
   });
 
   afterEach(() => {
+    window.history.replaceState(null, "", "#discovery/leaderboard");
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("keeps the selected experiment chart inside its symbol and timeframe", async () => {
+    const original = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation((input, init) => {
+      if (
+        new URL(String(input), "http://localhost").pathname === "/api/candles"
+      ) {
+        return Promise.resolve(
+          response([
+            {
+              symbol: "ETHUSDT",
+              timeframe: "5m",
+              open_time: "2026-03-31T23:50:00Z",
+              open: 1,
+              high: 2,
+              low: 1,
+              close: 2,
+              volume: 1,
+              is_final: true,
+            },
+            {
+              symbol: "BTCUSDT",
+              timeframe: "15m",
+              open_time: "2026-03-31T23:45:00Z",
+              open: 1,
+              high: 2,
+              low: 1,
+              close: 2,
+              volume: 1,
+              is_final: true,
+            },
+            {
+              symbol: "BTCUSDT",
+              timeframe: "5m",
+              open_time: "2026-03-31T23:55:00Z",
+              open: 100,
+              high: 110,
+              low: 90,
+              close: 105,
+              volume: 1,
+              is_final: true,
+            },
+          ]),
+        );
+      }
+      return original(input, init);
+    });
+    render(<Discovery />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: /select experiment 11111111-1111-4111-8111-111111111142/i,
+      }),
+    );
+    await waitFor(() =>
+      expect(setData).toHaveBeenLastCalledWith([
+        expect.objectContaining({
+          time: Date.parse("2026-03-31T23:55:00Z") / 1000,
+        }),
+      ]),
+    );
   });
 
   it("uses the last candle open of the inclusive end date", async () => {
@@ -150,14 +226,14 @@ describe("Discovery leaderboard", () => {
       new URL(String(vi.mocked(fetch).mock.lastCall?.[0]), "http://localhost")
         .searchParams;
     await waitFor(() => {
-      expect(query().get("start")).toBe("2026-01-01T00:00:00.000Z");
-      expect(query().get("end")).toBe("2026-03-31T23:55:00.000Z");
+      expect(query().get("start")).toBe("2026-11-01T00:00:00.000Z");
+      expect(query().get("end")).toBe("2026-12-31T23:55:00.000Z");
     });
     fireEvent.change(screen.getByRole("combobox", { name: "Timeframe" }), {
       target: { value: "4h" },
     });
     await waitFor(() => {
-      expect(query().get("end")).toBe("2026-03-31T20:00:00.000Z");
+      expect(query().get("end")).toBe("2026-12-31T20:00:00.000Z");
     });
   });
 
@@ -297,8 +373,8 @@ describe("Discovery leaderboard", () => {
         topic: "leaderboard",
         symbol: "BTCUSDT",
         timeframe: "5m",
-        start: "2026-01-01T00:00:00.000Z",
-        end: "2026-03-31T23:55:00.000Z",
+        start: "2026-11-01T00:00:00.000Z",
+        end: "2026-12-31T23:55:00.000Z",
       }),
     );
     vi.mocked(fetch).mockResolvedValueOnce(
@@ -427,6 +503,9 @@ describe("Discovery leaderboard", () => {
     );
     await screen.findByRole("button", { name: /select trade 1/i });
     fireEvent.click(
+      screen.getByRole("button", { name: /back to leaderboard/i }),
+    );
+    fireEvent.click(
       screen.getByRole("button", {
         name: /select experiment 11111111-1111-4111-8111-111111111141/i,
       }),
@@ -484,6 +563,9 @@ describe("Discovery leaderboard", () => {
     );
     await waitFor(() => expect(resolveOld).toBeTypeOf("function"));
     fireEvent.click(
+      screen.getByRole("button", { name: /back to leaderboard/i }),
+    );
+    fireEvent.click(
       screen.getByRole("button", {
         name: /select experiment 11111111-1111-4111-8111-111111111141/i,
       }),
@@ -496,5 +578,30 @@ describe("Discovery leaderboard", () => {
     expect(
       screen.queryByRole("button", { name: /select trade 1/i }),
     ).toBeNull();
+  });
+
+  it("omits Build & run tab, renders inline chart, and hands off to Backtest", async () => {
+    const onLoadInBacktest = vi.fn();
+    render(<Discovery onLoadInBacktest={onLoadInBacktest} />);
+
+    expect(screen.queryByRole("tab", { name: /build & run/i })).toBeNull();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: /select experiment 11111111-1111-4111-8111-111111111142/i,
+      }),
+    );
+
+    expect(
+      await screen.findByLabelText("Experiment price chart"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Load in Backtest" }));
+    expect(onLoadInBacktest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        symbol: "BTCUSDT",
+        timeframe: "5m",
+        strategyDefinitionId: "fixture-strategy-ma-rsi",
+        strategyVersion: 3,
+      }),
+    );
   });
 });

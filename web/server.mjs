@@ -36,9 +36,24 @@ export function createWebServer(
       /^\/api\/experiments\/[A-Za-z0-9-]+\/trace(?:\/pages\/\d+)?$/.test(
         pathname,
       );
-    const experimentWrite = pathname === "/api/experiments";
-    const allowedApiRead =
-      experimentWrite ||
+    const researchCollection =
+      pathname === "/api/strategy-definitions" ||
+      pathname === "/api/experiments";
+    const searchStart = pathname === "/api/search-runs";
+    const searchRun =
+      /^\/api\/search-runs\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(
+        pathname,
+      );
+    const searchControl =
+      /^\/api\/search-runs\/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\/(?:pause|resume)$/.test(
+        pathname,
+      );
+    const allowedApiRoute =
+      pathname === "/api/strategies" ||
+      researchCollection ||
+      searchStart ||
+      searchRun ||
+      searchControl ||
       pathname === "/api/candles" ||
       pathname === "/api/leaderboard" ||
       pathname === "/api/news" ||
@@ -46,12 +61,13 @@ export function createWebServer(
       pathname === "/api/sentiment/distribution" ||
       /^\/api\/experiments\/[A-Za-z0-9-]+(?:\/trades)?$/.test(pathname) ||
       traceRead;
-    if (pathname.startsWith("/api/") && allowedApiRead) {
-      const allowedMethods = traceRequest
-        ? ["GET", "POST"]
-        : experimentWrite
+    if (pathname.startsWith("/api/") && allowedApiRoute) {
+      const allowedMethods =
+        searchStart || searchControl
           ? ["POST"]
-          : ["GET"];
+          : traceRequest || researchCollection
+            ? ["GET", "POST"]
+            : ["GET"];
       if (!allowedMethods.includes(request.method)) {
         response.writeHead(405, { Allow: allowedMethods.join(", ") }).end();
         return;
@@ -62,12 +78,9 @@ export function createWebServer(
           method: request.method,
           headers: {
             accept: request.headers.accept ?? "*/*",
-            ...(experimentWrite
-              ? {
-                  "content-type":
-                    request.headers["content-type"] ?? "application/json",
-                }
-              : {}),
+            ...(request.headers["content-type"] && {
+              "content-type": request.headers["content-type"],
+            }),
           },
         },
         (upstreamResponse) => {
@@ -83,14 +96,11 @@ export function createWebServer(
           upstreamResponse.pipe(response);
         },
       );
-      const timeout = setTimeout(
-        () => {
-          const error = new Error("API request timed out");
-          error.code = "ETIMEDOUT";
-          upstream.destroy(error);
-        },
-        experimentWrite ? 120_000 : UPSTREAM_TIMEOUT_MS,
-      );
+      const timeout = setTimeout(() => {
+        const error = new Error("API request timed out");
+        error.code = "ETIMEDOUT";
+        upstream.destroy(error);
+      }, UPSTREAM_TIMEOUT_MS);
       timeout.unref();
       upstream.on("error", (error) => {
         clearTimeout(timeout);

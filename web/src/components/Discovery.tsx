@@ -1,17 +1,37 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { readJson } from "../api";
 
 import {
   isSupportedSymbol,
   isSupportedTimeframe,
-  type SupportedTimeframe,
 } from "../market/chartContext";
 import {
-  lastCandleOpen,
+  normalizeCandle,
+  type Candle,
   type SelectedTrade,
   type StoredTrade,
 } from "../market/marketData";
 import type { TraceIdentity } from "../market/traceData";
+import type { BacktestPreset } from "./Backtest";
+import { ExperimentChart } from "./ExperimentChart";
+import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Select } from "./ui/select";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "./ui/table";
 
 type SortMetric =
   "score" | "total_return" | "win_rate" | "max_drawdown" | "sharpe_ratio";
@@ -38,6 +58,18 @@ type LeaderboardEntry = {
   metrics: Metrics;
 };
 
+type RangeExperimentEntry = {
+  experiment_id: string;
+  symbol: string;
+  timeframe: string;
+  dataset_start: string;
+  dataset_end: string;
+  strategy_definition_id: string;
+  strategy_version: number;
+  metrics: Partial<Metrics>;
+  completed_at: string;
+};
+
 type ExperimentDetails = {
   id: string;
   inputs: {
@@ -58,8 +90,22 @@ type ExperimentDetails = {
   };
 };
 
-const DEFAULT_START = "2026-01-01";
-const DEFAULT_END = "2026-03-31";
+const DEFAULT_START = "2026-11-01";
+const DEFAULT_END = "2026-12-31";
+const CANDLE_MINUTES: Record<string, number> = {
+  "5m": 5,
+  "15m": 15,
+  "1h": 60,
+  "4h": 240,
+};
+
+function lastCandleOpen(date: string, timeframe: string) {
+  const nextMidnight = new Date(`${date}T00:00:00.000Z`);
+  nextMidnight.setUTCDate(nextMidnight.getUTCDate() + 1);
+  return new Date(
+    nextMidnight.getTime() - CANDLE_MINUTES[timeframe] * 60_000,
+  ).toISOString();
+}
 
 function formatPercent(value: number | null) {
   return value === null ? "—" : `${(value * 100).toFixed(1)}%`;
@@ -96,6 +142,38 @@ interface DiscoveryProps {
     identity: TraceIdentity,
     trades: readonly StoredTrade[],
   ) => void;
+  onLoadInBacktest?: (preset: BacktestPreset) => void;
+}
+
+type DiscoveryView = "leaderboard" | "runs";
+const PAGE_SIZE = 20;
+
+function signClass(value: number | null | undefined): string {
+  if (value === null || value === undefined || value === 0) return "";
+  return value > 0 ? "pos-text" : "neg-text";
+}
+
+function parseDiscoveryHash(hash: string): {
+  view: DiscoveryView;
+  experimentId: string | null;
+} {
+  if (hash.startsWith("#discovery/runs")) {
+    return { view: "runs", experimentId: null };
+  }
+  if (hash.startsWith("#discovery/experiments/")) {
+    const id = decodeURIComponent(
+      hash.slice("#discovery/experiments/".length),
+    ).trim();
+    return { view: "leaderboard", experimentId: id || null };
+  }
+  return { view: "leaderboard", experimentId: null };
+}
+
+function pushDiscoveryHash(hash: string) {
+  const current = window.location.hash;
+  if ((!current || current.startsWith("#discovery")) && current !== hash) {
+    window.history.pushState(null, "", hash);
+  }
 }
 
 export function Discovery({
@@ -103,9 +181,13 @@ export function Discovery({
   onClearTrade,
   onClearTrace,
   onViewTrace,
+  onLoadInBacktest,
 }: DiscoveryProps) {
+  const [discoveryView, setDiscoveryView] = useState<DiscoveryView>(
+    () => parseDiscoveryHash(window.location.hash).view,
+  );
   const [symbol, setSymbol] = useState("BTCUSDT");
-  const [timeframe, setTimeframe] = useState<SupportedTimeframe>("5m");
+  const [timeframe, setTimeframe] = useState("5m");
   const [start, setStart] = useState(DEFAULT_START);
   const [end, setEnd] = useState(DEFAULT_END);
   const [sortBy, setSortBy] = useState<SortMetric>("score");
@@ -113,13 +195,16 @@ export function Discovery({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [fixture, setFixture] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => parseDiscoveryHash(window.location.hash).experimentId,
+  );
   const selectedIdRef = useRef(selectedId);
   selectedIdRef.current = selectedId;
   const [details, setDetails] = useState<ExperimentDetails | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const [tradeError, setTradeError] = useState<string | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailCandles, setDetailCandles] = useState<Candle[]>([]);
   const [storedTrades, setStoredTrades] = useState<{
     id: string;
     rows: StoredTrade[];
@@ -127,6 +212,78 @@ export function Discovery({
   const [selectedTradeIndex, setSelectedTradeIndex] = useState<number | null>(
     null,
   );
+  const [rangeExperiments, setRangeExperiments] = useState<
+    RangeExperimentEntry[] | null
+  >(null);
+  const [rangeLoading, setRangeLoading] = useState(false);
+  const [rangeError, setRangeError] = useState<string | null>(null);
+  const [runsPage, setRunsPage] = useState(1);
+  const [tradesPage, setTradesPage] = useState(1);
+  const subTabsRef = useRef<HTMLDivElement>(null);
+  const [subTabIndicator, setSubTabIndicator] = useState({
+    left: 0,
+    width: 0,
+    visible: false,
+  });
+
+  useLayoutEffect(() => {
+    if (selectedId !== null) return;
+    const update = () => {
+      const active = subTabsRef.current?.querySelector<HTMLElement>(
+        ".discovery-view-tab.active",
+      );
+      if (!active) return;
+      setSubTabIndicator({
+        left: active.offsetLeft,
+        width: active.offsetWidth,
+        visible: true,
+      });
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [discoveryView, selectedId]);
+
+  useEffect(() => {
+    setRunsPage(1);
+  }, [symbol, timeframe, start, end]);
+
+  useEffect(() => {
+    setTradesPage(1);
+  }, [selectedId]);
+
+  const loadRangeExperiments = useCallback(async () => {
+    if (!start || !end || start > end) return;
+    setRangeLoading(true);
+    setRangeError(null);
+    try {
+      const params = new URLSearchParams({
+        symbol,
+        timeframe,
+        start: new Date(`${start}T00:00:00.000Z`).toISOString(),
+        end: lastCandleOpen(end, timeframe),
+      });
+      const response = await fetch(`/api/experiments?${params}`, {
+        cache: "no-store",
+      });
+      const rows = await readJson<RangeExperimentEntry[]>(response);
+      setRangeExperiments(rows);
+    } catch (cause) {
+      setRangeError(
+        cause instanceof Error
+          ? cause.message
+          : "Unable to load experiments in range",
+      );
+    } finally {
+      setRangeLoading(false);
+    }
+  }, [end, start, symbol, timeframe]);
+
+  useEffect(() => {
+    if (discoveryView === "runs" && selectedId === null) {
+      void loadRangeExperiments();
+    }
+  }, [discoveryView, loadRangeExperiments, selectedId]);
 
   const refreshLeaderboard = useRef<(() => void) | undefined>(undefined);
   const loadLeaderboard = useCallback(
@@ -339,6 +496,59 @@ export function Discovery({
     return () => controller.abort();
   }, [onClearTrade, selectedId]);
 
+  useEffect(() => {
+    if (!details || details.id !== selectedId) {
+      setDetailCandles([]);
+      return;
+    }
+    const controller = new AbortController();
+    const params = new URLSearchParams({
+      symbol: details.inputs.symbol,
+      timeframe: details.inputs.timeframe,
+      start: details.inputs.dataset_start,
+      end: details.inputs.dataset_end,
+    });
+    void fetch(`/api/candles?${params}`, { signal: controller.signal })
+      .then(readJson<unknown[]>)
+      .then((rows) => {
+        if (controller.signal.aborted) return;
+        const normalized = Array.isArray(rows)
+          ? rows
+              .map((row) => normalizeCandle(row))
+              .filter(
+                (row): row is Candle =>
+                  row !== null &&
+                  row.symbol === details.inputs.symbol &&
+                  row.timeframe === details.inputs.timeframe,
+              )
+          : [];
+        setDetailCandles(normalized);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setDetailCandles([]);
+      });
+    return () => controller.abort();
+  }, [details, selectedId]);
+
+  useEffect(() => {
+    const syncDiscovery = () => {
+      const next = parseDiscoveryHash(window.location.hash);
+      setDiscoveryView(next.view);
+      setSelectedId(next.experimentId);
+    };
+    window.addEventListener("hashchange", syncDiscovery);
+    window.addEventListener("popstate", syncDiscovery);
+    return () => {
+      window.removeEventListener("hashchange", syncDiscovery);
+      window.removeEventListener("popstate", syncDiscovery);
+    };
+  }, []);
+
+  function switchDiscoveryView(nextView: DiscoveryView) {
+    setDiscoveryView(nextView);
+    pushDiscoveryHash(`#discovery/${nextView}`);
+  }
+
   function selectExperiment(id: string | null) {
     if (id !== selectedId || id === null) {
       onClearTrade?.();
@@ -348,6 +558,11 @@ export function Discovery({
       setDetails(null);
     }
     setSelectedId(id);
+    pushDiscoveryHash(
+      id
+        ? `#discovery/experiments/${encodeURIComponent(id)}`
+        : `#discovery/${discoveryView}`,
+    );
   }
 
   function viewTrade() {
@@ -393,195 +608,433 @@ export function Discovery({
         }
       : null;
 
+  const selectedDetailTrade =
+    selectedTradeIndex !== null && storedTrades?.id === selectedId
+      ? (storedTrades.rows[selectedTradeIndex] ?? null)
+      : null;
+
   return (
     <main className="content discovery-content">
       <div className="discovery-heading">
-        <div>
-          <h1>Discovery</h1>
-          <p className="discovery-description">
-            Compare completed experiments in one market context.
-          </p>
+        <div className="discovery-title-row">
+          <div>
+            <h1>Discovery</h1>
+            <p className="discovery-description">
+              Compare completed experiments in one market context.
+            </p>
+          </div>
+          {selectedId === null && (
+            <div
+              ref={subTabsRef}
+              className="discovery-view-tabs"
+              role="tablist"
+              aria-label="Discovery views"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={discoveryView === "leaderboard"}
+                className={`discovery-view-tab ${discoveryView === "leaderboard" ? "active" : ""}`}
+                onClick={() => switchDiscoveryView("leaderboard")}
+              >
+                Leaderboard
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={discoveryView === "runs"}
+                className={`discovery-view-tab ${discoveryView === "runs" ? "active" : ""}`}
+                onClick={() => switchDiscoveryView("runs")}
+              >
+                Runs in range
+              </button>
+              <span
+                className="tab-indicator"
+                aria-hidden="true"
+                style={{
+                  width: `${subTabIndicator.width}px`,
+                  transform: `translateX(${subTabIndicator.left}px)`,
+                  opacity: subTabIndicator.visible ? 1 : 0,
+                }}
+              />
+            </div>
+          )}
         </div>
         <div className="discovery-actions">
-          <span className="badge">Top 10</span>
-          <button
-            className="button"
+          <span className="muted-meta mono">
+            {symbol} {timeframe}, {start} to {end}
+          </span>
+          <Badge>Top 10</Badge>
+          <Button
             type="button"
             onClick={() => refreshLeaderboard.current?.()}
             disabled={loading}
             aria-label={error ? "Retry leaderboard" : "Refresh leaderboard"}
           >
             {loading ? "Loading…" : error ? "Retry" : "Refresh"}
-          </button>
+          </Button>
         </div>
       </div>
 
-      <section className="discovery-context" aria-label="Leaderboard context">
-        <label>
-          Symbol
-          <select
-            value={symbol}
-            onChange={(event) => {
-              selectExperiment(null);
-              setSymbol(event.target.value);
-            }}
+      {selectedId === null && (
+        <>
+          <section
+            className="discovery-context"
+            aria-label="Leaderboard context"
           >
-            <option>BTCUSDT</option>
-            <option>ETHUSDT</option>
-          </select>
-        </label>
-        <label>
-          Timeframe
-          <select
-            value={timeframe}
-            onChange={(event) => {
-              selectExperiment(null);
-              setTimeframe(event.target.value as SupportedTimeframe);
-            }}
-          >
-            <option>5m</option>
-            <option>15m</option>
-            <option>1h</option>
-            <option>4h</option>
-          </select>
-        </label>
-        <label>
-          From
-          <input
-            type="date"
-            value={start}
-            max={end}
-            onChange={(event) => {
-              selectExperiment(null);
-              setStart(event.target.value);
-            }}
-          />
-        </label>
-        <label>
-          To
-          <input
-            type="date"
-            value={end}
-            min={start}
-            onChange={(event) => {
-              selectExperiment(null);
-              setEnd(event.target.value);
-            }}
-          />
-        </label>
-        <label className="sort-control">
-          Sort leaderboard
-          <select
-            value={sortBy}
-            onChange={(event) => setSortBy(event.target.value as SortMetric)}
-          >
-            <option value="score">Score</option>
-            <option value="total_return">Total return</option>
-            <option value="win_rate">Win rate</option>
-            <option value="max_drawdown">Max drawdown</option>
-            <option value="sharpe_ratio">Sharpe ratio</option>
-          </select>
-        </label>
-      </section>
+            <label>
+              Symbol
+              <Select
+                value={symbol}
+                onChange={(event) => {
+                  selectExperiment(null);
+                  setSymbol(event.target.value);
+                }}
+              >
+                <option>BTCUSDT</option>
+                <option>ETHUSDT</option>
+              </Select>
+            </label>
+            <label>
+              Timeframe
+              <Select
+                value={timeframe}
+                onChange={(event) => {
+                  selectExperiment(null);
+                  setTimeframe(event.target.value);
+                }}
+              >
+                <option>5m</option>
+                <option>15m</option>
+                <option>1h</option>
+                <option>4h</option>
+              </Select>
+            </label>
+            <label>
+              From
+              <Input
+                type="date"
+                value={start}
+                max={end}
+                onChange={(event) => {
+                  selectExperiment(null);
+                  setStart(event.target.value);
+                }}
+              />
+            </label>
+            <label>
+              To
+              <Input
+                type="date"
+                value={end}
+                min={start}
+                onChange={(event) => {
+                  selectExperiment(null);
+                  setEnd(event.target.value);
+                }}
+              />
+            </label>
+            <label className="sort-control">
+              Sort leaderboard
+              <Select
+                value={sortBy}
+                onChange={(event) =>
+                  setSortBy(event.target.value as SortMetric)
+                }
+              >
+                <option value="score">Score</option>
+                <option value="total_return">Total return</option>
+                <option value="win_rate">Win rate</option>
+                <option value="max_drawdown">Max drawdown</option>
+                <option value="sharpe_ratio">Sharpe ratio</option>
+              </Select>
+            </label>
+          </section>
 
-      {fixture && <p className="fixture-note">Deterministic fixture data</p>}
-      {error && (
-        <p className="discovery-error" role="alert">
-          {error}
-        </p>
-      )}
+          {fixture && (
+            <p className="fixture-note">Deterministic fixture data</p>
+          )}
+          {error && (
+            <p className="discovery-error" role="alert">
+              {error}
+            </p>
+          )}
 
-      <section className="leaderboard-panel" aria-label="Leaderboard">
-        <div
-          className="leaderboard-scroll"
-          role="region"
-          aria-label="Leaderboard results"
-          tabIndex={0}
-        >
-          <table className="leaderboard-table">
-            <thead>
-              <tr>
-                <th scope="col">Rank</th>
-                <th scope="col">Strategy</th>
-                <th scope="col">Score</th>
-                <th scope="col">Total return</th>
-                <th scope="col">Net P/L</th>
-                <th scope="col">Win rate</th>
-                <th scope="col">Max DD</th>
-                <th scope="col">Trades</th>
-                <th scope="col">PF</th>
-                <th scope="col">Sharpe</th>
-              </tr>
-            </thead>
-            <tbody>
-              {loading ? (
-                <tr>
-                  <td colSpan={10} role="status">
-                    Loading leaderboard…
-                  </td>
-                </tr>
-              ) : error ? (
-                <tr>
-                  <td colSpan={10}>Leaderboard could not be loaded.</td>
-                </tr>
-              ) : entries.length === 0 ? (
-                <tr>
-                  <td colSpan={10}>
-                    <div className="leaderboard-empty">
-                      <strong>No eligible experiments in this context.</strong>
-                      <span>Try another symbol, timeframe, or date range.</span>
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                orderedEntries.map((entry) => (
-                  <tr
-                    key={entry.experiment_id}
-                    className={
-                      entry.experiment_id === selectedId
-                        ? "selected-row"
-                        : undefined
-                    }
-                  >
-                    <td>{entry.rank}</td>
-                    <td>
-                      <button
-                        className="experiment-select"
-                        type="button"
-                        aria-pressed={entry.experiment_id === selectedId}
-                        aria-label={`Select experiment ${entry.experiment_id}`}
-                        onClick={() => selectExperiment(entry.experiment_id)}
-                      >
-                        {entry.strategy_definition_id.replaceAll("-", " ")}
-                      </button>
-                    </td>
-                    <td>{formatNumber(entry.score, 1)}</td>
-                    <td>{formatPercent(entry.metrics.total_return)}</td>
-                    <td>{formatMoney(entry.metrics.net_pnl)}</td>
-                    <td>{formatPercent(entry.metrics.win_rate)}</td>
-                    <td>{formatPercent(entry.metrics.max_drawdown)}</td>
-                    <td>{entry.metrics.trade_count ?? "—"}</td>
-                    <td>{formatNumber(entry.metrics.profit_factor)}</td>
-                    <td>{formatNumber(entry.metrics.sharpe_ratio)}</td>
-                  </tr>
-                ))
+          {discoveryView === "leaderboard" ? (
+            <>
+              <section className="leaderboard-panel" aria-label="Leaderboard">
+                <div
+                  className="leaderboard-scroll"
+                  role="region"
+                  aria-label="Leaderboard results"
+                  tabIndex={0}
+                >
+                  <Table className="leaderboard-table">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead scope="col">Rank</TableHead>
+                        <TableHead scope="col">Strategy</TableHead>
+                        <TableHead scope="col">Score</TableHead>
+                        <TableHead scope="col">Total return</TableHead>
+                        <TableHead scope="col">Net P/L</TableHead>
+                        <TableHead scope="col">Win rate</TableHead>
+                        <TableHead scope="col">Max DD</TableHead>
+                        <TableHead scope="col">Trades</TableHead>
+                        <TableHead scope="col">PF</TableHead>
+                        <TableHead scope="col">Sharpe</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {loading ? (
+                        <TableRow>
+                          <TableCell colSpan={10} role="status">
+                            Loading leaderboard…
+                          </TableCell>
+                        </TableRow>
+                      ) : error ? (
+                        <TableRow>
+                          <TableCell colSpan={10}>
+                            Leaderboard could not be loaded.
+                          </TableCell>
+                        </TableRow>
+                      ) : entries.length === 0 ? (
+                        <TableRow>
+                          <TableCell colSpan={10}>
+                            <div className="leaderboard-empty">
+                              <strong>
+                                No eligible experiments in this context.
+                              </strong>
+                              <span>
+                                Try another symbol, timeframe, or date range.
+                              </span>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ) : (
+                        orderedEntries.map((entry) => (
+                          <TableRow
+                            key={entry.experiment_id}
+                            className={
+                              entry.experiment_id === selectedId
+                                ? "selected-row"
+                                : undefined
+                            }
+                          >
+                            <TableCell
+                              className={
+                                entry.rank === 1 ? "accent-text" : undefined
+                              }
+                            >
+                              {entry.rank}
+                            </TableCell>
+                            <TableCell>
+                              <button
+                                className="experiment-select"
+                                type="button"
+                                aria-pressed={
+                                  entry.experiment_id === selectedId
+                                }
+                                aria-label={`Select experiment ${entry.experiment_id}`}
+                                onClick={() =>
+                                  selectExperiment(entry.experiment_id)
+                                }
+                              >
+                                {entry.strategy_definition_id.replaceAll(
+                                  "-",
+                                  " ",
+                                )}
+                              </button>
+                            </TableCell>
+                            <TableCell className="font-semibold">
+                              {formatNumber(entry.score, 1)}
+                            </TableCell>
+                            <TableCell
+                              className={signClass(entry.metrics.total_return)}
+                            >
+                              {formatPercent(entry.metrics.total_return)}
+                            </TableCell>
+                            <TableCell
+                              className={signClass(entry.metrics.net_pnl)}
+                            >
+                              {formatMoney(entry.metrics.net_pnl)}
+                            </TableCell>
+                            <TableCell>
+                              {formatPercent(entry.metrics.win_rate)}
+                            </TableCell>
+                            <TableCell
+                              className={
+                                entry.metrics.max_drawdown
+                                  ? "neg-text"
+                                  : undefined
+                              }
+                            >
+                              {formatPercent(entry.metrics.max_drawdown)}
+                            </TableCell>
+                            <TableCell>
+                              {entry.metrics.trade_count ?? "—"}
+                            </TableCell>
+                            <TableCell>
+                              {formatNumber(entry.metrics.profit_factor)}
+                            </TableCell>
+                            <TableCell>
+                              {formatNumber(entry.metrics.sharpe_ratio)}
+                            </TableCell>
+                          </TableRow>
+                        ))
+                      )}
+                    </TableBody>
+                  </Table>
+                </div>
+              </section>
+
+              <details className="ranking-note">
+                <summary>How ranking works</summary>
+                <p>
+                  Score ranks eligible experiments in this context. Ties break
+                  by higher total return, then lower maximum drawdown, then
+                  earlier completion.
+                </p>
+              </details>
+              <p className="null-metric-note">
+                Experiments without profit factor or Sharpe ratio are not
+                eligible for ranking.
+              </p>
+            </>
+          ) : (
+            <section className="leaderboard-panel" aria-label="Runs in range">
+              {rangeError && (
+                <p className="discovery-error" role="alert">
+                  {rangeError}
+                </p>
               )}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <details className="ranking-note">
-        <summary>How ranking works</summary>
-        <p>
-          Score ranks eligible experiments in this context. Ties break by higher
-          total return, then lower maximum drawdown, then earlier completion.
-        </p>
-      </details>
-      <p className="null-metric-note">
-        Experiments without profit factor or Sharpe ratio are not eligible for
-        ranking.
-      </p>
+              <div className="leaderboard-scroll">
+                <Table className="leaderboard-table">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead scope="col">Strategy</TableHead>
+                      <TableHead scope="col">Date range (UTC)</TableHead>
+                      <TableHead scope="col">Total return</TableHead>
+                      <TableHead scope="col">Trades</TableHead>
+                      <TableHead scope="col">Action</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {rangeLoading ? (
+                      <TableRow>
+                        <TableCell colSpan={5} className="empty-cell">
+                          Loading runs…
+                        </TableCell>
+                      </TableRow>
+                    ) : !rangeExperiments || rangeExperiments.length === 0 ? (
+                      <TableRow>
+                        <TableCell colSpan={5} className="empty-cell">
+                          No completed experiments found inside {start} – {end}.
+                        </TableCell>
+                      </TableRow>
+                    ) : (
+                      (() => {
+                        const runsStart = (runsPage - 1) * PAGE_SIZE;
+                        return rangeExperiments
+                          .slice(runsStart, runsStart + PAGE_SIZE)
+                          .map((item) => {
+                            const itemStart = item.dataset_start.slice(0, 10);
+                            const itemEnd = item.dataset_end.slice(0, 10);
+                            return (
+                              <TableRow key={item.experiment_id}>
+                                <TableCell>
+                                  {item.strategy_definition_id} · v
+                                  {item.strategy_version}
+                                </TableCell>
+                                <TableCell className="mono">
+                                  {itemStart} – {itemEnd}
+                                </TableCell>
+                                <TableCell
+                                  className={signClass(
+                                    item.metrics.total_return,
+                                  )}
+                                >
+                                  {formatPercent(
+                                    item.metrics.total_return ?? null,
+                                  )}
+                                </TableCell>
+                                <TableCell>
+                                  {item.metrics.trade_count ?? "—"}
+                                </TableCell>
+                                <TableCell>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    onClick={() => {
+                                      selectExperiment(null);
+                                      setStart(itemStart);
+                                      setEnd(itemEnd);
+                                      setDiscoveryView("leaderboard");
+                                    }}
+                                  >
+                                    Use this range
+                                  </Button>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          });
+                      })()
+                    )}
+                  </TableBody>
+                </Table>
+              </div>
+              {!rangeLoading &&
+                rangeExperiments &&
+                rangeExperiments.length > PAGE_SIZE && (
+                  <div
+                    className="pagination-bar"
+                    role="navigation"
+                    aria-label="Runs pagination"
+                  >
+                    <span className="mono">
+                      Showing {(runsPage - 1) * PAGE_SIZE + 1}–
+                      {Math.min(runsPage * PAGE_SIZE, rangeExperiments.length)}{" "}
+                      of {rangeExperiments.length} runs
+                    </span>
+                    <div className="pagination-actions">
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={runsPage <= 1}
+                        onClick={() =>
+                          setRunsPage((page) => Math.max(1, page - 1))
+                        }
+                      >
+                        Previous
+                      </Button>
+                      <span className="mono">
+                        Page {runsPage} of{" "}
+                        {Math.ceil(rangeExperiments.length / PAGE_SIZE)}
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={
+                          runsPage >=
+                          Math.ceil(rangeExperiments.length / PAGE_SIZE)
+                        }
+                        onClick={() =>
+                          setRunsPage((page) =>
+                            Math.min(
+                              Math.ceil(rangeExperiments.length / PAGE_SIZE),
+                              page + 1,
+                            ),
+                          )
+                        }
+                      >
+                        Next
+                      </Button>
+                    </div>
+                  </div>
+                )}
+            </section>
+          )}
+        </>
+      )}
 
       {selectedId && (
         <section
@@ -590,8 +1043,38 @@ export function Discovery({
           aria-live="polite"
         >
           <div className="details-heading">
-            <h2>Experiment details</h2>
-            <span>{selectedId}</span>
+            <div className="discovery-actions">
+              <Button type="button" onClick={() => selectExperiment(null)}>
+                ← Back to Leaderboard
+              </Button>
+              <h2>Experiment details</h2>
+            </div>
+            <div className="discovery-actions">
+              {details && onLoadInBacktest && (
+                <Button
+                  type="button"
+                  variant="ink"
+                  onClick={() =>
+                    onLoadInBacktest({
+                      symbol: details.inputs.symbol,
+                      timeframe: details.inputs.timeframe,
+                      start: details.inputs.dataset_start,
+                      end: details.inputs.dataset_end,
+                      strategyDefinitionId:
+                        details.inputs.strategy_definition_id,
+                      strategyVersion: details.inputs.strategy_version,
+                      initialEquity: details.inputs.initial_equity,
+                      feesBps: details.inputs.fees_bps,
+                      slippageBps: details.inputs.slippage_bps,
+                      seed: details.inputs.seed,
+                    })
+                  }
+                >
+                  Load in Backtest
+                </Button>
+              )}
+              <span>{selectedId}</span>
+            </div>
           </div>
           {detailLoading && <p role="status">Loading experiment details…</p>}
           {detailError && (
@@ -607,48 +1090,57 @@ export function Discovery({
             </p>
           )}
           {details && (
-            <dl className="details-grid">
-              <div>
-                <dt>Strategy version</dt>
-                <dd>
-                  {details.inputs.strategy_definition_id} · Version{" "}
-                  {details.inputs.strategy_version}
-                </dd>
+            <>
+              <dl className="details-grid">
+                <div>
+                  <dt>Strategy version</dt>
+                  <dd>
+                    {details.inputs.strategy_definition_id} · Version{" "}
+                    {details.inputs.strategy_version}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Parameters</dt>
+                  <dd>{parametersText(details.inputs.parameters)}</dd>
+                </div>
+                <div>
+                  <dt>Dataset</dt>
+                  <dd>
+                    {details.inputs.symbol} {details.inputs.timeframe},{" "}
+                    {displayDate(details.inputs.dataset_start)} to{" "}
+                    {displayDate(details.inputs.dataset_end)}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Dataset hash</dt>
+                  <dd>{details.inputs.dataset_hash}</dd>
+                </div>
+                <div>
+                  <dt>Seed</dt>
+                  <dd>{details.inputs.seed ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt>Engine version</dt>
+                  <dd>{details.inputs.engine_version}</dd>
+                </div>
+                <div>
+                  <dt>Code revision</dt>
+                  <dd>{details.inputs.code_revision}</dd>
+                </div>
+              </dl>
+              <div className="discovery-inline-chart">
+                <ExperimentChart
+                  candles={detailCandles}
+                  selectedTrade={selectedDetailTrade}
+                  ariaLabel="Experiment price chart"
+                  height={280}
+                />
               </div>
-              <div>
-                <dt>Parameters</dt>
-                <dd>{parametersText(details.inputs.parameters)}</dd>
-              </div>
-              <div>
-                <dt>Dataset</dt>
-                <dd>
-                  {details.inputs.symbol} {details.inputs.timeframe},{" "}
-                  {displayDate(details.inputs.dataset_start)} to{" "}
-                  {displayDate(details.inputs.dataset_end)}
-                </dd>
-              </div>
-              <div>
-                <dt>Dataset hash</dt>
-                <dd>{details.inputs.dataset_hash}</dd>
-              </div>
-              <div>
-                <dt>Seed</dt>
-                <dd>{details.inputs.seed ?? "—"}</dd>
-              </div>
-              <div>
-                <dt>Engine version</dt>
-                <dd>{details.inputs.engine_version}</dd>
-              </div>
-              <div>
-                <dt>Code revision</dt>
-                <dd>{details.inputs.code_revision}</dd>
-              </div>
-            </dl>
+            </>
           )}
           {traceIdentity && (
             <div className="trace-action">
-              <button
-                className="button"
+              <Button
                 type="button"
                 onClick={() =>
                   onViewTrace?.(
@@ -660,7 +1152,7 @@ export function Discovery({
                 }
               >
                 Build and view historical trace
-              </button>
+              </Button>
               <span>
                 Requests this experiment only; its stored dataset and strategy
                 inputs are unchanged.
@@ -698,59 +1190,125 @@ export function Discovery({
                       </tr>
                     </thead>
                     <tbody>
-                      {storedTrades.rows.map((trade, index) => (
-                        <tr
-                          key={index}
-                          className={
-                            index === selectedTradeIndex
-                              ? "selected-row"
-                              : undefined
-                          }
-                        >
-                          <td>
-                            <button
-                              type="button"
-                              className="experiment-select"
-                              aria-label={`Select trade ${index + 1}`}
-                              aria-pressed={index === selectedTradeIndex}
-                              onClick={() => setSelectedTradeIndex(index)}
-                            >
-                              {String(index + 1).padStart(2, "0")}
-                              {index === selectedTradeIndex
-                                ? " · Selected"
-                                : ""}
-                            </button>
-                          </td>
-                          <td>{trade.side}</td>
-                          <td>
-                            {new Date(trade.entry_time).toLocaleString(
-                              "en-US",
-                              { timeZone: "UTC" },
-                            )}{" "}
-                            UTC · {formatNumber(trade.entry_price)}
-                          </td>
-                          <td>
-                            {new Date(trade.exit_time).toLocaleString("en-US", {
-                              timeZone: "UTC",
-                            })}{" "}
-                            UTC · {formatNumber(trade.exit_price)}
-                          </td>
-                          <td>{formatMoney(trade.pnl)}</td>
-                          <td>
-                            {index === selectedTradeIndex && (
-                              <button
-                                type="button"
-                                className="button"
-                                onClick={viewTrade}
+                      {(() => {
+                        const pageStart = (tradesPage - 1) * PAGE_SIZE;
+                        return storedTrades.rows
+                          .slice(pageStart, pageStart + PAGE_SIZE)
+                          .map((trade, offset) => {
+                            const index = pageStart + offset;
+                            return (
+                              <tr
+                                key={index}
+                                className={
+                                  index === selectedTradeIndex
+                                    ? "selected-row"
+                                    : undefined
+                                }
                               >
-                                View on Realtime
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
+                                <td>
+                                  <button
+                                    type="button"
+                                    className="experiment-select"
+                                    aria-label={`Select trade ${index + 1}`}
+                                    aria-pressed={index === selectedTradeIndex}
+                                    onClick={() => setSelectedTradeIndex(index)}
+                                  >
+                                    {String(index + 1).padStart(2, "0")}
+                                    {index === selectedTradeIndex
+                                      ? " · Selected"
+                                      : ""}
+                                  </button>
+                                </td>
+                                <td
+                                  className={
+                                    trade.side === "long"
+                                      ? "pos-text"
+                                      : "neg-text"
+                                  }
+                                >
+                                  {trade.side}
+                                </td>
+                                <td>
+                                  {new Date(trade.entry_time).toLocaleString(
+                                    "en-US",
+                                    { timeZone: "UTC" },
+                                  )}{" "}
+                                  UTC · {formatNumber(trade.entry_price)}
+                                </td>
+                                <td>
+                                  {new Date(trade.exit_time).toLocaleString(
+                                    "en-US",
+                                    { timeZone: "UTC" },
+                                  )}{" "}
+                                  UTC · {formatNumber(trade.exit_price)}
+                                </td>
+                                <td className={signClass(trade.pnl)}>
+                                  {formatMoney(trade.pnl)}
+                                </td>
+                                <td>
+                                  {index === selectedTradeIndex && (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      onClick={viewTrade}
+                                    >
+                                      View on Realtime
+                                    </Button>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          });
+                      })()}
                     </tbody>
                   </table>
+                </div>
+              )}
+              {storedTrades.rows.length > PAGE_SIZE && (
+                <div
+                  className="pagination-bar"
+                  role="navigation"
+                  aria-label="Trades pagination"
+                >
+                  <span className="mono">
+                    Showing {(tradesPage - 1) * PAGE_SIZE + 1}–
+                    {Math.min(tradesPage * PAGE_SIZE, storedTrades.rows.length)}{" "}
+                    of {storedTrades.rows.length} trades
+                  </span>
+                  <div className="pagination-actions">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={tradesPage <= 1}
+                      onClick={() =>
+                        setTradesPage((page) => Math.max(1, page - 1))
+                      }
+                    >
+                      Previous
+                    </Button>
+                    <span className="mono">
+                      Page {tradesPage} of{" "}
+                      {Math.ceil(storedTrades.rows.length / PAGE_SIZE)}
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={
+                        tradesPage >=
+                        Math.ceil(storedTrades.rows.length / PAGE_SIZE)
+                      }
+                      onClick={() =>
+                        setTradesPage((page) =>
+                          Math.min(
+                            Math.ceil(storedTrades.rows.length / PAGE_SIZE),
+                            page + 1,
+                          ),
+                        )
+                      }
+                    >
+                      Next
+                    </Button>
+                  </div>
                 </div>
               )}
             </section>

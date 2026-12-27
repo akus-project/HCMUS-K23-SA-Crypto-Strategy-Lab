@@ -1,6 +1,6 @@
 # C4 level 2 — logical containers
 
-**Purpose:** show the chosen runtime split and communication boundaries. This is not an Azure deployment claim. Source: [active design decisions 1, 3, 4, 8, 10, 11](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md).
+**Purpose:** show the chosen runtime split and communication boundaries. This is not an Azure deployment claim. Source: [active design decisions 1, 3, 4, 8, 10, 11](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md).
 
 The container view separates the browser, API, worker, PostgreSQL, and external providers. The original Mermaid block below retains protocol labels.
 
@@ -25,4 +25,4 @@ flowchart LR
 
 </details>
 
-The API and worker are separate processes of **one Python package**, not independent services. PostgreSQL is the durable handoff; transient `LISTEN/NOTIFY` signals API fan-out, and reconnecting clients refetch state. The API alone writes live candles. CPU-heavy backtests use a bounded process pool in the worker; model inference has separate bounded capacity and never runs on the API event loop. FastAPI and SQLAlchemy stay at adapter boundaries. Static web asset hosting and Azure placement are not selected. References: [market](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md), [search](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md), [UI approval](../design/approvals.md).
+The API and worker are separate processes of **one Python package**, not independent services. PostgreSQL is the durable handoff; transient `LISTEN/NOTIFY` signals API fan-out, and reconnecting clients refetch state. The API alone writes live candles. CPU-heavy backtests use a bounded process pool in the worker. Runtime sentiment inference is deferred: no production caller invokes the analyzer, and no inference capacity is packaged or claimed. FastAPI and SQLAlchemy stay at adapter boundaries. Static web asset hosting and Azure placement are not selected. References: [market](../../openspec/specs/market-data/spec.md), [search](../../openspec/specs/strategy-search/spec.md), [UI approval](../design/approvals.md).

@@ -1,6 +1,6 @@
 # Deployment view
 
-**Scope:** selected local demo topology only. Azure is a chosen stack name in [config](../../openspec/config.yaml), with no approved Azure resource plan. PR2 supplies pinned backend and web images, a Docker Compose stack, and a value-free environment example. Source: [active design decisions 1, 3, 4, 8](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md).
+**Scope:** selected local demo topology only. Azure is a chosen stack name in [config](../../openspec/config.yaml), with no approved Azure resource plan. PR2 supplies pinned backend and web images, a Docker Compose stack, and a value-free environment example. Source: [active design decisions 1, 3, 4, 8](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md).
 
 This view shows the selected local demo topology; it does not specify an Azure deployment.
 

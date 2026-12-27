@@ -128,6 +128,32 @@ async def test_leaderboard_materializes_context_ranks_and_recomputes_score() -> 
     assert [row["experiment_id"] for row in response.json()] == [str(first), str(second)]
     assert [row["score"] for row in response.json()] == pytest.approx([80, 60])
 
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
+        experiments = ExperimentRepository(connection)
+        inputs, _, _ = await experiments.get(first)
+        golden = Metrics(0.2, 20, 0.6, 0.1, 3, 2, 1)
+        golden_id = await experiments.add(
+            inputs,
+            Simulation((), (1000.0, 1000.0), 1000.0),
+            golden,
+        )
+        repository = LeaderboardRepository(connection)
+        await repository.refresh_context("BTCUSDT", "1m", start, end)
+
+        stored_input, stored_metrics, stored_trades = await experiments.get(golden_id)
+        stored_score = await connection.execute(
+            "SELECT score FROM leaderboard_entries WHERE experiment_id = %s", (golden_id,)
+        )
+        stored_score_row = await stored_score.fetchone()
+        entries = await repository.entries("BTCUSDT", "1m", start, end)
+
+    assert stored_input == inputs
+    assert stored_metrics == golden
+    assert stored_trades == ()
+    assert stored_score_row is not None
+    assert stored_score_row[0] == pytest.approx(66)
+    assert [entry.experiment_id for entry in entries] == [second, first, golden_id]
+
 
 @pytest.mark.asyncio
 async def test_concurrent_refreshes_publish_one_ranking_for_a_new_context() -> None:

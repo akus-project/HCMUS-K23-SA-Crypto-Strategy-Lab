@@ -1,10 +1,23 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
-import { Backtest } from "./components/Backtest";
+import { Moon, Sun } from "lucide-react";
+
+import { Backtest, type BacktestPreset } from "./components/Backtest";
 import { ChartPanel } from "./components/ChartPanel";
 import { Discovery } from "./components/Discovery";
 import { Icon } from "./components/Icon";
 import { News } from "./components/News";
+import { Badge } from "./components/ui/badge";
+import { Button } from "./components/ui/button";
+import { Input } from "./components/ui/input";
+import { Separator } from "./components/ui/separator";
+import { useTheme } from "./lib/theme";
 import {
   DEFAULT_CHART_CONTEXTS,
   isSupportedSymbol,
@@ -83,14 +96,22 @@ type Workspace = "realtime" | "discovery" | "backtest" | "news";
 
 function workspaceFromHash(): Workspace {
   if (window.location.hash.startsWith("#news")) return "news";
-  if (window.location.hash.startsWith("#backtest")) return "backtest";
+  if (
+    window.location.hash.startsWith("#backtest") ||
+    window.location.hash.startsWith("#discovery/build")
+  )
+    return "backtest";
   return window.location.hash.startsWith("#discovery")
     ? "discovery"
     : "realtime";
 }
 
 export function App() {
+  const { theme, toggleTheme } = useTheme();
   const [activeView, setActiveView] = useState(workspaceFromHash);
+  const [backtestPreset, setBacktestPreset] = useState<BacktestPreset | null>(
+    null,
+  );
   const [charts, setCharts] = useState<ChartContext[]>(() =>
     DEFAULT_CHART_CONTEXTS.map((chart) => ({ ...chart })),
   );
@@ -98,11 +119,29 @@ export function App() {
   const [commandFilter, setCommandFilter] = useState("");
   const commandDialog = useRef<HTMLDialogElement>(null);
   const commandInput = useRef<HTMLInputElement>(null);
-  const commandTrigger = useRef<HTMLButtonElement>(null);
-  const detailsDialog = useRef<HTMLDialogElement>(null);
-  const detailsTrigger = useRef<HTMLButtonElement>(null);
   const contextTrigger = useRef<HTMLButtonElement>(null);
   const contextClose = useRef<HTMLButtonElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const [navIndicator, setNavIndicator] = useState({
+    left: 0,
+    width: 0,
+    visible: false,
+  });
+
+  useLayoutEffect(() => {
+    const update = () => {
+      const active = navRef.current?.querySelector<HTMLElement>(".mode.active");
+      if (!active) return;
+      setNavIndicator({
+        left: active.offsetLeft,
+        width: active.offsetWidth,
+        visible: true,
+      });
+    };
+    update();
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, [activeView]);
   const openCommand = useCallback(() => {
     setCommandFilter("");
     if (!commandDialog.current?.open) commandDialog.current?.showModal();
@@ -132,12 +171,6 @@ export function App() {
 
   function closeCommand() {
     commandDialog.current?.close();
-    commandTrigger.current?.focus();
-  }
-
-  function closeDetails() {
-    detailsDialog.current?.close();
-    detailsTrigger.current?.focus();
   }
   const [feedConnected, setFeedConnected] = useState(false);
   const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
@@ -188,7 +221,11 @@ export function App() {
   useEffect(() => {
     const syncView = () => setActiveView(workspaceFromHash());
     window.addEventListener("hashchange", syncView);
-    return () => window.removeEventListener("hashchange", syncView);
+    window.addEventListener("popstate", syncView);
+    return () => {
+      window.removeEventListener("hashchange", syncView);
+      window.removeEventListener("popstate", syncView);
+    };
   }, []);
 
   useEffect(
@@ -200,11 +237,11 @@ export function App() {
 
   function navigateTo(view: Workspace) {
     setActiveView(view);
-    window.history.replaceState(
-      null,
-      "",
-      view === "discovery" ? "#discovery/leaderboard" : `#${view}`,
-    );
+    const targetHash =
+      view === "discovery" ? "#discovery/leaderboard" : `#${view}`;
+    if (window.location.hash !== targetHash) {
+      window.history.pushState(null, "", targetHash);
+    }
   }
   const subscribedRef = useRef<string[]>([]);
   const hasConnectedRef = useRef(false);
@@ -513,7 +550,7 @@ export function App() {
             <Icon name="bars" />
             <span>Crypto Strategy Lab</span>
           </div>
-          <nav className="mode-tabs" aria-label="Workspace">
+          <nav ref={navRef} className="mode-tabs" aria-label="Workspace">
             <button
               className={`mode${activeView === "realtime" ? " active" : ""}`}
               type="button"
@@ -546,59 +583,57 @@ export function App() {
             >
               <Icon name="news" /> News
             </button>
+            <span
+              className="tab-indicator"
+              aria-hidden="true"
+              style={{
+                width: `${navIndicator.width}px`,
+                transform: `translateX(${navIndicator.left}px)`,
+                opacity: navIndicator.visible ? 1 : 0,
+              }}
+            />
           </nav>
-          <button
-            className="command-search"
-            type="button"
-            ref={commandTrigger}
-            aria-haspopup="dialog"
-            onClick={openCommand}
+          <Badge
+            variant={feedConnected ? "positive" : "warning"}
+            className="ml-auto"
           >
-            Go to workspace <kbd aria-hidden="true">Ctrl / ⌘ K</kbd>
-          </button>
-          <span className="feed-state">
             {feedConnected ? "Feed connected" : "Feed disconnected"}
-          </span>
-        </header>
-        <div className="context-bar" aria-label="Active research context">
-          <strong>
-            {activeView === "realtime"
-              ? "Realtime"
-              : activeView === "news"
-                ? "News"
-                : activeView === "backtest"
-                  ? "Backtest"
-                  : "Discovery"}
-          </strong>
-          <span>
-            {activeView === "realtime"
-              ? "Four independent market contexts"
-              : activeView === "news"
-                ? "BTCUSDT · recent 24h sentiment"
-                : activeView === "backtest"
-                  ? "Stored strategies · real historical experiments"
-                  : "Completed experiments · context filters below"}
-          </span>
-          <button
+          </Badge>
+          <Button
             type="button"
-            ref={detailsTrigger}
-            hidden={activeView === "news" || activeView === "backtest"}
-            aria-haspopup="dialog"
-            onClick={() => detailsDialog.current?.showModal()}
+            variant="default"
+            size="icon"
+            aria-label={
+              theme === "dark" ? "Switch to light mode" : "Switch to dark mode"
+            }
+            onClick={toggleTheme}
           >
-            Details
-          </button>
-        </div>
+            {theme === "dark" ? (
+              <Sun className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4" aria-hidden="true" />
+            )}
+          </Button>
+        </header>
 
         {activeView === "news" ? (
-          <News />
+          <News key="news" />
         ) : activeView === "backtest" ? (
-          <Backtest />
+          <Backtest
+            key="backtest"
+            preset={backtestPreset}
+            onPresetConsumed={() => setBacktestPreset(null)}
+          />
         ) : activeView === "discovery" ? (
           <Discovery
+            key="discovery"
             onClearTrade={clearTrade}
             onClearTrace={clearTrace}
             onViewTrace={handleViewTrace}
+            onLoadInBacktest={(preset) => {
+              setBacktestPreset(preset);
+              navigateTo("backtest");
+            }}
             onViewTrade={(trade) => {
               clearTrace(trade.experimentId);
               setSelectedTrade(trade);
@@ -606,7 +641,7 @@ export function App() {
             }}
           />
         ) : (
-          <main className="content">
+          <main key="realtime" className="content">
             <h1 className="sr-only">Crypto Strategy Lab realtime dashboard</h1>
             <section
               className={`workspace${inspectorOpen ? " with-inspector" : ""}`}
@@ -614,15 +649,17 @@ export function App() {
             >
               <div className="view-heading">
                 <h2>Realtime</h2>
-                <button
+                <Button
                   type="button"
+                  variant="default"
+                  size="sm"
                   ref={contextTrigger}
                   aria-expanded={inspectorOpen}
                   aria-controls="context-drawer"
                   onClick={() => setInspectorOpen(!inspectorOpen)}
                 >
                   Context
-                </button>
+                </Button>
               </div>
               <div className="chart-grid">
                 {charts.map((chart) => (
@@ -853,7 +890,7 @@ export function App() {
                   <>
                     <div className="inspector-head">
                       <span className="panel-label">Active strategy</span>
-                      <span className="badge warn">No data</span>
+                      <Badge variant="warning">No data</Badge>
                     </div>
                     <div>
                       <div className="strategy-name">No strategy selected</div>
@@ -864,7 +901,7 @@ export function App() {
                     </div>
                   </>
                 )}
-                <div className="divider" />
+                <Separator className="my-2" />
                 <div>
                   <div className="panel-label">Connection</div>
                   <div className="kv">
@@ -902,11 +939,11 @@ export function App() {
       >
         <div className="dialog-heading">
           <h2 id="command-title">Go to workspace</h2>
-          <button type="button" onClick={closeCommand}>
+          <Button type="button" size="sm" onClick={closeCommand}>
             Close commands
-          </button>
+          </Button>
         </div>
-        <input
+        <Input
           type="search"
           aria-label="Find workspace"
           ref={commandInput}
@@ -941,45 +978,6 @@ export function App() {
         {!["realtime", "discovery", "backtest", "news"].some((view) =>
           view.includes(commandFilter.toLowerCase()),
         ) && <p role="status">No matching workspace.</p>}
-      </dialog>
-      <dialog
-        ref={detailsDialog}
-        className="workspace-dialog"
-        aria-labelledby="context-title"
-        onCancel={(event) => {
-          event.preventDefault();
-          closeDetails();
-        }}
-      >
-        <div className="dialog-heading">
-          <h2 id="context-title">Research context</h2>
-          <button type="button" onClick={closeDetails}>
-            Close details
-          </button>
-        </div>
-        {activeView === "realtime" ? (
-          <>
-            <p>Charts keep independent symbol and timeframe selections.</p>
-            <ul>
-              {charts.map((chart) => (
-                <li key={chart.id}>
-                  Chart {chart.id} · {chart.symbol} · {chart.timeframe}
-                </li>
-              ))}
-            </ul>
-            <p>
-              Source: Binance spot.{" "}
-              {feedConnected ? "Feed connected" : "Feed disconnected"}. Chart
-              labels report stale or unavailable data.
-            </p>
-          </>
-        ) : (
-          <p>
-            The leaderboard context filters define its symbol, timeframe, and
-            dataset window. Select a result to inspect its recorded inputs,
-            metrics, trades, and historical trace.
-          </p>
-        )}
       </dialog>
     </div>
   );

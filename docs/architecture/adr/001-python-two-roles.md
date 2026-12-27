@@ -16,4 +16,4 @@ The diagram shows the two roles from one Python package and their shared Postgre
 
 **Why and when:** One backend language supports the selected numerical/model libraries and keeps realtime work off CPU queues for the MVP. Go plus a Python sidecar adds a second runtime; one process with an in-memory queue loses durable recovery.
 
-**Consequences:** Shared deployment and PostgreSQL coordination; dependency and model size increase startup cost. No throughput result exists. Source: [design](../../../openspec/changes/bootstrap-crypto-strategy-lab/design.md).
+**Consequences:** Shared deployment and PostgreSQL coordination; dependency and model size increase startup cost. No throughput result exists. Source: [design](../../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md).

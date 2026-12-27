@@ -1,7 +1,7 @@
 # #12 / 3.3 partial: selected stored trade
 
 Source: `46073c450ec31bb8de7c1fa96ed54c6fded769c0`.
-Spec: `openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md`
+Spec: `openspec/specs/realtime-dashboard/spec.md`
 Trade contract: `GET /api/experiments/{id}/trades`, ordered by stored `seq`;
 `Trade` has side, entry/exit time and price, quantity, pnl, fees and exit reason.
 Context comes from `GET /api/experiments/{id}` inputs, not from a trade row.

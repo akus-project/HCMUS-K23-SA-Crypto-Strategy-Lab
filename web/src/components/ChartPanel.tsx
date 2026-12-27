@@ -32,11 +32,13 @@ import {
   contextCandles,
   mergeCandles,
   normalizeCandle,
-  TIMEFRAME_MILLISECONDS,
+  tradeExitOpenTime,
   type Candle,
   type SelectedTrade,
   type StoredTrade,
 } from "../market/marketData";
+import { Select } from "./ui/select";
+import { useDocumentTheme } from "../lib/theme";
 import {
   adjacentTracePageIndex,
   initialTracePageIndexes,
@@ -142,12 +144,7 @@ function executionMarkers(
   const color = selected ? "#1F6B66" : "#5C666B";
   const markers: SeriesMarker<Time>[] = [];
   const entry = byOpenTime.get(Date.parse(trade.entry_time));
-  const exitTime = Date.parse(trade.exit_time);
-  const exit = byOpenTime.get(
-    trade.exit_reason === "end_of_data"
-      ? exitTime - TIMEFRAME_MILLISECONDS[timeframe]
-      : exitTime,
-  );
+  const exit = byOpenTime.get(tradeExitOpenTime(trade, timeframe));
   if (entry)
     markers.push({
       time: timestamp(entry),
@@ -240,6 +237,7 @@ export function ChartPanel({
   onSymbolChange,
   onTimeframeChange,
 }: ChartPanelProps) {
+  const theme = useDocumentTheme();
   const titleId = `chart-${chart.id}-title`;
   const [historyExpanded, setHistoryExpanded] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -630,34 +628,34 @@ export function ChartPanel({
     const instance = createChart(container, {
       autoSize: true,
       layout: {
-        background: { type: ColorType.Solid, color: "#FBFBF7" },
-        textColor: "#5C666B",
-        fontFamily: '"IBM Plex Mono", ui-monospace, monospace',
+        background: { type: ColorType.Solid, color: "#ffffff" },
+        textColor: "#5b616e",
+        fontFamily: '"JetBrains Mono", ui-monospace, monospace',
         attributionLogo: false,
       },
       grid: {
-        vertLines: { color: "#E6E9E2" },
-        horzLines: { color: "#E6E9E2" },
+        vertLines: { color: "#eef0f3" },
+        horzLines: { color: "#eef0f3" },
       },
-      rightPriceScale: { borderColor: "#D2D7CF" },
+      rightPriceScale: { borderColor: "#dee1e6" },
       timeScale: {
-        borderColor: "#D2D7CF",
+        borderColor: "#dee1e6",
         timeVisible: true,
         secondsVisible: false,
       },
       crosshair: {
-        vertLine: { color: "#AEB6AE" },
-        horzLine: { color: "#AEB6AE" },
+        vertLine: { color: "#c7ccd4" },
+        horzLine: { color: "#c7ccd4" },
       },
     });
     chartRef.current = instance;
     const candles = instance.addSeries(CandlestickSeries, {
-      upColor: "#1E7A52",
-      downColor: "#B23A48",
-      borderUpColor: "#1E7A52",
-      borderDownColor: "#B23A48",
-      wickUpColor: "#1E7A52",
-      wickDownColor: "#B23A48",
+      upColor: "#05b169",
+      downColor: "#cf202f",
+      borderUpColor: "#05b169",
+      borderDownColor: "#cf202f",
+      wickUpColor: "#05b169",
+      wickDownColor: "#cf202f",
       priceLineVisible: true,
     });
     const volume = instance.addSeries(HistogramSeries, {
@@ -666,12 +664,12 @@ export function ChartPanel({
       base: 0,
     });
     const historicalCandles = instance.addSeries(CandlestickSeries, {
-      upColor: "#1E7A52",
-      downColor: "#B23A48",
-      borderUpColor: "#1E7A52",
-      borderDownColor: "#B23A48",
-      wickUpColor: "#1E7A52",
-      wickDownColor: "#B23A48",
+      upColor: "#05b169",
+      downColor: "#cf202f",
+      borderUpColor: "#05b169",
+      borderDownColor: "#cf202f",
+      wickUpColor: "#05b169",
+      wickDownColor: "#cf202f",
       priceLineVisible: false,
       lastValueVisible: false,
       visible: false,
@@ -709,6 +707,31 @@ export function ChartPanel({
       renderedCandlesRef.current = [];
     };
   }, []);
+
+  useEffect(() => {
+    const instance = chartRef.current;
+    if (!instance) return;
+    const isDark = theme === "dark";
+    instance.applyOptions?.({
+      layout: {
+        background: {
+          type: ColorType.Solid,
+          color: isDark ? "#121417" : "#ffffff",
+        },
+        textColor: isDark ? "#a8acb3" : "#5b616e",
+      },
+      grid: {
+        vertLines: { color: isDark ? "#1e2127" : "#eef0f3" },
+        horzLines: { color: isDark ? "#1e2127" : "#eef0f3" },
+      },
+      rightPriceScale: { borderColor: isDark ? "#262a33" : "#dee1e6" },
+      timeScale: { borderColor: isDark ? "#262a33" : "#dee1e6" },
+      crosshair: {
+        vertLine: { color: isDark ? "#383e4b" : "#c7ccd4" },
+        horzLine: { color: isDark ? "#383e4b" : "#c7ccd4" },
+      },
+    });
+  }, [theme]);
 
   useEffect(() => {
     const candleSeries = candleSeriesRef.current;
@@ -1202,7 +1225,7 @@ export function ChartPanel({
           </span>
           <div className="pair">
             <span className="symbol-select">
-              <select
+              <Select
                 aria-label={`Chart ${chart.id} symbol`}
                 value={chart.symbol}
                 onChange={handleSymbolChange}
@@ -1212,7 +1235,7 @@ export function ChartPanel({
                     {symbol}
                   </option>
                 ))}
-              </select>
+              </Select>
             </span>
             <small>Binance spot</small>
           </div>

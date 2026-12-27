@@ -8,7 +8,7 @@ tables in the existing repeatable-read transaction. Do not generalize search job
 Separate trace metrics or a history table were rejected because the existing fixed-label
 contract can represent the current persisted trace rows without a new API or migration.
 
-**Spec:** `openspec/changes/bootstrap-crypto-strategy-lab/specs/operations/spec.md`.
+**Spec:** `openspec/specs/operations/spec.md`.
 **Tech stack:** Python 3.12, psycopg, PostgreSQL, pytest, Docker Compose.
 
 ## Constraints and review focus

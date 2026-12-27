@@ -166,6 +166,7 @@ services:
       PYTHONDONTWRITEBYTECODE: "1"
     volumes:
       - ./README.md:/workspace/README.md:ro
+      - ./Makefile:/workspace/Makefile:ro
       - ./AGENTS.md:/workspace/AGENTS.md:ro
       - ./.agents:/workspace/.agents:ro
       - ./.github:/workspace/.github:ro

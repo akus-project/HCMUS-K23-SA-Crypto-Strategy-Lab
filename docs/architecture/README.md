@@ -1,10 +1,12 @@
 # Crypto Strategy Lab architecture
 
-This page explains the selected boundaries, their rationale, and the decisions still open. Use the [documentation hub](../README.md) for the diagram catalog and reading order. The [active OpenSpec design](../../openspec/changes/bootstrap-crypto-strategy-lab/design.md) selects Python/FastAPI; the [proposal](../../openspec/changes/bootstrap-crypto-strategy-lab/proposal.md) and seven delta specs define intended behavior. PR2 adds the minimal application scaffold and empty Alembic baseline; PR3 adds the GitHub Actions workflow. Business capabilities and measured performance remain incomplete; cloud deployment is not yet approved or implemented. See the proposed [evolutionary architecture roadmap](evolution-roadmap.md) for evidence gates beyond the MVP; it does not alter approved design decisions.
+This page explains the selected boundaries, their rationale, and the decisions still open. Use the [documentation hub](../README.md) for the diagram catalog and reading order. The [archived OpenSpec design](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md) selects Python/FastAPI; the [proposal](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/proposal.md) and eight living capability specs define intended behavior. PR2 adds the minimal application scaffold and empty Alembic baseline; PR3 adds the GitHub Actions workflow. Measured performance remains unverified; cloud deployment is not approved or implemented. See the proposed [evolutionary architecture roadmap](evolution-roadmap.md) for evidence gates beyond the MVP; it does not alter approved design decisions.
+
+**Planning-only refinement (2026-12-26):** [Proposed target versus present implementation](refinement-proposal.md) and [scenario proofs/migration order](refinement-verification.md) select a bounded research-compute demonstration across all seven drivers and eight lecturer questions. [ADR-008](adr/008-substitution-and-replay-proposal.md) proposes executable substitution and parallel search; [ADR-009](adr/009-durable-events-proposal.md) proposes PostgreSQL outbox → Redis Streams → independently recoverable leaderboard projection, with a PostgreSQL-only comparator/rollback. The [V2 change/issue index](refinement-verification.md#implementation-order-and-linked-planning-issues) is a backlog, **not approval or implementation** of ADR-008/009 or replacement of ADR-001–007; phase-3 code, schema, dependency and UI changes require separate approval.
 
 ## Runtime boundaries
 
-The browser uses a React/TypeScript dashboard. One Python package has separate FastAPI and worker roles. The API owns REST, WebSocket fan-out, and one live Binance ingester; bounded workers own search, backtests, ranking, and news/sentiment. PostgreSQL holds state and durable jobs. These are C4 runtime containers, not seven services for seven capability specs. [ADR-001](adr/001-python-two-roles.md) chooses two roles to separate realtime I/O from CPU work; [ADR-002](adr/002-postgres-queue.md) chooses one durable store and queue instead of another stateful broker.
+The browser uses a React/TypeScript dashboard. One Python package has separate FastAPI and worker roles. The API owns REST, WebSocket fan-out, and one live Binance ingester; bounded workers own search, backtests, ranking, and news collection. Runtime sentiment inference is deferred until a production caller and its model/runtime proposal are approved. PostgreSQL holds state and durable jobs. These are C4 runtime containers, not seven services for seven capability specs. [ADR-001](adr/001-python-two-roles.md) chooses two roles to separate realtime I/O from CPU work; [ADR-002](adr/002-postgres-queue.md) chooses one durable store and queue instead of another stateful broker.
 
 ![Proposed dashboard, API, worker, and PostgreSQL containers](../artifacts/archify/structure/logical-view.png)
 
@@ -16,37 +18,38 @@ Provider adapters normalize external data before application services or the bro
 
 | Proposed capability | Primary architecture views | Product view |
 |---|---|---|
-| [Market data](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md) | [Components](component-view.md), [data flow](data-flow.md), [states](state-machines.md) | [Realtime](../design/user-flows.md#2-realtime-charts) |
-| [Realtime dashboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md) | [Containers](logical-view.md), [process](process-view.md) | [Realtime](../design/user-flows.md#2-realtime-charts) |
-| [Strategy engine](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-engine/spec.md) | [Components](component-view.md), [domain](domain-model.md) | [Discovery](../design/user-flows.md#3-strategy-configuration-and-bounded-discovery) |
-| [Backtesting](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md) | [Process](process-view.md), [storage](storage-view.md) | [Backtest](../design/user-flows.md#4-backtest-and-trade-inspection) |
-| [Search](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md) | [Process](process-view.md), [states](state-machines.md) | [Discovery](../design/user-flows.md#3-strategy-configuration-and-bounded-discovery) |
-| [Leaderboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/leaderboard/spec.md) | [Data flow](data-flow.md), [storage](storage-view.md) | [Ranking](../design/user-flows.md#5-leaderboard-and-experiment-traceability) |
-| [News and sentiment](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md) | [Process](process-view.md), [data flow](data-flow.md) | [News](../design/user-flows.md#6-news-and-sentiment) |
+| [Market data](../../openspec/specs/market-data/spec.md) | [Components](component-view.md), [data flow](data-flow.md), [states](state-machines.md) | [Realtime](../design/user-flows.md#2-realtime-charts) |
+| [Realtime dashboard](../../openspec/specs/realtime-dashboard/spec.md) | [Containers](logical-view.md), [process](process-view.md) | [Realtime](../design/user-flows.md#2-realtime-charts) |
+| [Strategy engine](../../openspec/specs/strategy-engine/spec.md) | [Components](component-view.md), [domain](domain-model.md) | [Discovery](../design/user-flows.md#3-strategy-configuration-and-bounded-discovery) |
+| [Backtesting](../../openspec/specs/backtesting/spec.md) | [Process](process-view.md), [storage](storage-view.md) | [Backtest](../design/user-flows.md#4-backtest-and-trade-inspection) |
+| [Search](../../openspec/specs/strategy-search/spec.md) | [Process](process-view.md), [states](state-machines.md) | [Discovery](../design/user-flows.md#3-strategy-configuration-and-bounded-discovery) |
+| [Leaderboard](../../openspec/specs/leaderboard/spec.md) | [Data flow](data-flow.md), [storage](storage-view.md) | [Ranking](../design/user-flows.md#5-leaderboard-and-experiment-traceability) |
+| [News and sentiment](../../openspec/specs/news-sentiment/spec.md) | [Process](process-view.md), [data flow](data-flow.md) | [News](../design/user-flows.md#6-news-and-sentiment) |
+| [Operations](../../openspec/specs/operations/spec.md) | [Deployment](deployment-view.md), [observability](observability-view.md), [local runbook](../operations/local-runbook.md) | Cross-cutting task 3.15 |
 
 The [repository copy of the course brief](../proposal/Crypto%20Strategy%20Lab%20%E2%80%93%20Reference.pdf) prioritizes modifiability, realtime recovery, traceable experiments, and an explainable architecture. Its technology examples do not require microservices or a broker. The [quality attributes](quality-attributes.md) turn these drivers into review scenarios. [ADRs](adr/README.md) record selected patterns and trade-offs.
 
 ## Course-to-implementation traceability
 
-The OpenSpec delta specs define the observable acceptance scenarios. Task IDs below point
-to the implementation checklist in the active change; task-level acceptance criteria name
-the evidence required before completion. PR3 implements the seven named Actions jobs; the
-scaffold and CI tasks are checked after the passing run, while business-feature tasks remain
-open.
+The living OpenSpec capability specs define observable behavior. Task IDs below point
+to the archived implementation checklist; task-level acceptance criteria name the evidence
+required before completion. PR3 implements the seven named Actions jobs; the scaffold and
+CI tasks are checked after the passing run.
 
 | Course MVP requirement | Capability specification | Architecture and decision record | Tasks | Acceptance and verification |
 |---|---|---|---|---|
-| Binance market data, historical candles, realtime updates, recovery | [Market data](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md) | [Components](component-view.md), [data flow](data-flow.md), [ADR-004](adr/004-market-stream.md) | 3.1-3.2 | Closed-range, aggregation, reconnect, gap recovery, and idempotency scenarios; `CI / integration` |
-| Realtime dashboard with up to four charts, indicators, volume, and trade markers | [Realtime dashboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md) | [Containers](logical-view.md), [process](process-view.md), [UI v0.2 revision in review](../design/approvals.md) | 3.3, 3.11 | Four independent chart states, overlays, volume, trade selection, and connection/error states; `CI / web` |
-| Four strategies, composable policies, versioned definitions | [Strategy engine](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-engine/spec.md) | [Domain model](domain-model.md), [ADR-003](adr/003-ports-and-registry.md) | 3.4-3.5 | Contract, built-in signal, combination, and immutable-version scenarios; `CI / unit`, `CI / integration` |
-| Historical backtest, long/short, fees/slippage, metrics, reproducible experiments | [Backtesting](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/backtesting/spec.md) | [Process](process-view.md), [storage](storage-view.md), [ADR-006](adr/006-backtest-execution.md) | 3.6-3.7 | Golden trade/metric fixtures including final-candle closure and repeatable dataset hashes; `CI / unit`, `CI / integration` |
-| Bounded random strategy search with progress and pause/resume | [Search](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md) | [Process](process-view.md), [states](state-machines.md), [ADR-002](adr/002-postgres-queue.md) | 3.8-3.9 | Seeded generation, stop conditions, failure isolation, fairness, and pause/resume recovery; `CI / integration` |
-| Context-scoped Top-K results, sortable metrics, experiment inspection | [Leaderboard](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/leaderboard/spec.md) | [Data flow](data-flow.md), [storage](storage-view.md) | 3.10-3.11 | Rank, tie-break, null policy, sorting, updates, and traceability scenarios; `CI / unit`, `CI / integration`, `CI / web` |
-| Collect/store news, classify sentiment, show distribution, use sentiment strategy | [News and sentiment](../../openspec/changes/bootstrap-crypto-strategy-lab/specs/news-sentiment/spec.md) | [Process](process-view.md), [data flow](data-flow.md), [ADR-005](adr/005-sentiment.md) | 3.12-3.14 | Normalization, point-in-time inputs, model identity, distribution, strategy, and failure isolation; `CI / integration` |
+| Binance market data, historical candles, realtime updates, recovery | [Market data](../../openspec/specs/market-data/spec.md) | [Components](component-view.md), [data flow](data-flow.md), [ADR-004](adr/004-market-stream.md) | 3.1-3.2 | Closed-range, aggregation, reconnect, gap recovery, and idempotency scenarios; `CI / integration` |
+| Realtime dashboard with up to four charts, indicators, volume, and trade markers | [Realtime dashboard](../../openspec/specs/realtime-dashboard/spec.md) | [Containers](logical-view.md), [process](process-view.md), [UI v0.2 revision in review](../design/approvals.md) | 3.3, 3.11 | Four independent chart states, overlays, volume, trade selection, and connection/error states; `CI / web` |
+| Four strategies, composable policies, versioned definitions | [Strategy engine](../../openspec/specs/strategy-engine/spec.md) | [Domain model](domain-model.md), [ADR-003](adr/003-ports-and-registry.md) | 3.4-3.5 | Contract, built-in signal, combination, and immutable-version scenarios; `CI / unit`, `CI / integration` |
+| Historical backtest, long/short, fees/slippage, metrics, reproducible experiments | [Backtesting](../../openspec/specs/backtesting/spec.md) | [Process](process-view.md), [storage](storage-view.md), [ADR-006](adr/006-backtest-execution.md) | 3.6-3.7 | Golden trade/metric fixtures including final-candle closure and repeatable dataset hashes; `CI / unit`, `CI / integration` |
+| Bounded random strategy search with progress and pause/resume | [Search](../../openspec/specs/strategy-search/spec.md) | [Process](process-view.md), [states](state-machines.md), [ADR-002](adr/002-postgres-queue.md) | 3.8-3.9 | Seeded generation, stop conditions, failure isolation, fairness, and pause/resume recovery; `CI / integration` |
+| Context-scoped Top-K results, sortable metrics, experiment inspection | [Leaderboard](../../openspec/specs/leaderboard/spec.md) | [Data flow](data-flow.md), [storage](storage-view.md) | 3.10-3.11 | Rank, tie-break, null policy, sorting, updates, and traceability scenarios; `CI / unit`, `CI / integration`, `CI / web` |
+| Collect/store news, classify sentiment, show distribution, use sentiment strategy | [News and sentiment](../../openspec/specs/news-sentiment/spec.md) | [Process](process-view.md), [data flow](data-flow.md), [ADR-005](adr/005-sentiment.md) | 3.12-3.14 | Normalization, point-in-time inputs, model identity, distribution, strategy, and failure isolation; `CI / integration` |
+| Local operational health, correlated logs, queue metrics, and run/rollback evidence | [Operations](../../openspec/specs/operations/spec.md) | [Deployment](deployment-view.md), [observability](observability-view.md), [local runbook](../operations/local-runbook.md) | 3.15 | Compose health/readiness and rollback verification; `CI / integration`, `CI / docs` |
 
 Cross-cutting repository setup and verification precede capability work: tasks 1.1–1.3
 establish the scaffold and harness, while tasks 2.1–2.3 add the named CI gates. See
-[`tasks.md`](../../openspec/changes/bootstrap-crypto-strategy-lab/tasks.md) for dependencies,
+[`tasks.md`](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/tasks.md) for dependencies,
 measurable acceptance criteria, and all required verification jobs.
 
 ## Decisions that remain open

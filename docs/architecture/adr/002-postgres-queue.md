@@ -14,4 +14,4 @@ The job lifecycle illustrates the recovery states that make a durable queue usef
 
 **Why and when:** The MVP needs pause/resume and crash recovery without a second stateful service. Redis, RabbitMQ and Kafka add operations outside the chosen scope. In-memory work alone cannot recover after restart.
 
-**Consequences:** Database contention and a shared failure point. Idempotent completion, lease reclamation, orchestrator scheduling and read-model ordering need integration evidence. Source: [design](../../../openspec/changes/bootstrap-crypto-strategy-lab/design.md), [search spec](../../../openspec/changes/bootstrap-crypto-strategy-lab/specs/strategy-search/spec.md).
+**Consequences:** Database contention and a shared failure point. Idempotent completion, lease reclamation, orchestrator scheduling and read-model ordering need integration evidence. Source: [design](../../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md), [search spec](../../../openspec/specs/strategy-search/spec.md).

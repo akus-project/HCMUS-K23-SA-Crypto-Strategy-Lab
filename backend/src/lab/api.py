@@ -11,7 +11,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict, fields
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID, uuid4
 
 import httpx
@@ -22,6 +22,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.routing import APIRoute
 from psycopg import AsyncConnection, connect
 from psycopg import Error as PsycopgError
+from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
@@ -35,7 +36,7 @@ from lab.backtest.experiments import (
     dataset_hash,
     source_revision,
 )
-from lab.config import ConfigurationError, database_url
+from lab.config import ConfigurationError, active_sentiment_model_version, database_url
 from lab.leaderboard.persistence import LEADERBOARD_UPDATED_CHANNEL, LeaderboardRepository
 from lab.leaderboard.ranking import SortMetric
 from lab.market.binance import BinanceMarketSource
@@ -46,7 +47,6 @@ from lab.market.service import ingest_market
 from lab.metrics import render_queue_metrics
 from lab.news.persistence import NewsRepository, SentimentRepository
 from lab.news.sentiment import (
-    FINBERT_MODEL_VERSION,
     SCORE_MAPPING_VERSION,
     SentimentSnapshot,
     build_sentiment_snapshot,
@@ -56,7 +56,7 @@ from lab.platform.market_websocket import MarketHub
 from lab.search.bounds import SearchLimits
 from lab.search.queue import PostgresJobQueue
 from lab.search.random import RandomCandidateGenerator
-from lab.strategy.definitions import thaw
+from lab.strategy.definitions import StrategyDefinition, thaw
 from lab.strategy.persistence import StrategyDefinitionRepository
 from lab.strategy.registry import create_default_registry
 from lab.strategy.resolution import StrategyDefinitionResolver
@@ -121,12 +121,15 @@ class ExperimentRequest(BaseModel):
     timeframe: str
     start: datetime
     end: datetime
-    strategy_definition_id: UUID
-    strategy_version: int = Field(ge=1)
+    strategy_definition_id: UUID | None = None
+    strategy_version: int | None = Field(default=None, ge=1)
+    strategy_type: str | None = None
+    parameters: dict[str, object] | None = None
+    persist: bool = True
     initial_equity: float = Field(gt=0)
     fees_bps: float = Field(ge=0)
     slippage_bps: float = Field(ge=0, lt=10000)
-    seed: int | None
+    seed: int | None = None
 
 
 @app.get("/api/news")
@@ -143,7 +146,7 @@ async def news(
                 as_of_time=now,
                 window_seconds=window,
                 limit=limit,
-                model_version=FINBERT_MODEL_VERSION,
+                model_version=active_sentiment_model_version(),
                 score_mapping_version=SCORE_MAPPING_VERSION,
             )
         return {
@@ -164,20 +167,21 @@ async def news(
 
 async def _sentiment_snapshot(coin: str, window: int) -> SentimentSnapshot:
     now = datetime.now(UTC)
+    model_version = active_sentiment_model_version()
     try:
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
             classifications = await SentimentRepository(connection).list_eligible_classifications(
                 coin=coin,
                 as_of_time=now,
                 window_seconds=window,
-                model_version=FINBERT_MODEL_VERSION,
+                model_version=model_version,
                 score_mapping_version=SCORE_MAPPING_VERSION,
             )
         return build_sentiment_snapshot(
             coin=coin,
             as_of_time=now,
             window_seconds=window,
-            model_version=FINBERT_MODEL_VERSION,
+            model_version=model_version,
             score_mapping_version=SCORE_MAPPING_VERSION,
             classifications=classifications,
             created_at=now,
@@ -238,6 +242,63 @@ def _load_history(symbol: str, timeframe: str, start: datetime, end: datetime) -
         return CandleRepository(connection).history(symbol, timeframe, start, end)
 
 
+@app.get("/api/experiments")
+async def list_experiments(
+    symbol: str | None = None,
+    timeframe: str | None = None,
+    start: datetime | None = None,
+    end: datetime | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> list[dict[str, object]]:
+    """List completed experiments inside the requested date bounds (unranked)."""
+    clauses = ["status = 'completed'"]
+    params: list[object] = []
+    if symbol is not None:
+        clauses.append("symbol = %s")
+        params.append(symbol)
+    if timeframe is not None:
+        clauses.append("timeframe = %s")
+        params.append(timeframe)
+    if start is not None:
+        clauses.append("dataset_start >= %s")
+        params.append(start)
+    if end is not None:
+        clauses.append("dataset_end <= %s")
+        params.append(end)
+    params.append(limit)
+    where_sql = " AND ".join(clauses)
+    try:
+        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            cursor = await connection.execute(
+                f"""
+                SELECT id, symbol, timeframe, dataset_start, dataset_end,
+                       strategy_definition_id, strategy_version, metrics, completed_at
+                FROM experiments
+                WHERE {where_sql}
+                ORDER BY completed_at DESC, id DESC
+                LIMIT %s
+                """,
+                params,
+            )
+            rows = await cursor.fetchall()
+            return [
+                {
+                    "experiment_id": str(row[0]),
+                    "symbol": row[1],
+                    "timeframe": row[2],
+                    "dataset_start": row[3],
+                    "dataset_end": row[4],
+                    "strategy_definition_id": str(row[5]),
+                    "strategy_version": row[6],
+                    "metrics": row[7],
+                    "completed_at": row[8],
+                }
+                for row in rows
+            ]
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="experiment service unavailable") from error
+
+
 @app.post("/api/experiments")
 async def create_experiment(request: ExperimentRequest) -> dict[str, object]:
     try:
@@ -245,6 +306,26 @@ async def create_experiment(request: ExperimentRequest) -> dict[str, object]:
         candles = await run_in_threadpool(
             _load_history, request.symbol, request.timeframe, request.start, request.end
         )
+        if request.strategy_type is not None and not request.persist:
+            strategy = strategy_registry.create(request.strategy_type, request.parameters or {})
+            result = simulate(
+                candles,
+                strategy,
+                initial_equity=request.initial_equity,
+                fees_bps=request.fees_bps,
+                slippage_bps=request.slippage_bps,
+            )
+            metrics = evaluate(result, timeframe=request.timeframe)
+            return {
+                "id": None,
+                "metrics": asdict(metrics),
+                "dataset_hash": dataset_hash(candles),
+                "trades": [asdict(trade) for trade in result.trades],
+            }
+
+        if request.strategy_definition_id is None or request.strategy_version is None:
+            raise ValueError("strategy_definition_id and strategy_version are required")
+
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
             definitions = StrategyDefinitionRepository(connection)
             definition = await definitions.get(
@@ -442,6 +523,7 @@ async def create_search_run(request: SearchRunRequest) -> dict[str, object]:
         history = await run_in_threadpool(
             _load_history, request.symbol, request.timeframe, request.start, request.end
         )
+        history_hash = await run_in_threadpool(dataset_hash, history)
         async with await AsyncConnection.connect(
             database_url(), connect_timeout=2, autocommit=True
         ) as connection:
@@ -461,7 +543,7 @@ async def create_search_run(request: SearchRunRequest) -> dict[str, object]:
                 "timeframe": request.timeframe,
                 "start": request.start.isoformat(),
                 "end": request.end.isoformat(),
-                "dataset_hash": dataset_hash(history),
+                "dataset_hash": history_hash,
                 "initial_equity": request.initial_equity,
                 "fees_bps": request.fees_bps,
                 "slippage_bps": request.slippage_bps,
@@ -543,6 +625,26 @@ def _search_run_response(run: dict[str, object]) -> dict[str, object]:
     }
 
 
+class StrategyDefinitionCreateRequest(BaseModel):
+    strategy_type: str = Field(min_length=1, max_length=64)
+    name: str = Field(min_length=1, max_length=120)
+    category: str | None = Field(default=None, min_length=1, max_length=64)
+    parameters: dict[str, Any] = Field(default_factory=dict)
+    strategy_id: UUID | None = None
+
+
+def _serialize_definition(definition: StrategyDefinition) -> dict[str, object]:
+    return {
+        "strategy_id": str(definition.strategy_id),
+        "version": definition.version,
+        "strategy_type": definition.strategy_type,
+        "name": definition.name,
+        "category": definition.category,
+        "parameters": thaw(definition.parameters),
+        "params_schema": thaw(definition.params_schema),
+    }
+
+
 @app.get("/api/strategies")
 async def list_strategies() -> dict[str, object]:
     """Expose registered strategies and their parameter schemas to clients."""
@@ -555,6 +657,69 @@ async def list_strategies() -> dict[str, object]:
             for strategy_id in strategy_registry.registered_ids
         ]
     }
+
+
+@app.get("/api/strategy-definitions")
+async def list_strategy_definitions(
+    limit: int = Query(default=200, ge=1, le=500),
+) -> dict[str, object]:
+    """List persisted immutable strategy definition versions."""
+    try:
+        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            definitions = await StrategyDefinitionRepository(connection).list_all(limit=limit)
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="strategy service unavailable") from error
+    return {"definitions": [_serialize_definition(definition) for definition in definitions]}
+
+
+@app.post("/api/strategy-definitions", status_code=201)
+async def create_strategy_definition(
+    request: StrategyDefinitionCreateRequest,
+) -> dict[str, object]:
+    """Validate against the startup registry and persist a versioned strategy definition."""
+    if request.strategy_type not in strategy_registry.registered_ids:
+        raise HTTPException(
+            status_code=400, detail=f"unknown strategy type: {request.strategy_type}"
+        )
+    params_schema = strategy_registry.parameter_schema(request.strategy_type)
+    category = (
+        request.category.strip()
+        if request.category is not None
+        else ("sentiment" if request.strategy_type == "sentiment" else "technical")
+    )
+    try:
+        strategy_registry.create(request.strategy_type, request.parameters)
+    except (KeyError, ValueError) as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+
+    try:
+        async with await AsyncConnection.connect(
+            database_url(), connect_timeout=2, autocommit=True
+        ) as connection:
+            repository = StrategyDefinitionRepository(connection)
+            strategy_id = request.strategy_id or uuid4()
+            version = (
+                await repository.next_version(strategy_id) if request.strategy_id is not None else 1
+            )
+            definition = StrategyDefinition(
+                strategy_id=strategy_id,
+                version=version,
+                strategy_type=request.strategy_type,
+                name=request.name.strip(),
+                category=category,
+                parameters=request.parameters,
+                params_schema=params_schema,
+            )
+            await repository.add(definition)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except UniqueViolation as error:
+        raise HTTPException(
+            status_code=409, detail="strategy definition version already exists"
+        ) from error
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="strategy service unavailable") from error
+    return _serialize_definition(definition)
 
 
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")

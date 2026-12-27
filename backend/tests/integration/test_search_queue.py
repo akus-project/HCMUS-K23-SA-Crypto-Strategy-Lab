@@ -6,14 +6,18 @@ import os
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from threading import Event
+from time import monotonic
 from uuid import UUID, uuid4
 
 import psycopg
 import pytest
 from psycopg import AsyncConnection
 
+from lab.backtest.engine import Simulation, simulate
+from lab.backtest.evaluation import Metrics, evaluate
 from lab.backtest.experiments import (
     ENGINE_VERSION,
+    ExperimentInput,
     ExperimentRepository,
     dataset_hash,
     source_revision,
@@ -24,8 +28,11 @@ from lab.market.persistence import CandleRepository
 from lab.search.orchestration import SearchOrchestrator
 from lab.search.queue import DurationHistogram, PostgresJobQueue
 from lab.strategy import StrategyDefinition, create_default_registry
+from lab.strategy.composite import CompositeStrategy, MajorityPolicy
 from lab.strategy.persistence import StrategyDefinitionRepository
 from lab.strategy.registry import StrategyRegistry
+from lab.strategy.resolution import StrategyDefinitionResolver
+from lab.worker_health import WorkerHealth
 
 CONTROLLED_NOW = datetime(2030, 1, 1, tzinfo=UTC)
 
@@ -689,6 +696,125 @@ async def test_candidate_retry_acknowledges_pause_and_preserves_backoff() -> Non
 
 
 @pytest.mark.asyncio
+async def test_best_score_tracks_total_return_while_leaderboard_uses_composite_score() -> None:
+    run_id = uuid4()
+    registry = create_default_registry()
+    strategy_definition = StrategyDefinition.create(
+        "moving_average",
+        f"score difference {run_id}",
+        {"fast_window": 1, "slow_window": 2},
+        registry.parameter_schema("moving_average"),
+    )
+    start = CONTROLLED_NOW + timedelta(seconds=run_id.int % 3600)
+    end = start + timedelta(minutes=1)
+    content_hash = f"score-difference-{run_id}"
+    inputs = {"dataset_hash": content_hash}
+    candidate_a = Metrics(0.2, 200, 0.6, 0.1, 3, 2, 1)
+    candidate_b = Metrics(0.3, 300, 0.2, 0.5, 3, 2, 1)
+    experiment_ids: list[UUID] = []
+
+    try:
+        async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
+            definitions_repository = StrategyDefinitionRepository(connection)
+            await definitions_repository.add(strategy_definition)
+
+            experiment_inputs = ExperimentInput(
+                "BTCUSDT",
+                "1m",
+                start,
+                end,
+                content_hash,
+                strategy_definition.strategy_id,
+                1,
+                strategy_definition.parameters,
+                1000,
+                0,
+                0,
+                17,
+                ENGINE_VERSION,
+                source_revision(),
+            )
+            experiments = ExperimentRepository(connection)
+            flat_simulation = Simulation((), (1000.0, 1000.0), 1000.0)
+            experiment_a = await experiments.add(experiment_inputs, flat_simulation, candidate_a)
+            experiment_ids.append(experiment_a)
+            experiment_b = await experiments.add(experiment_inputs, flat_simulation, candidate_b)
+            experiment_ids.append(experiment_b)
+
+            queue = PostgresJobQueue(connection)
+            await create_run(queue, run_id=run_id, inputs=inputs, max_candidates=3)
+            await connection.execute(
+                "UPDATE search_runs SET state = 'running' WHERE id = %s", (run_id,)
+            )
+            first_id = await queue.enqueue(
+                run_id,
+                "candidate_evaluation",
+                {"members": []},
+                candidate_index=0,
+                run_after=CONTROLLED_NOW,
+            )
+            first = await queue.claim_next("score-worker", now=CONTROLLED_NOW, run_id=run_id)
+            assert first is not None and first.id == first_id
+            assert await queue.complete_candidate(
+                first_id,
+                worker_id="score-worker",
+                score=candidate_a.total_return,
+                failure=None,
+                experiment_id=experiment_a,
+                now=CONTROLLED_NOW + timedelta(seconds=1),
+            )
+            step = await queue.claim_next(
+                "score-worker", now=CONTROLLED_NOW + timedelta(seconds=2), run_id=run_id
+            )
+            assert step is not None and step.job_class == "search_step"
+            assert await queue.acknowledge(
+                step.id, worker_id="score-worker", now=CONTROLLED_NOW + timedelta(seconds=2)
+            )
+            second_id = await queue.enqueue(
+                run_id,
+                "candidate_evaluation",
+                {"members": []},
+                candidate_index=1,
+                run_after=CONTROLLED_NOW + timedelta(seconds=3),
+            )
+            second = await queue.claim_next(
+                "score-worker", now=CONTROLLED_NOW + timedelta(seconds=3), run_id=run_id
+            )
+            assert second is not None and second.id == second_id
+            assert await queue.complete_candidate(
+                second_id,
+                worker_id="score-worker",
+                score=candidate_b.total_return,
+                failure=None,
+                experiment_id=experiment_b,
+                now=CONTROLLED_NOW + timedelta(seconds=4),
+            )
+
+            run = await queue.get_run(run_id)
+            leaderboard = LeaderboardRepository(connection)
+            await leaderboard.refresh_context("BTCUSDT", "1m", start, end)
+            entries = await leaderboard.entries("BTCUSDT", "1m", start, end)
+
+        assert run["best_score"] == pytest.approx(0.3)
+        assert [entry.experiment_id for entry in entries] == [experiment_a, experiment_b]
+        assert [entry.score for entry in entries] == pytest.approx([66, 36.5])
+    finally:
+        async with await AsyncConnection.connect(os.environ["MIGRATION_DATABASE_URL"]) as cleanup:
+            await cleanup.execute("DELETE FROM search_runs WHERE id = %s", (run_id,))
+            if experiment_ids:
+                await cleanup.execute(
+                    "DELETE FROM leaderboard_entries WHERE experiment_id = ANY(%s)",
+                    (experiment_ids,),
+                )
+                await cleanup.execute(
+                    "DELETE FROM trades WHERE experiment_id = ANY(%s)", (experiment_ids,)
+                )
+                await cleanup.execute(
+                    "DELETE FROM experiments WHERE id = ANY(%s)", (experiment_ids,)
+                )
+
+
+@pytest.mark.asyncio
 async def test_candidate_failure_is_recorded_without_stopping_the_run() -> None:
     run_id = uuid4()
     async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
@@ -849,10 +975,19 @@ async def test_stale_search_step_worker_cannot_enqueue_a_candidate() -> None:
 
 
 @pytest.mark.asyncio
-async def test_resume_rejects_changed_candles_without_creating_a_misattributed_experiment() -> None:
+async def test_search_result_replays_after_reconnect_and_rejects_changed_dataset() -> None:
     run_id = uuid4()
-    registry, strategy_definitions = definitions()
-    start = datetime.now(UTC).replace(second=0, microsecond=0) - timedelta(minutes=5)
+    registry = create_default_registry()
+    strategy_definitions = [
+        StrategyDefinition.create(
+            "moving_average",
+            f"replay {uuid4()}",
+            {"fast_window": 1, "slow_window": 2},
+            registry.parameter_schema("moving_average"),
+        )
+        for _ in range(3)
+    ]
+    start = datetime.now(UTC).replace(second=0, microsecond=0) - timedelta(minutes=8)
     history = [
         Candle(
             "BTCUSDT",
@@ -865,7 +1000,7 @@ async def test_resume_rejects_changed_candles_without_creating_a_misattributed_e
             None,
             True,
         )
-        for index, price in enumerate((100, 105, 110, 115, 120))
+        for index, price in enumerate((100, 110, 120, 110, 100, 110, 120, 110))
     ]
     run_inputs = search_inputs(
         strategy_definitions,
@@ -873,49 +1008,123 @@ async def test_resume_rejects_changed_candles_without_creating_a_misattributed_e
         end=history[-1].open_time,
         content_hash=dataset_hash(history),
     )
-    async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
-        repository = StrategyDefinitionRepository(connection)
-        for definition in strategy_definitions:
-            await repository.add(definition)
-        queue = PostgresJobQueue(connection)
-        try:
-            with psycopg.connect(os.environ["DATABASE_URL"]) as candle_connection:
-                candle_repository = CandleRepository(candle_connection)
-                for candle in history:
-                    candle_repository.upsert(candle)
+    experiment_id: UUID | None = None
 
-            await create_run(queue, run_id=run_id, inputs=run_inputs)
-            await connection.execute(
-                "UPDATE search_runs SET state = 'running' WHERE id = %s", (run_id,)
+    try:
+        with psycopg.connect(os.environ["DATABASE_URL"]) as candle_connection:
+            candle_repository = CandleRepository(candle_connection)
+            for candle in history:
+                candle_repository.upsert(candle)
+
+        async with await AsyncConnection.connect(
+            os.environ["DATABASE_URL"], autocommit=True
+        ) as connection:
+            repository = StrategyDefinitionRepository(connection)
+            for definition in strategy_definitions:
+                await repository.add(definition)
+
+            queue = PostgresJobQueue(connection)
+            await queue.create_run(
+                run_id=run_id,
+                seed=17,
+                inputs=run_inputs,
+                limits={"max_candidates": 3},
             )
-            first_candidate_id = await queue.enqueue(
-                run_id,
-                "candidate_evaluation",
-                {
-                    "members": [
-                        {
-                            "strategy_id": str(strategy_definitions[0].strategy_id),
-                            "version": 1,
-                        },
-                        {
-                            "strategy_id": str(strategy_definitions[1].strategy_id),
-                            "version": 1,
-                        },
-                    ]
-                },
-                candidate_index=0,
-                run_after=CONTROLLED_NOW,
+            await queue.enqueue(run_id, "search_step", {}, run_after=CONTROLLED_NOW)
+            orchestrator = SearchOrchestrator(connection, registry)
+            step = await queue.claim_next("first-worker", now=CONTROLLED_NOW, run_id=run_id)
+            assert step is not None and step.job_class == "search_step"
+            assert await orchestrator.handle_step(
+                step, worker_id="first-worker", now=CONTROLLED_NOW
             )
-            first_claim = await queue.claim_next("first-worker", now=CONTROLLED_NOW, run_id=run_id)
-            assert first_claim is not None and first_claim.id == first_candidate_id
-            assert await queue.complete_candidate(
-                first_candidate_id,
-                worker_id="first-worker",
-                score=0.1,
-                failure=None,
-                now=CONTROLLED_NOW + timedelta(seconds=1),
+            candidate = await queue.claim_next("first-worker", now=CONTROLLED_NOW, run_id=run_id)
+            assert candidate is not None and candidate.candidate_index == 0
+            assert await orchestrator.handle_candidate(
+                candidate, worker_id="first-worker", now=CONTROLLED_NOW + timedelta(seconds=1)
             )
-            assert await queue.request_pause(run_id) == "paused"
+
+            cursor = await connection.execute(
+                "SELECT payload -> 'outcome' ->> 'experiment_id' FROM jobs WHERE id = %s",
+                (candidate.id,),
+            )
+            outcome = await cursor.fetchone()
+            assert outcome is not None and outcome[0] is not None
+            experiment_id = UUID(outcome[0])
+            snapshot_before = await ExperimentRepository(connection).get(experiment_id)
+            assert snapshot_before[0].seed == 17
+            assert snapshot_before[0].dataset_hash == dataset_hash(history)
+            assert snapshot_before[0].engine_version == ENGINE_VERSION
+            assert snapshot_before[0].code_revision == source_revision()
+            assert len(snapshot_before[0].parameters["children"]) >= 2
+            assert snapshot_before[1].trade_count == len(snapshot_before[2])
+            assert (
+                await queue.request_pause(run_id, now=CONTROLLED_NOW + timedelta(seconds=2))
+                == "paused"
+            )
+
+        async with await AsyncConnection.connect(
+            os.environ["DATABASE_URL"], autocommit=True
+        ) as reopened:
+            snapshot_after_reconnect = await ExperimentRepository(reopened).get(experiment_id)
+            assert snapshot_after_reconnect == snapshot_before
+
+            stored_inputs, stored_metrics, stored_trades = snapshot_after_reconnect
+            children = stored_inputs.parameters["children"]
+            resolver = StrategyDefinitionResolver(StrategyDefinitionRepository(reopened), registry)
+            strategies = tuple(
+                [
+                    await resolver.resolve(UUID(str(member["strategy_id"])), int(member["version"]))
+                    for member in children
+                ]
+            )
+            replay = simulate(
+                history,
+                CompositeStrategy(strategies, MajorityPolicy()),
+                initial_equity=stored_inputs.initial_equity,
+                fees_bps=stored_inputs.fees_bps,
+                slippage_bps=stored_inputs.slippage_bps,
+            )
+            replay_metrics = evaluate(replay, timeframe=stored_inputs.timeframe)
+            assert [
+                (trade.side, trade.entry_time, trade.exit_time, trade.exit_reason)
+                for trade in replay.trades
+            ] == [
+                (trade.side, trade.entry_time, trade.exit_time, trade.exit_reason)
+                for trade in stored_trades
+            ]
+            for replay_trade, stored_trade in zip(replay.trades, stored_trades, strict=True):
+                assert (
+                    replay_trade.entry_price,
+                    replay_trade.exit_price,
+                    replay_trade.quantity,
+                    replay_trade.pnl,
+                    replay_trade.fees,
+                ) == pytest.approx(
+                    (
+                        stored_trade.entry_price,
+                        stored_trade.exit_price,
+                        stored_trade.quantity,
+                        stored_trade.pnl,
+                        stored_trade.fees,
+                    ),
+                    rel=1e-12,
+                    abs=1e-12,
+                )
+            assert replay_metrics.trade_count == stored_metrics.trade_count
+            for metric_name in (
+                "total_return",
+                "net_pnl",
+                "win_rate",
+                "max_drawdown",
+                "profit_factor",
+                "sharpe_ratio",
+            ):
+                replay_metric = getattr(replay_metrics, metric_name)
+                stored_metric = getattr(stored_metrics, metric_name)
+                if stored_metric is None:
+                    assert replay_metric is None
+                else:
+                    assert replay_metric == pytest.approx(stored_metric, rel=1e-12, abs=1e-12)
 
             changed = Candle(
                 history[0].symbol,
@@ -930,55 +1139,63 @@ async def test_resume_rejects_changed_candles_without_creating_a_misattributed_e
             )
             with psycopg.connect(os.environ["DATABASE_URL"]) as candle_connection:
                 CandleRepository(candle_connection).upsert(changed)
+                changed_history = CandleRepository(candle_connection).history(
+                    "BTCUSDT", "1m", start, history[-1].open_time
+                )
+            assert dataset_hash(changed_history) != stored_inputs.dataset_hash
 
+            queue = PostgresJobQueue(reopened)
             assert (
-                await queue.resume(run_id, now=CONTROLLED_NOW + timedelta(seconds=2)) == "running"
+                await queue.resume(run_id, now=CONTROLLED_NOW + timedelta(seconds=3)) == "running"
             )
             step = await queue.claim_next(
-                "resumed-worker", now=CONTROLLED_NOW + timedelta(seconds=2), run_id=run_id
+                "resumed-worker", now=CONTROLLED_NOW + timedelta(seconds=3), run_id=run_id
             )
             assert step is not None and step.job_class == "search_step"
-            orchestrator = SearchOrchestrator(connection, registry)
+            orchestrator = SearchOrchestrator(reopened, registry)
             assert await orchestrator.handle_step(
-                step,
+                step, worker_id="resumed-worker", now=CONTROLLED_NOW + timedelta(seconds=3)
+            )
+            changed_candidate = await queue.claim_next(
+                "resumed-worker", now=CONTROLLED_NOW + timedelta(seconds=3), run_id=run_id
+            )
+            assert changed_candidate is not None and changed_candidate.candidate_index == 1
+            assert await orchestrator.handle_candidate(
+                changed_candidate,
                 worker_id="resumed-worker",
-                now=CONTROLLED_NOW + timedelta(seconds=2),
+                now=CONTROLLED_NOW + timedelta(seconds=4),
             )
-            candidate = await queue.claim_next(
-                "resumed-worker", now=CONTROLLED_NOW + timedelta(seconds=2), run_id=run_id
+
+            run = await queue.get_run(run_id)
+            cursor = await reopened.execute(
+                "SELECT state, last_error FROM jobs WHERE id = %s", (changed_candidate.id,)
             )
-            assert candidate is not None and candidate.candidate_index == 1
-
-            await connection.commit()
-            await orchestrator.handle_candidate(candidate, worker_id="resumed-worker")
-
-            async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as observer:
-                run = await PostgresJobQueue(observer).get_run(run_id)
-                cursor = await observer.execute(
-                    """
-                    SELECT state, last_error FROM jobs WHERE id = %s
-                    """,
-                    (candidate.id,),
+            job = await cursor.fetchone()
+            cursor = await reopened.execute(
+                "SELECT count(*) FROM experiments WHERE dataset_hash = %s",
+                (stored_inputs.dataset_hash,),
+            )
+            assert run["state"] == "failed"
+            assert run["stop_reason"] == "dataset_changed"
+            assert job == ("failed", "dataset_changed")
+            assert (await cursor.fetchone())[0] == 1
+            assert await ExperimentRepository(reopened).get(experiment_id) == snapshot_before
+    finally:
+        async with await AsyncConnection.connect(os.environ["MIGRATION_DATABASE_URL"]) as cleanup:
+            await cleanup.execute("DELETE FROM search_runs WHERE id = %s", (run_id,))
+            if experiment_id is not None:
+                await cleanup.execute(
+                    "DELETE FROM leaderboard_entries WHERE experiment_id = %s", (experiment_id,)
                 )
-                job = await cursor.fetchone()
-                cursor = await observer.execute(
-                    "SELECT count(*) FROM experiments WHERE dataset_hash = %s",
-                    (run_inputs["dataset_hash"],),
+                await cleanup.execute(
+                    "DELETE FROM trades WHERE experiment_id = %s", (experiment_id,)
                 )
-                assert run["state"] == "failed"
-                assert run["stop_reason"] == "dataset_changed"
-                assert run["inputs"]["dataset_hash"] == dataset_hash(history)
-                assert job == ("failed", "dataset_changed")
-                assert (await cursor.fetchone())[0] == 0
-        finally:
-            await connection.commit()
-            await delete_run(run_id)
-            with psycopg.connect(os.environ["MIGRATION_DATABASE_URL"]) as candle_connection:
-                candle_connection.execute(
-                    "DELETE FROM candles WHERE symbol = 'BTCUSDT' AND timeframe = '1m' "
-                    "AND open_time >= %s AND open_time <= %s",
-                    (start, history[-1].open_time),
-                )
+                await cleanup.execute("DELETE FROM experiments WHERE id = %s", (experiment_id,))
+            await cleanup.execute(
+                "DELETE FROM candles WHERE symbol = 'BTCUSDT' AND timeframe = '1m' "
+                "AND open_time >= %s AND open_time <= %s",
+                (start, history[-1].open_time),
+            )
 
 
 @pytest.mark.asyncio
@@ -1020,6 +1237,9 @@ async def test_reclaimed_candidate_cannot_commit_twice(
 
     started = Event()
     release = Event()
+    health_time = [monotonic()]
+    if outcome == "timeout":
+        monkeypatch.setattr("lab.worker_health.monotonic", lambda: health_time[0])
     if outcome != "success":
         analyze = CompositeStrategy.analyze
 
@@ -1043,7 +1263,8 @@ async def test_reclaimed_candidate_cannot_commit_twice(
             for definition in strategy_definitions:
                 await repository.add(definition)
             queue = PostgresJobQueue(connection)
-            orchestrator = SearchOrchestrator(connection, registry)
+            health = WorkerHealth(initialized=True) if outcome == "timeout" else None
+            orchestrator = SearchOrchestrator(connection, registry, health=health)
             limits = {"max_candidates": 3}
             if outcome == "timeout":
                 limits["max_duration_seconds"] = 36
@@ -1090,6 +1311,11 @@ async def test_reclaimed_candidate_cannot_commit_twice(
                                 await asyncio.sleep(0.01)
                     assert run["stop_reason"] == "max_duration"
                     assert run["tested"] == 0
+                    assert health is not None
+                    assert not worker.done()
+                    health_time[0] += 21
+                    health.database_succeeded()
+                    assert health.ready(), "pending CPU cleanup must not appear as stalled dispatch"
                 finally:
                     release.set()
                     assert await worker
@@ -1125,6 +1351,9 @@ async def test_reclaimed_candidate_cannot_commit_twice(
                 )
                 assert completion.job_id == str(recovered.id)
                 assert completion.experiment_id == str(experiment_id)
+                assert completion.worker_id == "replacement"
+                assert completion.job_class == "candidate_evaluation"
+                assert completion.run_id == str(run_id)
                 inputs, _, _ = await ExperimentRepository(connection).get(experiment_id)
                 assert inputs.seed == 17
                 assert inputs.dataset_hash == dataset_hash(history)

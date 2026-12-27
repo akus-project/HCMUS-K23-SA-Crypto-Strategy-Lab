@@ -8,7 +8,7 @@
 
 **Tech Stack:** GitHub Actions, Ubuntu 24.04, Docker Compose, Node.js 24.22.3, OpenSpec 1.13.1, Trivy (pinned image), existing Python and web lockfiles.
 
-**Spec:** `openspec/changes/bootstrap-crypto-strategy-lab/tasks.md` tasks 2.1-2.3; `AGENTS.md`; `openspec/config.yaml`; `docs/architecture/security-view.md`; `docs/architecture/quality-attributes.md`.
+**Spec:** `openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/tasks.md` tasks 2.1-2.3; `AGENTS.md`; `openspec/config.yaml`; `docs/architecture/security-view.md`; `docs/architecture/quality-attributes.md`.
 
 ## Global Constraints
 

@@ -1,9 +1,9 @@
-﻿# Crypto Strategy Lab: Architecture Summary
+# Crypto Strategy Lab: Architecture Summary
 
 - **Purpose:** A single-user research dashboard for market data, news, strategy composition, reproducible backtests, and rankings.
 - **Evaluation focus:** Architecture quality rather than trading profitability.
 - **Decision:** Python/FastAPI revision approved on 2026-11-29.
-- **Authority:** The proposal and seven delta specs under `openspec/changes/bootstrap-crypto-strategy-lab/` define scope; `design.md` defines implementation choices.
+- **Authority:** The archived proposal defines scope, the eight living capability specs under `openspec/specs/` define behavior, and the archived `design.md` records implementation choices.
 
 ## Stack and Runtime Boundaries
 
@@ -55,7 +55,7 @@ flowchart TD
 </details>
 
 - **API role:** Owns Binance ingestion, REST endpoints, and WebSocket fan-out.
-- **Worker role:** Runs search, durable jobs, bounded backtests, and separately bounded sentiment inference.
+- **Worker role:** Runs search, durable jobs, and bounded backtests. Runtime sentiment inference is deferred until a production caller and its model/runtime proposal are approved.
 - **PostgreSQL:** Stores state and durable work; notifications follow committed changes.
 - **Process boundary:** Pool results return to the parent; in-memory queues and event dispatchers are process-local.
 
@@ -285,6 +285,6 @@ must not stop unrelated charts or technical backtests.
 - Local checks run in Ubuntu/Docker; required Actions jobs are `CI / spec`, `CI / lint`,
   `CI / unit`, `CI / integration`, `CI / build`, `CI / web`, and `CI / docs`.
 
-- **Status:** PR2 provides the minimal application scaffold and PR3 provides the CI workflow; business capabilities remain unimplemented.
+- **Status:** The core MVP (`bootstrap-crypto-strategy-lab`) is implemented and archived, including all seven CI gates, backend domain modules, and the UI v0.2 dashboard (Realtime, Discovery Build & run + Leaderboard, and News). Post-MVP Helm charts and Azure AKS workflow are in progress.
 - **Open:** Python/package compatibility, model revision/license/footprint, RSS source, concurrency limits, measured capacity, and Azure deployment.
 - **Source audit:** Course references have not been verified against the reference PDF or unavailable `../sources` directory.

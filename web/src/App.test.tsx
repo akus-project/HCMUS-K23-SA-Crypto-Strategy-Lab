@@ -93,20 +93,32 @@ beforeEach(() => {
 });
 
 describe("realtime dashboard", () => {
-  it("opens News through the workspace command and preserves independent chart selections", async () => {
+  it("toggles between light and dark mode and persists the choice", () => {
+    window.localStorage.removeItem("csl-theme");
+    document.documentElement.classList.remove("dark");
+    document.documentElement.removeAttribute("data-theme");
+    render(<App />);
+
+    const toggle = screen.getByRole("button", { name: "Switch to dark mode" });
+    fireEvent.click(toggle);
+    expect(document.documentElement).toHaveClass("dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    expect(window.localStorage.getItem("csl-theme")).toBe("dark");
+    expect(
+      screen.getByRole("button", { name: "Switch to light mode" }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Switch to light mode" }),
+    );
+    expect(document.documentElement).not.toHaveClass("dark");
+    expect(window.localStorage.getItem("csl-theme")).toBe("light");
+  });
+
+  it("opens News through the navigation bar and preserves independent chart selections", async () => {
     render(<App />);
     fireEvent.change(getSymbolSelect(1), { target: { value: "ETHUSDT" } });
-    fireEvent.click(screen.getByRole("button", { name: "Go to workspace" }));
-    fireEvent.change(
-      screen.getByRole("searchbox", { name: "Find workspace" }),
-      { target: { value: "News" } },
-    );
-    fireEvent.click(
-      within(screen.getByRole("dialog", { name: "Go to workspace" })).getByRole(
-        "button",
-        { name: "News" },
-      ),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "News" }));
     expect(window.location.hash).toBe("#news");
     expect(
       await screen.findByRole("heading", { name: "News", level: 1 }),
@@ -143,9 +155,6 @@ describe("realtime dashboard", () => {
 
     expect(dialog).not.toBeVisible();
     expect(window.location.hash).toBe("#discovery/leaderboard");
-    expect(
-      screen.getByRole("button", { name: "Go to workspace" }),
-    ).toHaveFocus();
     fireEvent.keyDown(window, { key: "k", metaKey: true });
     expect(filter).toHaveValue("");
     fireEvent.change(filter, { target: { value: "unavailable" } });
@@ -154,31 +163,6 @@ describe("realtime dashboard", () => {
     );
     fireEvent(dialog, new Event("cancel", { bubbles: true, cancelable: true }));
     expect(dialog).not.toBeVisible();
-    expect(
-      screen.getByRole("button", { name: "Go to workspace" }),
-    ).toHaveFocus();
-  });
-
-  it("discloses actual independent contexts without changing any chart", () => {
-    render(<App />);
-    fireEvent.change(getSymbolSelect(1), { target: { value: "ETHUSDT" } });
-    const trigger = screen.getByRole("button", { name: "Details" });
-    fireEvent.click(trigger);
-    const dialog = screen.getByRole("dialog", { name: "Research context" });
-
-    expect(within(dialog).getByText("Chart 1 · ETHUSDT · 5m")).toBeVisible();
-    expect(within(dialog).getByText("Chart 2 · BTCUSDT · 15m")).toBeVisible();
-    expect(within(dialog).getByText("Chart 3 · ETHUSDT · 1h")).toBeVisible();
-    expect(within(dialog).getByText("Chart 4 · ETHUSDT · 4h")).toBeVisible();
-    fireEvent.click(
-      within(dialog).getByRole("button", { name: "Close details" }),
-    );
-    expect(trigger).toHaveFocus();
-    expect(getSymbolSelect(2)).toHaveValue("BTCUSDT");
-    fireEvent.click(trigger);
-    fireEvent(dialog, new Event("cancel", { bubbles: true, cancelable: true }));
-    expect(dialog).not.toBeVisible();
-    expect(trigger).toHaveFocus();
   });
 
   it("collapses the inspector and returns keyboard focus without resetting charts", () => {
@@ -1114,5 +1098,27 @@ describe("realtime dashboard", () => {
     expect(screen.getByText("68,125").closest("article")).not.toHaveClass(
       "stale",
     );
+  });
+
+  it("routes legacy #discovery/build hash directly to Backtest", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = new URL(String(input), "http://localhost");
+      if (url.pathname === "/api/strategies") {
+        return Promise.resolve(
+          new Response(JSON.stringify({ strategies: [] }), { status: 200 }),
+        );
+      }
+      if (url.pathname === "/api/strategy-definitions") {
+        return Promise.resolve(
+          new Response(JSON.stringify({ definitions: [] }), { status: 200 }),
+        );
+      }
+      return Promise.resolve(new Response("[]", { status: 200 }));
+    });
+    window.history.replaceState(null, "", "#discovery/build");
+    render(<App />);
+    expect(
+      await screen.findByRole("heading", { name: "Backtest" }),
+    ).toBeVisible();
   });
 });

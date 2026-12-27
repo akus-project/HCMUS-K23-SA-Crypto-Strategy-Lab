@@ -16,6 +16,6 @@ The live-chart sequence shows why fan-out and reconnect behavior need bounded cl
 
 **Consequences:** The candle topic limits each client buffer to 16 events. Intermediate updates
 can be dropped when the buffer fills. A final update that cannot fit triggers close code 1013.
-The client refetches history and reconnects. See the [design](../../../openspec/changes/bootstrap-crypto-strategy-lab/design.md),
-[dashboard spec](../../../openspec/changes/bootstrap-crypto-strategy-lab/specs/realtime-dashboard/spec.md),
-and [market spec](../../../openspec/changes/bootstrap-crypto-strategy-lab/specs/market-data/spec.md).
+The client refetches history and reconnects. See the [design](../../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md),
+[dashboard spec](../../../openspec/specs/realtime-dashboard/spec.md),
+and [market spec](../../../openspec/specs/market-data/spec.md).

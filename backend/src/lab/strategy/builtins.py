@@ -7,6 +7,7 @@ from math import isfinite
 from statistics import fmean, pstdev
 
 from lab.strategy.domain import Signal, StrategyContext, closes
+from lab.strategy.indicators import IndicatorSpec
 
 
 def _cached(context: StrategyContext, *keys: str) -> tuple[bool, tuple[float, ...] | None]:
@@ -41,6 +42,22 @@ class MovingAverageStrategy:
         if self.fast_window >= self.slow_window:
             raise ValueError("fast_window must be less than slow_window")
 
+    def indicator_specs(self) -> tuple[IndicatorSpec, ...]:
+        return (
+            IndicatorSpec(
+                kind="sma",
+                params=(("window", self.fast_window),),
+                warmup=self.fast_window - 1,
+                output_keys=(f"sma:{self.fast_window}",),
+            ),
+            IndicatorSpec(
+                kind="sma",
+                params=(("window", self.slow_window),),
+                warmup=self.slow_window - 1,
+                output_keys=(f"sma:{self.slow_window}",),
+            ),
+        )
+
     def analyze(self, context: StrategyContext) -> Signal:
         found, cached = _cached(context, f"sma:{self.fast_window}", f"sma:{self.slow_window}")
         if found:
@@ -68,6 +85,16 @@ class RsiStrategy:
             raise ValueError("RSI thresholds must be finite")
         if not 0 <= self.oversold < self.overbought <= 100:
             raise ValueError("RSI thresholds must satisfy 0 <= oversold < overbought <= 100")
+
+    def indicator_specs(self) -> tuple[IndicatorSpec, ...]:
+        return (
+            IndicatorSpec(
+                kind="rsi",
+                params=(("period", self.period),),
+                warmup=self.period,
+                output_keys=(f"rsi:{self.period}",),
+            ),
+        )
 
     def analyze(self, context: StrategyContext) -> Signal:
         found, cached = _cached(context, f"rsi:{self.period}")
@@ -110,6 +137,18 @@ class BollingerBandsStrategy:
         if not isfinite(self.standard_deviations) or self.standard_deviations <= 0:
             raise ValueError("standard_deviations must be finite and positive")
 
+    def indicator_specs(self) -> tuple[IndicatorSpec, ...]:
+        deviation = float(self.standard_deviations)
+        prefix = f"bollinger_bands:{self.period}:{deviation}"
+        return (
+            IndicatorSpec(
+                kind="bollinger_bands",
+                params=(("period", self.period), ("standard_deviations", deviation)),
+                warmup=self.period - 1,
+                output_keys=(f"{prefix}:lower", f"{prefix}:upper"),
+            ),
+        )
+
     def analyze(self, context: StrategyContext) -> Signal:
         key = f"bollinger_bands:{self.period}:{float(self.standard_deviations)}"
         found, cached = _cached(context, f"{key}:lower", f"{key}:upper")
@@ -141,6 +180,19 @@ class SupportResistanceStrategy:
 
     def __post_init__(self) -> None:
         _positive_integer("lookback", self.lookback)
+
+    def indicator_specs(self) -> tuple[IndicatorSpec, ...]:
+        return (
+            IndicatorSpec(
+                kind="support_resistance",
+                params=(("lookback", self.lookback),),
+                warmup=self.lookback,
+                output_keys=(
+                    f"support_resistance:{self.lookback}:support",
+                    f"support_resistance:{self.lookback}:resistance",
+                ),
+            ),
+        )
 
     def analyze(self, context: StrategyContext) -> Signal:
         found, cached = _cached(

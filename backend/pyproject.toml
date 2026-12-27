@@ -6,7 +6,7 @@ build-backend = "hatchling.build"
 name = "crypto-strategy-lab"
 version = "0.1.0"
 description = "Crypto Strategy Lab backend"
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.12"
 dependencies = [
   "alembic==1.20.1",
   "fastapi==0.165.0",
@@ -64,6 +64,8 @@ source_modules = [
   "lab.strategy.domain",
   "lab.strategy.builtins",
   "lab.strategy.composite",
+  "lab.strategy.indicators",
+  "lab.strategy.macd",
   "lab.strategy.registry",
   "lab.strategy.definitions",
   "lab.strategy.resolution",

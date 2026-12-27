@@ -77,6 +77,7 @@ const snapshot = {
 const response = (value: unknown) => new Response(JSON.stringify(value));
 
 beforeEach(() => {
+  window.localStorage.clear();
   vi.stubGlobal(
     "fetch",
     vi.fn((input: RequestInfo | URL) =>
@@ -90,7 +91,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 it("requests and displays the 24-hour news window", async () => {
   render(<News />);
-  await screen.findByRole("article", { name: "Article" });
+  await screen.findByRole("article", {
+    name: "Bitcoin custody announcement",
+  });
   expect(vi.mocked(fetch).mock.calls.map(([input]) => String(input))).toEqual(
     expect.arrayContaining([
       "/api/news?coin=BTCUSDT&limit=50&window=86400",
@@ -104,11 +107,16 @@ it("requests and displays the 24-hour news window", async () => {
 it("shows stored articles, signed scores, confidence, and pinned snapshot provenance", async () => {
   render(<News />);
   expect(screen.getByRole("status")).toHaveTextContent("Loading news");
-  const reader = await screen.findByRole("article", { name: "Article" });
-  expect(reader).toHaveTextContent("Stored positive summary.");
-  expect(reader).toHaveTextContent("Confidence 0.80");
-  expect(reader).toHaveTextContent("Positive +0.60");
-  expect(reader).toHaveTextContent("ProsusAI/finbert@pinned");
+  const card = await screen.findByRole("article", {
+    name: "Bitcoin custody announcement",
+  });
+  expect(card).toHaveTextContent("Stored positive summary.");
+  expect(card).toHaveTextContent("Confidence 0.80");
+  expect(card).toHaveTextContent("Positive +0.60");
+  expect(card).toHaveTextContent("ProsusAI/finbert@pinned");
+  const link = within(card).getByRole("link", { name: "Read article" });
+  expect(link).toHaveAttribute("href", "https://www.sec.gov/news/test");
+  expect(link).toHaveAttribute("target", "_blank");
   expect(screen.getByText(/Aggregate Positive \+0.10/)).toBeVisible();
   expect(
     screen.getByRole("button", { name: /Positive 1.*50/ }),
@@ -117,19 +125,23 @@ it("shows stored articles, signed scores, confidence, and pinned snapshot proven
 
 it("filters articles without changing the server snapshot and keeps missing classifications explicit", async () => {
   render(<News />);
-  await screen.findByRole("article", { name: "Article" });
+  await screen.findByRole("article", {
+    name: "Bitcoin custody announcement",
+  });
   fireEvent.click(screen.getByRole("button", { name: /Negative 1/ }));
-  expect(screen.getByRole("article", { name: "Article" })).toHaveTextContent(
-    "Stored negative summary.",
-  );
   expect(
-    screen.queryByRole("button", { name: "Bitcoin custody announcement" }),
+    screen.getByRole("article", { name: "Bitcoin risk statement" }),
+  ).toHaveTextContent("Stored negative summary.");
+  expect(
+    screen.queryByRole("article", { name: "Bitcoin custody announcement" }),
   ).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /Unclassified 1/ }));
-  const reader = screen.getByRole("article", { name: "Article" });
-  expect(reader).toHaveTextContent("Stored unclassified summary.");
-  expect(reader).toHaveTextContent("Unclassified");
-  expect(within(reader).queryByText(/^Confidence \d/)).not.toBeInTheDocument();
+  const card = screen.getByRole("article", {
+    name: "Bitcoin unclassified notice",
+  });
+  expect(card).toHaveTextContent("Stored unclassified summary.");
+  expect(card).toHaveTextContent("Unclassified");
+  expect(within(card).queryByText(/^Confidence \d/)).not.toBeInTheDocument();
   expect(screen.getByText(/Aggregate Positive \+0.10/)).toBeVisible();
 });
 
@@ -142,7 +154,9 @@ it("recovers from a failed read and does not fabricate a neutral snapshot", asyn
   expect(screen.queryByText(/Aggregate/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Retry news" }));
   expect(
-    await screen.findByRole("article", { name: "Article" }),
+    await screen.findByRole("article", {
+      name: "Bitcoin custody announcement",
+    }),
   ).toHaveTextContent("Stored positive summary.");
 });
 
@@ -182,7 +196,9 @@ it("shows an empty result without an article or invented classification", async 
 
 it("aborts pending reads on unmount and restores focus after closing Pipeline", async () => {
   const view = render(<News />);
-  await screen.findByRole("article", { name: "Article" });
+  await screen.findByRole("article", {
+    name: "Bitcoin custody announcement",
+  });
   const pipeline = screen.getByRole("button", { name: "Pipeline" });
   fireEvent.click(pipeline);
   const drawer = screen.getByRole("region", { name: "News pipeline" });
@@ -204,5 +220,56 @@ it("does not apply responses from a disposed view", async () => {
   await act(async () => finish(response(news)));
   await waitFor(() =>
     expect(screen.queryByRole("article")).not.toBeInTheDocument(),
+  );
+});
+
+it("paginates articles when there are more than 9 items", async () => {
+  const manyItems = Array.from({ length: 12 }, (_, index) => ({
+    ...articles[0],
+    id: `item-${index + 1}`,
+    title: `Bitcoin story ${index + 1}`,
+  }));
+  vi.mocked(fetch).mockImplementation((input) =>
+    Promise.resolve(
+      response(
+        String(input).startsWith("/api/news")
+          ? { ...news, items: manyItems, total_count: 12 }
+          : snapshot,
+      ),
+    ),
+  );
+  render(<News />);
+  await screen.findByRole("article", { name: "Bitcoin story 1" });
+  expect(screen.getAllByRole("article")).toHaveLength(9);
+  expect(screen.getByText("Page 1 of 2")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(screen.getAllByRole("article")).toHaveLength(3);
+  expect(screen.getByText("Page 2 of 2")).toBeVisible();
+});
+
+it("persists the selected time range across remounts", async () => {
+  const view = render(<News />);
+  await screen.findByRole("article", { name: "Bitcoin custody announcement" });
+
+  fireEvent.click(screen.getByRole("button", { name: "24h" }));
+  await waitFor(() =>
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith(
+      "/api/news?coin=BTCUSDT&limit=50&window=86400",
+      expect.objectContaining({ cache: "no-store" }),
+    ),
+  );
+  view.unmount();
+
+  vi.mocked(fetch).mockClear();
+  render(<News />);
+  await waitFor(() =>
+    expect(vi.mocked(fetch)).toHaveBeenCalledWith(
+      "/api/news?coin=BTCUSDT&limit=50&window=86400",
+      expect.objectContaining({ cache: "no-store" }),
+    ),
+  );
+  expect(screen.getByRole("button", { name: "24h" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
   );
 });

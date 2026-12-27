@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Mapping
 from concurrent.futures import Executor
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -30,13 +31,15 @@ from lab.market.models import Candle
 from lab.market.persistence import CandleRepository
 from lab.search.bounds import SearchLimits, SearchProgress
 from lab.search.queue import Job, PostgresJobQueue
-from lab.search.random import Candidate, RandomCandidateGenerator
+from lab.search.random import Candidate
+from lab.search.registry import CandidateSourceRegistry, create_default_candidate_registry
 from lab.strategy.composite import CompositeStrategy, MajorityPolicy
 from lab.strategy.definitions import StrategyDefinition
 from lab.strategy.domain import Strategy
 from lab.strategy.persistence import StrategyDefinitionRepository
 from lab.strategy.registry import StrategyRegistry
 from lab.strategy.resolution import StrategyDefinitionResolver
+from lab.worker_health import WorkerHealth
 
 logger = logging.getLogger("lab.search.orchestration")
 
@@ -50,7 +53,29 @@ def candidate_at(
 ) -> Candidate | None:
     if index < 0:
         raise ValueError("candidate index must be nonnegative")
-    return RandomCandidateGenerator(definitions, registry, seed=seed).at(index)
+    return (
+        create_default_candidate_registry()
+        .resolve("random_composite", "1", definitions, registry, seed=seed)
+        .at(index)
+    )
+
+
+def _resolve_run_source_identity(inputs: Mapping[str, object]) -> tuple[str, str, str | None, bool]:
+    has_algo = "algorithm_id" in inputs or "algorithm_version" in inputs
+    if not has_algo:
+        return "random_composite", "1", None, False
+    algorithm_id = inputs.get("algorithm_id")
+    algorithm_version = inputs.get("algorithm_version")
+    cursor_format = inputs.get("cursor_format")
+    if not isinstance(algorithm_id, str) or not algorithm_id.strip():
+        raise ValueError("versioned search run requires algorithm_id")
+    if not isinstance(algorithm_version, str) or not algorithm_version.strip():
+        raise ValueError("versioned search run requires algorithm_version")
+    if cursor_format is not None and (
+        not isinstance(cursor_format, str) or not cursor_format.strip()
+    ):
+        raise ValueError("cursor_format must be a non-empty string")
+    return algorithm_id, algorithm_version, cursor_format, True
 
 
 class SearchOrchestrator:
@@ -60,12 +85,16 @@ class SearchOrchestrator:
         registry: StrategyRegistry,
         *,
         backtest_executor: Executor | None = None,
+        health: WorkerHealth | None = None,
+        candidate_registry: CandidateSourceRegistry | None = None,
     ) -> None:
         self._connection = connection
         self._queue = PostgresJobQueue(connection)
         self._registry = registry
         self._backtest_executor = backtest_executor
+        self._health = health
         self._code_revision = source_revision()
+        self._candidate_registry = candidate_registry or create_default_candidate_registry()
 
     async def handle_step(self, job: Job, *, worker_id: str, now: datetime | None = None) -> bool:
         if job.job_class != "search_step":
@@ -110,14 +139,43 @@ class SearchOrchestrator:
             inputs = cast(dict[str, object], run["inputs"])
             versions = cast(list[dict[str, object]], inputs["strategy_versions"])
             repository = StrategyDefinitionRepository(self._connection)
-            definitions = [
-                await repository.get(UUID(str(ref["strategy_id"])), cast(int, ref["version"]))
-                for ref in versions
-            ]
             index = cast(int, run["next_candidate_index"])
-            candidate = candidate_at(
-                definitions, self._registry, seed=cast(int, run["seed"]), index=index
-            )
+            try:
+                algorithm_id, algorithm_version, cursor_format, _ = _resolve_run_source_identity(
+                    inputs
+                )
+                definitions = [
+                    await repository.get(UUID(str(ref["strategy_id"])), cast(int, ref["version"]))
+                    for ref in versions
+                ]
+                source = self._candidate_registry.resolve(
+                    algorithm_id,
+                    algorithm_version,
+                    definitions,
+                    self._registry,
+                    seed=cast(int, run["seed"]),
+                    cursor_format=cursor_format,
+                )
+                candidate = source.at(index)
+            except ValueError as error:
+                reason = str(error)[:2000]
+                await self._connection.execute(
+                    """
+                    UPDATE search_runs SET state = 'failed', stop_reason = 'incompatible_identity',
+                        completed_at = %s, current_candidate_index = NULL, active_since = NULL
+                    WHERE id = %s AND state NOT IN ('completed', 'failed')
+                    """,
+                    (now, job.run_id),
+                )
+                await self._connection.execute(
+                    """
+                    UPDATE jobs SET state = 'failed', lock_owner = NULL, lease_expires_at = NULL,
+                        last_error = %s, completed_at = %s
+                    WHERE id = %s
+                    """,
+                    (reason, now, job.id),
+                )
+                return True
             if candidate is None:
                 await self._connection.execute(
                     """
@@ -208,7 +266,13 @@ class SearchOrchestrator:
                     cast(float, inputs["slippage_bps"]),
                     str(inputs["timeframe"]),
                 )
-                simulation, metrics = await asyncio.shield(evaluation)
+                if self._health is not None:
+                    self._health.begin_compute()
+                try:
+                    simulation, metrics = await asyncio.shield(evaluation)
+                finally:
+                    if self._health is not None:
+                        self._health.begin_database_phase()
         except TimeoutError:
             if not timeout.expired():
                 raise
@@ -216,7 +280,13 @@ class SearchOrchestrator:
                 return await self._stop_at_deadline(job, worker_id=worker_id, now=now)
             finally:
                 if evaluation is not None:
-                    await asyncio.gather(evaluation, return_exceptions=True)
+                    if self._health is not None:
+                        self._health.begin_compute()
+                    try:
+                        await asyncio.gather(evaluation, return_exceptions=True)
+                    finally:
+                        if self._health is not None:
+                            self._health.begin_database_phase()
         except _CandidateEvaluationError as error:
             simulation = None
             metrics = None
@@ -244,6 +314,28 @@ class SearchOrchestrator:
                         {"type": "object"},
                     )
                 )
+                algorithm_id, algorithm_version, cursor_format, is_versioned = (
+                    _resolve_run_source_identity(inputs)
+                )
+                provenance: dict[str, object] | None = None
+                if is_versioned:
+                    provenance = {
+                        "children": members,
+                        "dataset_start": _datetime(inputs["start"]).astimezone(UTC).isoformat(),
+                        "dataset_end": _datetime(inputs["end"]).astimezone(UTC).isoformat(),
+                        "dataset_hash": str(inputs["dataset_hash"]),
+                        "combination_policy": "majority",
+                        "algorithm_id": algorithm_id,
+                        "algorithm_version": algorithm_version,
+                        "seed": cast(int, run["seed"]),
+                        "cursor_format": cursor_format or "index:v1",
+                        "candidate_index": job.candidate_index,
+                        "initial_equity": cast(float, inputs["initial_equity"]),
+                        "fees_bps": cast(float, inputs["fees_bps"]),
+                        "slippage_bps": cast(float, inputs["slippage_bps"]),
+                        "engine_version": ENGINE_VERSION,
+                        "source_digest": self._code_revision,
+                    }
                 experiment_input = ExperimentInput(
                     symbol=str(inputs["symbol"]),
                     timeframe=str(inputs["timeframe"]),
@@ -259,6 +351,7 @@ class SearchOrchestrator:
                     seed=cast(int, run["seed"]),
                     engine_version=ENGINE_VERSION,
                     code_revision=self._code_revision,
+                    provenance=provenance,
                 )
                 experiment_id = await ExperimentRepository(self._connection).add(
                     experiment_input, simulation, metrics
@@ -282,7 +375,13 @@ class SearchOrchestrator:
         if experiment_id is not None:
             logger.info(
                 "candidate_experiment_completed",
-                extra={"job_id": str(job.id), "experiment_id": str(experiment_id)},
+                extra={
+                    "job_id": str(job.id),
+                    "experiment_id": str(experiment_id),
+                    "worker_id": worker_id,
+                    "job_class": job.job_class,
+                    "run_id": str(job.run_id),
+                },
             )
         return True
 

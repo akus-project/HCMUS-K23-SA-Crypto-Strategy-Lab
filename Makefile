@@ -37,28 +37,28 @@ status:
 
 spec:
 	@if command -v node >/dev/null 2>&1 && command -v openspec >/dev/null 2>&1; then \
-	  openspec validate bootstrap-crypto-strategy-lab --type change; \
+	  openspec validate --specs --strict && openspec validate --changes --strict; \
 	elif command -v docker >/dev/null 2>&1; then \
 	  docker run --rm --mount type=bind,src="$(CURDIR)",dst=/work,readonly -w /work -e OPENSPEC_TELEMETRY=0 $(WEB_IMAGE) \
-	    sh -lc 'npm install --global @fission-ai/openspec@$(OPENSPEC_VERSION) >/dev/null && openspec validate bootstrap-crypto-strategy-lab --type change'; \
+	    sh -lc 'npm install --global @fission-ai/openspec@$(OPENSPEC_VERSION) >/dev/null && openspec validate --specs --strict && openspec validate --changes --strict'; \
 	elif command -v cmd.exe >/dev/null 2>&1; then \
-	  cmd.exe /c openspec validate --type change bootstrap-crypto-strategy-lab; \
+	  cmd.exe /c "openspec validate --specs --strict && openspec validate --changes --strict"; \
 	else \
 	  echo 'Install Node.js and OpenSpec CLI, or expose Windows OpenSpec through cmd.exe.' >&2; exit 127; \
 	fi
 
 format:
-	@$(TOOLS) /app/.venv/bin/ruff format /workspace/backend/src /workspace/backend/tests /workspace/scripts
+	@$(TOOLS) /app/.venv/bin/ruff format /workspace/backend/src /workspace/backend/tests /workspace/scripts /workspace/backend/prepare_history.py
 	@$(WEB) sh -c 'npm ci && npm run format'
 
 lint:
-	@$(TOOLS) /app/.venv/bin/ruff check --cache-dir /tmp/ruff-cache /workspace/backend/src /workspace/backend/sec_news /workspace/backend/tests /workspace/scripts
-	@$(TOOLS) /app/.venv/bin/ruff format --check --cache-dir /tmp/ruff-cache /workspace/backend/src /workspace/backend/sec_news /workspace/backend/tests /workspace/scripts
+	@$(TOOLS) /app/.venv/bin/ruff check --cache-dir /tmp/ruff-cache /workspace/backend/src /workspace/backend/sec_news /workspace/backend/tests /workspace/scripts /workspace/backend/prepare_history.py
+	@$(TOOLS) /app/.venv/bin/ruff format --check --cache-dir /tmp/ruff-cache /workspace/backend/src /workspace/backend/sec_news /workspace/backend/tests /workspace/scripts /workspace/backend/prepare_history.py
 	@$(TOOLS) /app/.venv/bin/lint-imports --cache-dir /tmp/import-linter-cache
 	@$(COMPOSE) build web
 
 typecheck:
-	@$(TOOLS) /app/.venv/bin/mypy --cache-dir /tmp/mypy-cache /workspace/backend/src /workspace/backend/sec_news /workspace/scripts
+	@$(TOOLS) /app/.venv/bin/mypy --cache-dir /tmp/mypy-cache /workspace/backend/src /workspace/backend/sec_news /workspace/scripts /workspace/backend/prepare_history.py
 	@$(COMPOSE) build web
 
 security:
