@@ -1,6 +1,6 @@
 # ADR-002: PostgreSQL as store and durable queue
 
-Why PostgreSQL holds both product state and durable background jobs; this is a design decision, not implemented behavior.
+Why PostgreSQL holds both product state and implemented durable search jobs.
 
 The job lifecycle illustrates the recovery states that make a durable queue useful.
 

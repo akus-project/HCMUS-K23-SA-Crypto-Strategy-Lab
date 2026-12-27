@@ -1,6 +1,6 @@
 # Process view
 
-**Scope:** proposed interaction sequences; `alt` branches describe required failure behavior, not proven execution. Sources: [user flows](../design/user-flows.md), [active design](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md), and linked capability specs in the [requirements map](README.md#requirements-map). Queue and ranking steps are logical until their exact transaction contracts are decided.
+**Scope:** logical interaction sequences. The API, worker, durable queue and synchronous ranking exist, but diagram `alt` branches are not proof of every failure scenario. The implemented [orchestration](../../backend/src/lab/search/orchestration.py) refreshes rank in the result transaction; independent event projection belongs only to [ADR-009](adr/009-durable-events-proposal.md). Sources: [user flows](../design/user-flows.md), [archived design](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md), and [requirements map](README.md#requirements-map).
 
 ## Live chart and recovery
 

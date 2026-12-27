@@ -1,5 +1,7 @@
 # Crypto Strategy Lab: product and architecture
 
+For a release-facing crosswalk of the eight course questions, including observed, recorded-fixture and deferred claims, see [defense evidence](architecture/defense-evidence.md).
+
 This hub is the entry point for reviewing the proposed product and system. Read the diagram first, then follow the view for the behavior or decision you need. The [course brief](proposal/Crypto%20Strategy%20Lab%20%E2%80%93%20Reference.pdf), [archived OpenSpec change](../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/), [living capability specs](../openspec/specs/), and [UI approval record](design/approvals.md) provide the underlying requirements and decisions.
 
 **Status:** OpenSpec task 3.15's local operational acceptance is complete, including health/readiness, structured logs, measured queue metrics, and reproducible startup/rollback evidence. PR #51 is merged, and post-merge Actions run 50500979429 passed all required checks. Azure deployment topology remains approval-gated; sentiment inference packaging and non-queue telemetry remain approved deferrals. UI mockup v0.2 is the current implementation target (v0.1 is historical).
