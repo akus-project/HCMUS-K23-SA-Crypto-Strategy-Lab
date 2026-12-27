@@ -120,8 +120,13 @@ No production data or sibling project volumes were reset.
   three version-pinned strategies, recorded seed 17, pinned candle hash and
   fees for W=1 and W=4; it completes W=4 in reverse order and compares the
   three persisted metrics and ordered trade tuples to W=1, as well as the
-  best score and `max_candidates` stop. This fixture checks parity, **not**
-  performance or a physical three-worker process pool.
+  best score and `max_candidates` stop. Its first two indexed candidates
+  have identical stored metrics in both completion orders; leaderboard
+  tie-breaking is separately checked by `test_leaderboard_ties_use_return_drawdown_then_completion`
+  and `test_documented_score_is_sixty_six_and_final_ties_use_stable_id`,
+  while `test_each_bounded_stop_condition_has_a_reason` checks the
+  no-improvement threshold. This fixture checks parity, **not** performance
+  or a physical three-worker process pool.
 
 ## Follow-up verification and task traceability
 
@@ -148,7 +153,7 @@ sequence below remains mandatory.
 | Task | Direct evidence | Required checks |
 | --- | --- | --- |
 | 1.1 | `test_parallel_reservation_is_bounded_and_shared_between_two_runs`, `test_parallel_global_cap_frees_only_expired_or_completed_leases`, `test_concurrent_dispatch_is_unique_and_round_robin` | `Analyze Code / unit`, `Analyze Code / integration` |
-| 1.2 | `test_parallel_completion_stages_out_of_order_without_exposing_experiments`, `test_parallel_terminal_failure_stops_in_index_order_and_discards_staged_suffix`, `test_frozen_indexed_w1_w4_produce_same_metrics_and_trades` | `Analyze Code / unit`, `Analyze Code / integration` |
+| 1.2 | `test_parallel_completion_stages_out_of_order_without_exposing_experiments`, `test_parallel_terminal_failure_stops_in_index_order_and_discards_staged_suffix`, `test_frozen_indexed_w1_w4_produce_same_metrics_and_trades` (explicit tied-metrics assertion), `test_leaderboard_ties_use_return_drawdown_then_completion`, `test_documented_score_is_sixty_six_and_final_ties_use_stable_id`, `test_each_bounded_stop_condition_has_a_reason` | `Analyze Code / unit`, `Analyze Code / integration` |
 | 2.1 | `test_parallel_deadline_preserves_prefix_and_discards_unfinished_suffix`, `test_restarted_acceptance_discards_result_after_duration_cutoff`, `test_parallel_status_separates_reservation_evaluation_and_acceptance` | `Analyze Code / unit`, `Analyze Code / integration` |
 | 2.2 | `test_parallel_pause_drains_two_leases_without_refilling`, `test_parallel_expired_owner_cannot_stage_after_pause_and_resume`, `test_duration_preserves_active_time_across_pause_and_resume`, `test_parallel_changed_dataset_fails_before_staging_an_experiment`, and the actual worker process-restart fixture above | `Analyze Code / integration` |
 | 2.3 | `test_frozen_indexed_w1_w4_produce_same_metrics_and_trades`, `test_serial_opt_out_retains_legacy_dispatch_without_parallel_global_cap`, and the two-run packaged-worker trial below. Audited `queue.py` and `orchestration.py`: the legacy branch is still used for serial opt-out; no disposable probes or dead single-window-only branch were identified for removal. | `Analyze Code / integration`, `Analyze Code / build` |
@@ -157,6 +162,11 @@ PR #94 head `9b828a4b154e5ae412363d48fdf89afb9fa42fd9` passed
 [Analyze Code run 52168902674](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/52168902674):
 `spec`, `lint`, `unit`, `integration`, `build`, `web`, `docs`. That run
 predates the two follow-up test edits and is **not** their exact-head gate.
+PR #95's first head `58bb96283b81a2a17cbefa164f0295a1e16219fc`
+passed all seven named jobs in
+[Analyze Code run 52173815349](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/52173815349).
+The subsequently strengthened tied-metrics assertion and this tracker
+reconciliation require a new exact-head run.
 On the follow-up worktree, the two targeted integration tests passed (2/2).
 A focused search/API/service/migration run passed 39/39 after an earlier
 38-passed/1-failed attempt; the existing out-of-order fixture that failed

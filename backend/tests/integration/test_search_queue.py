@@ -1999,6 +1999,7 @@ async def test_frozen_indexed_w1_w4_produce_same_metrics_and_trades() -> None:
                 results.append((run["best_score"], snapshots))
             assert len(results[0][1]) == 3
             assert results[0] == results[1]
+            assert results[0][1][0][1] == results[0][1][1][1]
         finally:
             for run_id in run_ids:
                 await delete_run(run_id)
