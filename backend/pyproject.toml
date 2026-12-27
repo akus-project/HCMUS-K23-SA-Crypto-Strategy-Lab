@@ -64,6 +64,8 @@ source_modules = [
   "lab.strategy.domain",
   "lab.strategy.builtins",
   "lab.strategy.composite",
+  "lab.strategy.indicators",
+  "lab.strategy.macd",
   "lab.strategy.registry",
   "lab.strategy.definitions",
   "lab.strategy.resolution",

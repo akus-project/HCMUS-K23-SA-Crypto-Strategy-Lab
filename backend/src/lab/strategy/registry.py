@@ -14,6 +14,7 @@ from lab.strategy.builtins import (
     SupportResistanceStrategy,
 )
 from lab.strategy.domain import Strategy
+from lab.strategy.macd import MacdStrategy
 
 StrategyFactory = Callable[[Mapping[str, object]], Strategy]
 StrategySchema = Mapping[str, Any]
@@ -65,6 +66,15 @@ def _bollinger_bands(parameters: Mapping[str, object]) -> Strategy:
 def _support_resistance(parameters: Mapping[str, object]) -> Strategy:
     _check_keys(parameters, {"lookback"})
     return SupportResistanceStrategy(_integer(parameters, "lookback", 20))
+
+
+def _macd(parameters: Mapping[str, object]) -> Strategy:
+    _check_keys(parameters, {"fast_period", "slow_period", "signal_period"})
+    return MacdStrategy(
+        _integer(parameters, "fast_period", 12),
+        _integer(parameters, "slow_period", 26),
+        _integer(parameters, "signal_period", 9),
+    )
 
 
 def _freeze_schema(schema: StrategySchema) -> Mapping[str, Any]:
@@ -214,6 +224,17 @@ def create_default_registry() -> StrategyRegistry:
         _schema(
             {
                 "lookback": {"type": "integer", "minimum": 1},
+            }
+        ),
+    )
+    registry.register(
+        "macd",
+        _macd,
+        _schema(
+            {
+                "fast_period": {"type": "integer", "minimum": 1},
+                "slow_period": {"type": "integer", "minimum": 2},
+                "signal_period": {"type": "integer", "minimum": 1},
             }
         ),
     )
