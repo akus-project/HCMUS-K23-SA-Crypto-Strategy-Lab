@@ -20,9 +20,7 @@ def test_unset_window_keeps_legacy_serial_path(monkeypatch: pytest.MonkeyPatch) 
 
 
 @pytest.mark.parametrize("raw", ["1", "4"])
-def test_parallel_window_pins_explicit_values(
-    monkeypatch: pytest.MonkeyPatch, raw: str
-) -> None:
+def test_parallel_window_pins_explicit_values(monkeypatch: pytest.MonkeyPatch, raw: str) -> None:
     monkeypatch.setenv("SEARCH_CANDIDATE_WINDOW", raw)
     assert config.search_candidate_window() == int(raw)
 
