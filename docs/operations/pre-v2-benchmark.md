@@ -1,8 +1,11 @@
 # Issue #64 PRE-V2 benchmark — partial, recorded-source baseline
 
-**Status: incomplete for OpenSpec 2.7 and 2.8.** The equal-start, resource,
-trace-RSS and browser follow-up below is additional synthetic-fixture evidence,
-not historical-market capacity or passing CI. The initial trial ran on Docker Desktop's
+**Status: incomplete for OpenSpec 2.7 and 2.8.** The early sections retain
+synthetic-fixture evidence. The [historical follow-up](#historical-data-follow-up-separate-from-the-synthetic-baseline)
+adds pinned market data, completed and censored comparisons, historical
+trace/API/browser samples and explicit acceptance gaps. Neither section
+establishes general capacity or substitutes for passing exact-head CI.
+The initial trial ran on Docker Desktop's
 Linux engine (8 visible CPUs, 8,184,819,712 bytes allocated), from base
 `399ed24e982979cc660132ff149c8ed4f2cbb381` plus benchmark scripts,
 tests and documentation in this PR. API image `sha256:47ac465382d31281cc5bb0cce1b17a21aa0b10e4b98832203f148b582e9b633f`,
@@ -789,3 +792,47 @@ fresh nonproduction credentials locally as described above. Reproduction
 after integrating a newer `main` must use the original pinned images
 or check out the original product revision with these retained benchmark
 sources; it is not automatically the same pre-V2 experiment.
+
+### Integrated-branch local validation
+
+After sealing the pre-V2 bundle, the branch merged main at
+`ec9166a6c9b87479286dd907f0698f8b22247cd6` without conflicts.
+Subsequent validation checks the integrated source tree, not the runtime
+used for the measurements. Strict OpenSpec validation passed all 8
+current specs and 16 active changes. Before integration, the targeted
+benchmark suite passed 15 tests, Ruff check/format passed and Mypy passed
+67 source files; those results are not a substitute for integrated checks.
+
+The first integrated Docker web build failed: Vitest reported **90 passed,
+32 failed, one unhandled worker-start error**, and only 122 of the expected
+124 tests were reported because `marketData.test.ts` could not start its
+fork worker. The build ran concurrently with other local validation.
+This is a failed local gate, not a waived timeout or a passing build.
+Tests, assertions, worker settings and timeouts were not modified.
+The branch and merged main have the identical Git web tree
+`698ba350e465b0063969c709421f4dfc8bd1a400`; the failed build included
+timeout and assertion failures across App, Backtest, ChartPanel, Discovery
+and News tests. An unchanged tree establishes no introduced frontend diff,
+not a passing baseline or a diagnosed unique scheduler cause.
+
+The sequential Windows-host commands `npm run lint`, `format:check`,
+`typecheck`, `test` and `build` all passed, including **124/124 tests**.
+The subsequent isolated Docker web build still failed: **92 passed,
+25 failed, one worker error**, with only 117 of 124 tests reported.
+No third Docker retry or test-setting change was made. The different
+environments' outcomes are retained separately; the host success does
+not turn the Docker build green.
+
+The integrated full backend unit suite initially reported **283 passed,
+6 failed** during overlapping validation: five subprocess/child-readiness
+timeouts and one unexpected trace error-reason assertion. The eight
+trace error-reason cases passed alone, then the full sequential rerun
+passed **289/289** in 83.09 seconds without test or source changes.
+The precise cause of the first trace mismatch is not established.
+Integrated Mypy passed 71 source files; Ruff check/format passed 117 files;
+both import-boundary contracts passed. Markdown links passed in all 185
+files. The first security command reached its 600-second shell bound;
+the still-running scanner was observed to exit 1, so it is **not** a
+passing security check. A same-policy diagnostic scan retains its own
+output separately. Integration and exact-head Actions evidence are not
+yet established for this batch.
