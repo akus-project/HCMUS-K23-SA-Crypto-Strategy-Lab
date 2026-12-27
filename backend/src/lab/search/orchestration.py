@@ -156,6 +156,47 @@ class SearchOrchestrator:
                     seed=cast(int, run["seed"]),
                     cursor_format=cursor_format,
                 )
+                if run["parallel_window"] is not None:
+                    reserved = cast(int, run["next_reserved_index"])
+                    window = cast(int, run["parallel_window"])
+                    max_candidates = cast(int | None, limits.get("max_candidates"))
+                    while reserved - index < window and (
+                        max_candidates is None or reserved < max_candidates
+                    ):
+                        candidate = source.at(reserved)
+                        if candidate is None:
+                            break
+                        await self._queue.enqueue(
+                            job.run_id,
+                            "candidate_evaluation",
+                            {
+                                "members": [
+                                    {"strategy_id": str(strategy_id), "version": version}
+                                    for strategy_id, version in candidate.members
+                                ]
+                            },
+                            candidate_index=reserved,
+                            run_after=now,
+                        )
+                        reserved += 1
+                    await self._connection.execute(
+                        """
+                        UPDATE search_runs SET state = 'running',
+                            started_at = COALESCE(started_at, %s),
+                            active_since = COALESCE(active_since, %s),
+                            next_reserved_index = %s,
+                            current_candidate_index = %s
+                        WHERE id = %s
+                        """,
+                        (
+                            now,
+                            now,
+                            reserved,
+                            index if reserved > index else None,
+                            job.run_id,
+                        ),
+                    )
+                    return await self._acknowledge_step(job, worker_id)
                 candidate = source.at(index)
             except ValueError as error:
                 reason = str(error)[:2000]

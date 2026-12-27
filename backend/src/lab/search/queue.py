@@ -12,6 +12,8 @@ from uuid import UUID, uuid4
 from psycopg import AsyncConnection
 from psycopg.types.json import Json
 
+from lab.config import search_global_active_evaluations
+
 if TYPE_CHECKING:
     from lab.trace.queue import TraceBuildJob
 
@@ -193,14 +195,25 @@ class PostgresJobQueue:
         seed: int,
         inputs: Mapping[str, object],
         limits: Mapping[str, object],
+        parallel_window: int | None = None,
     ) -> None:
+        if parallel_window is not None and not 1 <= parallel_window <= 4:
+            raise ValueError("parallel_window must be between 1 and 4")
         async with self._connection.transaction():
             await self._connection.execute(
                 """
-                INSERT INTO search_runs (id, state, seed, inputs, limits)
-                VALUES (%s, 'queued', %s, %s, %s)
+                INSERT INTO search_runs
+                    (id, state, seed, inputs, limits, parallel_window, next_reserved_index)
+                VALUES (%s, 'queued', %s, %s, %s, %s, %s)
                 """,
-                (run_id, seed, Json(dict(inputs)), Json(dict(limits))),
+                (
+                    run_id,
+                    seed,
+                    Json(dict(inputs)),
+                    Json(dict(limits)),
+                    parallel_window,
+                    0 if parallel_window is not None else None,
+                ),
             )
 
     async def get_run(self, run_id: UUID) -> dict[str, object]:
@@ -222,12 +235,19 @@ class PostgresJobQueue:
             "active_since",
             "active_seconds",
             "completed_at",
+            "parallel_window",
+            "next_reserved_index",
+            "run_generation",
+            "stop_before_index",
+            "duration_cutoff_at",
         )
         cursor = await self._connection.execute(
             """
             SELECT id, state, seed, inputs, limits, tested, failure_count, best_score,
                    no_improvement, next_candidate_index, current_candidate_index,
-                   stop_reason, created_at, started_at, active_since, active_seconds, completed_at
+                    stop_reason, created_at, started_at, active_since, active_seconds, completed_at,
+                    parallel_window, next_reserved_index, run_generation, stop_before_index,
+                    duration_cutoff_at
             FROM search_runs WHERE id = %s
             """,
             (run_id,),
@@ -352,12 +372,13 @@ class PostgresJobQueue:
                     now=claimed_at
                 )
             cursor = await self._connection.execute(
-                "SELECT last_job_class FROM queue_dispatch_state WHERE id = 1 FOR UPDATE"
+                "SELECT last_job_class, last_run_id FROM queue_dispatch_state WHERE id = 1 FOR UPDATE"
             )
             row = await cursor.fetchone()
             if row is None:
                 raise RuntimeError("queue dispatch cursor is missing")
             last_class = row[0]
+            last_run_id = row[1]
             classes: tuple[str, ...] = JOB_CLASSES
             if last_class in JOB_CLASSES:
                 index = JOB_CLASSES.index(last_class)
@@ -379,6 +400,17 @@ class PostgresJobQueue:
                         (job_class,),
                     )
                     return trace_job
+                if job_class == "candidate_evaluation":
+                    cursor = await self._connection.execute(
+                        """
+                        SELECT count(*) FROM jobs
+                        WHERE job_class = 'candidate_evaluation' AND state = 'running'
+                          AND lease_expires_at > %s
+                        """,
+                        (claimed_at,),
+                    )
+                    if (await cursor.fetchone())[0] >= search_global_active_evaluations():
+                        continue
                 cursor = await self._connection.execute(
                     """
                     SELECT job.id, job.run_id, job.job_class, job.candidate_index, job.payload,
@@ -392,11 +424,19 @@ class PostgresJobQueue:
                         (job.job_class = 'search_step' AND run.state IN ('queued', 'running'))
                         OR (job.job_class = 'candidate_evaluation' AND run.state = 'running')
                       )
-                    ORDER BY job.created_at, job.id
+                    ORDER BY
+                        CASE WHEN job.job_class = 'candidate_evaluation'
+                                   AND run.parallel_window IS NOT NULL
+                                   AND job.run_id <= %s::uuid THEN 1 ELSE 0 END,
+                        CASE WHEN job.job_class = 'candidate_evaluation'
+                                   AND run.parallel_window IS NOT NULL THEN job.run_id END,
+                        CASE WHEN job.job_class = 'candidate_evaluation'
+                                   AND run.parallel_window IS NOT NULL THEN job.candidate_index END,
+                        job.created_at, job.id
                     FOR UPDATE OF job, run SKIP LOCKED
                     LIMIT 1
                     """,
-                    (job_class, claimed_at, run_id, run_id),
+                    (job_class, claimed_at, run_id, run_id, last_run_id),
                 )
                 job_row = await cursor.fetchone()
                 if job_row is None:
@@ -405,15 +445,21 @@ class PostgresJobQueue:
                 await self._connection.execute(
                     """
                     UPDATE jobs SET state = 'running', attempts = attempts + 1,
-                        lock_owner = %s, lease_expires_at = %s, started_at = %s, last_error = NULL
+                        lock_owner = %s, lease_expires_at = %s, started_at = %s, last_error = NULL,
+                        lease_generation = (SELECT run_generation FROM search_runs WHERE id = %s)
                     WHERE id = %s
                     """,
-                    (worker_id, lease_expires_at, claimed_at, job_row[0]),
+                    (worker_id, lease_expires_at, claimed_at, job_row[1], job_row[0]),
                 )
                 await self._connection.execute(
                     "UPDATE queue_dispatch_state SET last_job_class = %s WHERE id = 1",
                     (job_class,),
                 )
+                if job_class == "candidate_evaluation":
+                    await self._connection.execute(
+                        "UPDATE queue_dispatch_state SET last_run_id = %s WHERE id = 1",
+                        (job_row[1],),
+                    )
                 return Job(
                     id=job_row[0],
                     run_id=job_row[1],

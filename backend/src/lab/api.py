@@ -36,7 +36,12 @@ from lab.backtest.experiments import (
     dataset_hash,
     source_revision,
 )
-from lab.config import ConfigurationError, active_sentiment_model_version, database_url
+from lab.config import (
+    ConfigurationError,
+    active_sentiment_model_version,
+    database_url,
+    search_candidate_window,
+)
 from lab.leaderboard.persistence import LEADERBOARD_UPDATED_CHANNEL, LeaderboardRepository
 from lab.leaderboard.ranking import SortMetric
 from lab.market.binance import BinanceMarketSource
@@ -559,6 +564,7 @@ async def create_search_run(request: SearchRunRequest) -> dict[str, object]:
                     seed=request.seed,
                     inputs=inputs,
                     limits=stored_limits,
+                    parallel_window=search_candidate_window(),
                 )
                 await queue.enqueue(run_id, "search_step", {})
                 run = await queue.get_run(run_id)

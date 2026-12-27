@@ -921,6 +921,96 @@ async def test_concurrent_dispatch_is_unique_and_round_robin() -> None:
 
 
 @pytest.mark.asyncio
+async def test_parallel_reservation_is_bounded_and_shared_between_two_runs() -> None:
+    run_ids = (uuid4(), uuid4())
+    registry, strategy_definitions = definitions()
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as connection:
+        for definition in strategy_definitions:
+            await StrategyDefinitionRepository(connection).add(definition)
+        queue = PostgresJobQueue(connection)
+        try:
+            for run_id in run_ids:
+                await queue.create_run(
+                    run_id=run_id,
+                    seed=17,
+                    inputs=search_inputs(strategy_definitions),
+                    limits={"max_candidates": 8},
+                    parallel_window=4,
+                )
+                await queue.enqueue(run_id, "search_step", {}, run_after=CONTROLLED_NOW)
+                step = await queue.claim_next("coordinator", now=CONTROLLED_NOW, run_id=run_id)
+                assert step is not None and step.job_class == "search_step"
+                assert await SearchOrchestrator(connection, registry).handle_step(
+                    step, worker_id="coordinator", now=CONTROLLED_NOW
+                )
+            cursor = await connection.execute(
+                """
+                SELECT run_id, count(*), min(candidate_index), max(candidate_index)
+                FROM jobs WHERE run_id = ANY(%s) AND job_class = 'candidate_evaluation'
+                GROUP BY run_id
+                """,
+                (list(run_ids),),
+            )
+            assert {row[0]: row[1:] for row in await cursor.fetchall()} == {
+                run_ids[0]: (4, 0, 3),
+                run_ids[1]: (4, 0, 3),
+            }
+            claimed = [
+                await queue.claim_next(f"evaluation-{index}", now=CONTROLLED_NOW)
+                for index in range(8)
+            ]
+            assert all(job is not None and job.job_class == "candidate_evaluation" for job in claimed)
+            assert [job.run_id for job in claimed] == list(run_ids) * 4
+            assert await queue.claim_next("overflow", now=CONTROLLED_NOW) is None
+        finally:
+            for run_id in run_ids:
+                await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_parallel_global_cap_frees_only_expired_or_completed_leases(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SEARCH_GLOBAL_ACTIVE_EVALUATIONS", "2")
+    run_ids = (uuid4(), uuid4())
+    try:
+        async with await AsyncConnection.connect(
+            os.environ["DATABASE_URL"], autocommit=True
+        ) as connection:
+            queue = PostgresJobQueue(connection)
+            for run_id in run_ids:
+                await queue.create_run(
+                    run_id=run_id,
+                    seed=17,
+                    inputs={},
+                    limits={"max_candidates": 8},
+                    parallel_window=4,
+                )
+                await connection.execute(
+                    "UPDATE search_runs SET state = 'running' WHERE id = %s", (run_id,)
+                )
+                for index in range(4):
+                    await queue.enqueue(
+                        run_id,
+                        "candidate_evaluation",
+                        {"members": []},
+                        candidate_index=index,
+                        run_after=CONTROLLED_NOW,
+                    )
+            first = await queue.claim_next("first", now=CONTROLLED_NOW)
+            second = await queue.claim_next("second", now=CONTROLLED_NOW)
+            assert first is not None and second is not None
+            assert first.run_id != second.run_id
+            assert await queue.claim_next("third", now=CONTROLLED_NOW) is None
+            assert await queue.acknowledge(first.id, worker_id="first", now=CONTROLLED_NOW)
+            admitted = await queue.claim_next("third", now=CONTROLLED_NOW)
+            assert admitted is not None and admitted.run_id == first.run_id
+    finally:
+        for run_id in run_ids:
+            await delete_run(run_id)
+
+
+@pytest.mark.asyncio
 async def test_stale_search_step_worker_cannot_enqueue_a_candidate() -> None:
     run_id = uuid4()
     registry, strategy_definitions = definitions()
