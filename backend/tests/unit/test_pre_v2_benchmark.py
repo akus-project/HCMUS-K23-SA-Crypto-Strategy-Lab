@@ -2,8 +2,19 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+from datetime import timedelta
+
+import httpx
 import pytest
-from scripts.pre_v2_baseline import definitions, generator_trial, trace_scenarios, trace_trial
+from scripts.pre_v2_baseline import (
+    definitions,
+    generator_trial,
+    history,
+    select_historical_range,
+    trace_scenarios,
+    trace_trial,
+)
 from scripts.pre_v2_followup import (
     ACTIVE_WAIT_SQL,
     container_names,
@@ -13,6 +24,8 @@ from scripts.pre_v2_followup import (
     validate_trials,
     wait_occupancy_seconds,
 )
+from scripts.pre_v2_latency import probe, request_window
+from scripts.pre_v2_search import search_request, timed_get
 
 
 def test_generator_fixture_has_legitimate_distinct_versions() -> None:
@@ -35,6 +48,97 @@ def test_full_trace_does_not_change_trades_equity_or_metrics() -> None:
         assert plain["warmup_signal_count"] == traced["warmup_signal_count"] == length - 1
         assert plain["peak_process_rss_bytes"] > 0
         assert traced["peak_process_rss_bytes"] > 0
+
+
+def test_historical_range_uses_only_complete_final_5m_prefix() -> None:
+    base = history(3)
+    candles = [
+        replace(candle, timeframe="5m", open_time=base[0].open_time + timedelta(minutes=5 * i))
+        for i, candle in enumerate(base)
+    ]
+    selected = select_historical_range(candles, 2)
+    assert [candle.open_time for candle in selected] == [
+        base[0].open_time,
+        base[0].open_time + timedelta(minutes=5),
+    ]
+    assert selected[-1].open_time < candles[-1].open_time
+    with pytest.raises(ValueError, match="available"):
+        select_historical_range(candles, 4)
+    with pytest.raises(ValueError, match="final"):
+        select_historical_range([candles[0], replace(candles[1], is_final=False)], 2)
+    with pytest.raises(ValueError, match="contiguous"):
+        select_historical_range([candles[0], candles[2]], 2)
+
+
+def test_trace_trial_preserves_pinned_5m_input_across_modes() -> None:
+    base = history(120)
+    candles = [
+        replace(candle, timeframe="5m", open_time=base[0].open_time + timedelta(minutes=5 * i))
+        for i, candle in enumerate(base)
+    ]
+    plain = trace_trial(120, False, candles=candles)
+    traced = trace_trial(120, True, candles=candles)
+    assert plain["fixture_sha256"] == traced["fixture_sha256"]
+    assert plain["trades_sha256"] == traced["trades_sha256"]
+    assert plain["metrics_sha256"] == traced["metrics_sha256"]
+    assert traced["signal_count"] == 119
+
+
+def test_search_request_scopes_historical_5m_range_without_future_candles() -> None:
+    base = history(3)
+    candles = [
+        replace(candle, timeframe="5m", open_time=base[0].open_time + timedelta(minutes=5 * i))
+        for i, candle in enumerate(base)
+    ]
+    request = search_request(select_historical_range(candles, 2), [], 11)
+    assert request["timeframe"] == "5m"
+    assert request["start"] == "2026-01-01T00:00:00+00:00"
+    assert request["end"] == "2026-01-01T00:05:00+00:00"
+    assert request["max_candidates"] == 11
+
+
+def test_packaged_latency_probe_scopes_archived_5m_window() -> None:
+    base = history(2)
+    candles = [
+        replace(candle, timeframe="5m", open_time=base[0].open_time + timedelta(minutes=5 * i))
+        for i, candle in enumerate(base)
+    ]
+    assert request_window(candles) == {
+        "symbol": "BTCUSDT",
+        "timeframe": "5m",
+        "start": "2026-01-01T00:00:00+00:00",
+        "end": "2026-01-01T00:05:00+00:00",
+    }
+
+
+@pytest.mark.asyncio
+async def test_search_probe_records_http_failure_instead_of_losing_trial() -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, request=request)
+
+    samples: list[float] = []
+    errors: list[dict[str, object]] = []
+    async with httpx.AsyncClient(
+        base_url="http://api:8000", transport=httpx.MockTransport(respond)
+    ) as client:
+        await timed_get(client, "/api/leaderboard", samples, errors)
+    assert len(samples) == 1
+    assert errors == [{"route": "/api/leaderboard", "status": 503}]
+
+
+@pytest.mark.asyncio
+async def test_historical_latency_probe_retains_failed_read_sample() -> None:
+    def respond(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, request=request)
+
+    durations: list[float] = []
+    failures: list[dict[str, object]] = []
+    async with httpx.AsyncClient(
+        base_url="http://api:8000", transport=httpx.MockTransport(respond)
+    ) as client:
+        await probe(client, "/api/candles", durations, failures)
+    assert len(durations) == 1
+    assert failures == [{"route": "/api/candles", "status": 503}]
 
 
 def test_trace_scenarios_can_select_one_fresh_process_variant() -> None:

@@ -11,7 +11,7 @@ import statistics
 import threading
 import time
 import tracemalloc
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from functools import partial
@@ -23,6 +23,7 @@ from lab.backtest.engine import simulate
 from lab.backtest.evaluation import evaluate
 from lab.backtest.experiments import ENGINE_VERSION, ExperimentInput, dataset_hash, source_revision
 from lab.backtest.trace import trace_experiment
+from lab.market.archive import load_pinned_history
 from lab.market.models import Candle
 from lab.search.random import RandomCandidateGenerator
 from lab.strategy import StrategyDefinition, create_default_registry
@@ -80,6 +81,27 @@ def history(length: int) -> list[Candle]:
     ]
 
 
+def select_historical_range(candles: Sequence[Candle], length: int) -> list[Candle]:
+    if length < 1 or length > len(candles):
+        raise ValueError("requested historical range exceeds available final candles")
+    selected = list(candles[:length])
+    for index, candle in enumerate(selected):
+        if not candle.is_final:
+            raise ValueError("historical range requires final candles")
+        if (
+            candle.timeframe != "5m"
+            or candle.symbol != "BTCUSDT"
+            or candle.open_time != selected[0].open_time + timedelta(minutes=5 * index)
+        ):
+            raise ValueError("historical range must be contiguous BTCUSDT 5m candles")
+    return selected
+
+
+def historical_history(directory: Path, length: int) -> list[Candle]:
+    candles, _ = load_pinned_history(directory)
+    return select_historical_range(candles, length)
+
+
 def percentile(values: list[float], fraction: float) -> float:
     if not values:
         raise ValueError("empty latency sample")
@@ -115,8 +137,13 @@ def generator_trial(count: int) -> dict[str, object]:
     }
 
 
-def trace_trial(count: int, with_trace: bool) -> dict[str, object]:
-    candles = history(count)
+def trace_trial(
+    count: int, with_trace: bool, *, candles: list[Candle] | None = None
+) -> dict[str, object]:
+    candles = history(count) if candles is None else candles
+    if len(candles) != count:
+        raise ValueError("trace range must match the selected candle count")
+    timeframe = candles[0].timeframe
     traces: list[tuple[int, str]] = []
     definition = StrategyDefinition(
         UUID(int=1),
@@ -136,7 +163,7 @@ def trace_trial(count: int, with_trace: bool) -> dict[str, object]:
 
     inputs = ExperimentInput(
         "BTCUSDT",
-        "1m",
+        timeframe,
         candles[0].open_time,
         candles[-1].open_time,
         dataset_hash(candles),
@@ -200,7 +227,7 @@ def trace_trial(count: int, with_trace: bool) -> dict[str, object]:
         stop.set()
         sampler.join()
         tracemalloc.stop()
-    metrics = evaluate(simulation, timeframe="1m")
+    metrics = evaluate(simulation, timeframe=timeframe)
     return {
         "seconds": elapsed,
         "peak_python_bytes": peak,
@@ -221,12 +248,21 @@ def write_result(path: Path, result: dict[str, object]) -> None:
 
 
 def trace_scenarios(
-    length: int | None, with_trace: bool | None
+    length: int | None, with_trace: bool | None, *, archive_dir: Path | None = None
 ) -> list[tuple[str, Callable[[], dict[str, object]]]]:
     return [
         (
             f"range-{size}-{'trace' if traced else 'plain'}",
-            partial(trace_trial, size, traced),
+            partial(
+                trace_trial,
+                size,
+                traced,
+                **(
+                    {"candles": historical_history(archive_dir, size)}
+                    if archive_dir is not None
+                    else {}
+                ),
+            ),
         )
         for size in ((length,) if length is not None else (120, 720, 1440))
         for traced in ((with_trace,) if with_trace is not None else (False, True))
@@ -240,6 +276,7 @@ def main() -> None:
     parser.add_argument("--trials", type=int, default=3)
     parser.add_argument("--isolated-trial", action="store_true")
     parser.add_argument("--range", type=int, choices=(120, 720, 1440))
+    parser.add_argument("--archive-dir", type=Path)
     variant = parser.add_mutually_exclusive_group()
     variant.add_argument("--with-trace", action="store_true")
     variant.add_argument("--without-trace", action="store_true")
@@ -263,6 +300,7 @@ def main() -> None:
         else trace_scenarios(
             args.range if args.isolated_trial else None,
             args.with_trace if args.isolated_trial else None,
+            archive_dir=args.archive_dir,
         )
     )
     scenarios_result: dict[str, object] = {}
@@ -273,6 +311,10 @@ def main() -> None:
         "image": os.environ.get("BENCHMARK_IMAGE", "unrecorded"),
         "scenarios": scenarios_result,
     }
+    if args.archive_dir is not None:
+        if args.mode != "trace":
+            parser.error("historical archive is only used for trace trials")
+        results["source"] = "pinned Binance Vision BTCUSDT 5m archive; final prefix"
     for name, run in scenarios:
         samples = [run() for _ in range(args.trials)]
         scenarios_result[name] = {

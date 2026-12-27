@@ -14,20 +14,37 @@ from urllib.parse import urlencode
 from uuid import UUID
 
 import httpx
-from pre_v2_baseline import SEED, definitions, history, percentile
-from pre_v2_followup import ACTIVE_WAIT_SQL, validate_trials, wait_occupancy_seconds
 from psycopg import AsyncConnection, connect
 
 from lab.backtest.experiments import dataset_hash
+from lab.market.models import Candle
 from lab.market.persistence import CandleRepository
 from lab.search.queue import PostgresJobQueue
 from lab.strategy.persistence import StrategyDefinitionRepository
+from scripts.pre_v2_baseline import SEED, definitions, historical_history, history, percentile
+from scripts.pre_v2_followup import ACTIVE_WAIT_SQL, validate_trials, wait_occupancy_seconds
 
 
-async def prepare(count: int) -> tuple[list[dict[str, object]], str]:
+def search_request(
+    candles: list[Candle], versions: list[dict[str, object]], count: int
+) -> dict[str, object]:
+    return {
+        "strategy_versions": versions,
+        "symbol": candles[0].symbol,
+        "timeframe": candles[0].timeframe,
+        "start": candles[0].open_time.isoformat(),
+        "end": candles[-1].open_time.isoformat(),
+        "seed": SEED,
+        "initial_equity": 10_000,
+        "fees_bps": 2,
+        "slippage_bps": 1,
+        "max_candidates": count,
+    }
+
+
+async def prepare(count: int, candles: list[Candle]) -> tuple[list[dict[str, object]], str]:
     versions = 3 if count <= 100 else 5
     items = definitions(versions)
-    candles = history(120)
     with connect(os.environ["DATABASE_URL"]) as connection:
         repository = CandleRepository(connection)
         for candle in candles:
@@ -48,11 +65,22 @@ async def prepare(count: int) -> tuple[list[dict[str, object]], str]:
     )
 
 
-async def timed_get(client: httpx.AsyncClient, path: str, samples: list[float]) -> None:
+async def timed_get(
+    client: httpx.AsyncClient,
+    path: str,
+    samples: list[float],
+    errors: list[dict[str, object]],
+) -> None:
     start = time.perf_counter()
-    response = await client.get(path)
-    samples.append(time.perf_counter() - start)
-    response.raise_for_status()
+    try:
+        response = await client.get(path)
+    except httpx.RequestError as error:
+        errors.append({"route": path.split("?", 1)[0], "error": type(error).__name__})
+    else:
+        if not response.is_success:
+            errors.append({"route": path.split("?", 1)[0], "status": response.status_code})
+    finally:
+        samples.append(time.perf_counter() - start)
 
 
 async def run_trial(
@@ -62,29 +90,18 @@ async def run_trial(
     versions: list[dict[str, object]],
     expected_hash: str,
     deadline_seconds: float,
+    candles: list[Candle],
 ) -> dict[str, object]:
-    candles = history(120)
     query = urlencode(
         {
-            "symbol": "BTCUSDT",
-            "timeframe": "1m",
+            "symbol": candles[0].symbol,
+            "timeframe": candles[0].timeframe,
             "start": candles[0].open_time.isoformat(),
             "end": candles[-1].open_time.isoformat(),
         }
     )
     chart_path = f"/api/candles?{query}"
-    body = {
-        "strategy_versions": versions,
-        "symbol": "BTCUSDT",
-        "timeframe": "1m",
-        "start": candles[0].open_time.isoformat(),
-        "end": candles[-1].open_time.isoformat(),
-        "seed": SEED,
-        "initial_equity": 10_000,
-        "fees_bps": 2,
-        "slippage_bps": 1,
-        "max_candidates": count,
-    }
+    body = search_request(candles, versions, count)
     start = time.perf_counter()
     responses = await asyncio.gather(
         *(client.post("/api/search-runs", json=body) for _ in range(independent_runs))
@@ -94,13 +111,16 @@ async def run_trial(
     ids = [UUID(response.json()["id"]) for response in responses]
     read_samples: list[float] = []
     chart_samples: list[float] = []
+    request_errors: list[dict[str, object]] = []
     ready_age: list[float] = []
     db_lock_wait: list[int] = []
     db_wait_samples: list[tuple[float, int]] = []
     run_states: list[dict[str, object]] = []
     while time.perf_counter() - start < deadline_seconds:
-        await timed_get(client, "/api/leaderboard?" + chart_path.split("?", 1)[1], read_samples)
-        await timed_get(client, chart_path, chart_samples)
+        await timed_get(
+            client, "/api/leaderboard?" + chart_path.split("?", 1)[1], read_samples, request_errors
+        )
+        await timed_get(client, chart_path, chart_samples, request_errors)
         async with await AsyncConnection.connect(
             os.environ["DATABASE_URL"], autocommit=True
         ) as connection:
@@ -159,6 +179,7 @@ async def run_trial(
         "throughput_per_second": unique / elapsed,
         "chart_samples_seconds": chart_samples,
         "api_samples_seconds": read_samples,
+        "request_errors": request_errors,
         "chart_p95_seconds": percentile(chart_samples, 0.95),
         "api_p95_seconds": percentile(read_samples, 0.95),
         "oldest_ready_seconds": ready_age,
@@ -169,6 +190,7 @@ async def run_trial(
         "status": (
             "complete"
             if not deadline_reached
+            and not request_errors
             and all(
                 state["state"] == "completed" and state["tested"] == count for state in run_states
             )
@@ -187,6 +209,8 @@ async def main() -> None:
     parser.add_argument("--isolated-trial", action="store_true")
     parser.add_argument("--deadline-seconds", type=float, default=120)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--archive-dir", type=Path)
+    parser.add_argument("--candle-count", type=int, default=120)
     args = parser.parse_args()
     try:
         validate_trials(args.trials, isolated=args.isolated_trial)
@@ -194,10 +218,24 @@ async def main() -> None:
         parser.error(str(error))
     if args.deadline_seconds <= 0:
         parser.error("require a positive deadline")
-    versions, hash_value = await prepare(args.candidates)
+    if args.candle_count < 1 or (args.archive_dir is None and args.candle_count != 120):
+        parser.error("candle count requires a historical archive")
+    candles = (
+        historical_history(args.archive_dir, args.candle_count)
+        if args.archive_dir is not None
+        else history(120)
+    )
+    versions, hash_value = await prepare(args.candidates, candles)
     trials: list[dict[str, object]] = []
     result: dict[str, object] = {
-        "source": "deterministic synthetic candle fixture, packaged API and worker",
+        "source": (
+            "pinned Binance Vision BTCUSDT 5m final prefix, packaged API and worker"
+            if args.archive_dir is not None
+            else "deterministic synthetic candle fixture, packaged API and worker"
+        ),
+        "first_open_utc": candles[0].open_time.isoformat(),
+        "last_open_utc": candles[-1].open_time.isoformat(),
+        "candle_count": len(candles),
         "candidates_per_run": args.candidates,
         "independent_runs": args.runs,
         "seed": SEED,
@@ -208,7 +246,13 @@ async def main() -> None:
     async with httpx.AsyncClient(base_url=os.environ["API_BASE_URL"], timeout=10) as client:
         for _ in range(args.trials):
             trial = await run_trial(
-                client, args.candidates, args.runs, versions, hash_value, args.deadline_seconds
+                client,
+                args.candidates,
+                args.runs,
+                versions,
+                hash_value,
+                args.deadline_seconds,
+                candles,
             )
             trials.append(trial)
             args.out.parent.mkdir(parents=True, exist_ok=True)
