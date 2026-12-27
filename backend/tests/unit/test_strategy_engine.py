@@ -464,3 +464,142 @@ def test_registry_enforces_required_and_enum_schema_constraints() -> None:
         registry.create("test.required_schema")
     with pytest.raises(ValueError, match="mode"):
         registry.create("test.required_schema", {"mode": "unsafe"})
+
+
+def test_macd_strategy_prefix_signals_backtest_and_composite_search() -> None:
+    from datetime import UTC, datetime, timedelta
+    from decimal import Decimal
+
+    from lab.backtest.engine import simulate
+    from lab.market.models import Candle
+    from lab.strategy import MacdStrategy, declared_indicators
+
+    registry = create_default_registry()
+    macd = registry.create("macd", {"fast_period": 2, "slow_period": 3, "signal_period": 2})
+    assert isinstance(macd, MacdStrategy)
+    specs = declared_indicators(macd)
+    assert len(specs) == 1
+    assert specs[0].kind == "macd"
+    assert specs[0].warmup == 3
+
+    closes_seq = [10.0, 11.0, 12.0, 15.0, 19.0, 12.0, 10.0, 9.0]
+    assert macd.analyze(context(closes_seq[:3])) is Signal.HOLD
+    assert macd.analyze(context(closes_seq[:4])) is Signal.BUY
+    assert macd.analyze(context(closes_seq)) is Signal.SELL
+
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    history = [
+        Candle(
+            "BTCUSDT",
+            "1m",
+            start + timedelta(minutes=idx),
+            Decimal(str(price)),
+            Decimal(str(price + 1)),
+            Decimal(str(price - 1)),
+            Decimal(str(price)),
+            Decimal("10"),
+            True,
+        )
+        for idx, price in enumerate(closes_seq)
+    ]
+
+    direct_sim = simulate(history, macd, initial_equity=1000.0, fees_bps=0.0, slippage_bps=0.0)
+    assert len(direct_sim.trades) >= 1
+
+    composite = CompositeStrategy(
+        (macd, MovingAverageStrategy(fast_window=2, slow_window=3)),
+        MajorityPolicy(),
+    )
+    comp_sim = simulate(history, composite, initial_equity=1000.0, fees_bps=0.0, slippage_bps=0.0)
+    assert len(comp_sim.equity) == len(history)
+
+
+def test_unknown_or_invalid_declared_indicator_is_rejected_before_evaluation() -> None:
+    from datetime import UTC, datetime, timedelta
+    from decimal import Decimal
+
+    from lab.backtest.engine import simulate
+    from lab.market.models import Candle
+    from lab.strategy import IndicatorSpec
+
+    class UnknownIndicatorStrategy:
+        def indicator_specs(self) -> tuple[IndicatorSpec, ...]:
+            return (IndicatorSpec("ichimoku_cloud", (("period", 9),), 9, ("ichimoku:9",)),)
+
+        def analyze(self, context: StrategyContext) -> Signal:
+            return Signal.HOLD
+
+    class BadWarmupStrategy:
+        def indicator_specs(self) -> tuple[IndicatorSpec, ...]:
+            return (IndicatorSpec("sma", (("window", 5),), 1, ("sma:5",)),)
+
+        def analyze(self, context: StrategyContext) -> Signal:
+            return Signal.HOLD
+
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    history = [
+        Candle(
+            "BTCUSDT",
+            "1m",
+            start + timedelta(minutes=idx),
+            Decimal("10"),
+            Decimal("11"),
+            Decimal("9"),
+            Decimal("10"),
+            None,
+            True,
+        )
+        for idx in range(5)
+    ]
+
+    with pytest.raises(ValueError, match="unsupported indicator"):
+        simulate(
+            history,
+            UnknownIndicatorStrategy(),
+            initial_equity=1000.0,
+            fees_bps=0.0,
+            slippage_bps=0.0,
+        )
+    with pytest.raises(ValueError, match="warmup"):
+        simulate(
+            history,
+            BadWarmupStrategy(),
+            initial_equity=1000.0,
+            fees_bps=0.0,
+            slippage_bps=0.0,
+        )
+    # Strategy declaring no indicators remains valid.
+    sim = simulate(
+        history,
+        FixedStrategy(Signal.HOLD),
+        initial_equity=1000.0,
+        fees_bps=0.0,
+        slippage_bps=0.0,
+    )
+    assert sim.trades == ()
+
+
+def test_import_linter_catches_forbidden_strategy_import_and_passes_on_repo() -> None:
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    backend_dir = Path(__file__).resolve().parents[2]
+    lint_imports = Path(sys.executable).with_name("lint-imports.exe")
+    if not lint_imports.exists():
+        lint_imports = Path(sys.executable).with_name("lint-imports")
+
+    clean = subprocess.run(
+        [str(lint_imports)], cwd=backend_dir, capture_output=True, text=True, check=False
+    )
+    assert clean.returncode == 0, clean.stdout + clean.stderr
+
+    probe_file = backend_dir / "src" / "lab" / "strategy" / "_forbidden_probe.py"
+    try:
+        probe_file.write_text("import psycopg\n", encoding="utf-8")
+        broken = subprocess.run(
+            [str(lint_imports)], cwd=backend_dir, capture_output=True, text=True, check=False
+        )
+        assert broken.returncode != 0
+    finally:
+        probe_file.unlink(missing_ok=True)

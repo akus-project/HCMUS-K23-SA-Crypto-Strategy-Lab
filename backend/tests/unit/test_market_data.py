@@ -117,3 +117,159 @@ def test_historical_range_includes_both_boundaries_and_rejects_a_gap() -> None:
         select_range(
             candles, "5m", candles[0].open_time + timedelta(minutes=1), candles[-1].open_time
         )
+
+
+def test_recorded_adapter_matches_binance_hash_and_backtest_inputs() -> None:
+    from lab.backtest.engine import simulate
+    from lab.backtest.experiments import dataset_hash
+    from lab.market import Candle, normalize_recorded_candles
+    from lab.strategy import MovingAverageStrategy
+
+    t0 = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
+    t1 = datetime(2026, 1, 1, 0, 1, tzinfo=UTC)
+    t2 = datetime(2026, 1, 1, 0, 2, tzinfo=UTC)
+
+    canonical = [
+        Candle(
+            "BTCUSDT", "1m", t0, Decimal("100"), Decimal("102"), Decimal("99"), Decimal("101"),
+            None, True,
+        ),
+        Candle(
+            "BTCUSDT", "1m", t1, Decimal("101"), Decimal("105"), Decimal("100"), Decimal("104"),
+            Decimal("5.5"), True,
+        ),
+        Candle(
+            "BTCUSDT", "1m", t2, Decimal("104"), Decimal("106"), Decimal("103"), Decimal("105"),
+            Decimal("3.0"), True,
+        ),
+    ]
+
+    recorded_payloads = [
+        {
+            "symbol": "BTCUSDT",
+            "timeframe": "1m",
+            "timestamp": int(t0.timestamp()),
+            "timestamp_unit": "s",
+            "open": "100",
+            "high": "101",
+            "low": "99",
+            "close": "100",
+            "volume": None,
+            "status": "open",
+        },
+        {
+            "symbol": "BTCUSDT",
+            "timeframe": "1m",
+            "timestamp": int(t0.timestamp() * 1000),
+            "timestamp_unit": "ms",
+            "open": "100",
+            "high": "102",
+            "low": "99",
+            "close": "101",
+            "volume": None,
+            "status": "final",
+            "is_final": True,
+        },
+        {
+            "symbol": "BTCUSDT",
+            "timeframe": "1m",
+            "timestamp": "2026-01-01T00:01:00Z",
+            "timestamp_unit": "iso8601",
+            "open": "101",
+            "high": "105",
+            "low": "100",
+            "close": "104",
+            "volume": "5.5",
+            "is_final": True,
+        },
+        # Exact duplicate final candle is deduplicated.
+        {
+            "symbol": "BTCUSDT",
+            "timeframe": "1m",
+            "timestamp": "2026-01-01T00:01:00Z",
+            "timestamp_unit": "iso8601",
+            "open": "101",
+            "high": "105",
+            "low": "100",
+            "close": "104",
+            "volume": "5.5",
+            "is_final": True,
+        },
+        {
+            "symbol": "BTCUSDT",
+            "timeframe": "1m",
+            "timestamp": "2026-01-01T00:02:00+00:00",
+            "open": "104",
+            "high": "106",
+            "low": "103",
+            "close": "105",
+            "volume": "3.0",
+            "status": "final",
+        },
+    ]
+
+    normalized = normalize_recorded_candles(recorded_payloads)
+    assert normalized == canonical
+    assert dataset_hash(normalized) == dataset_hash(canonical)
+
+    strategy = MovingAverageStrategy(fast_window=1, slow_window=2)
+    assert simulate(
+        normalized, strategy, initial_equity=1000.0, fees_bps=0.0, slippage_bps=0.0
+    ) == simulate(
+        canonical, strategy, initial_equity=1000.0, fees_bps=0.0, slippage_bps=0.0
+    )
+
+
+@pytest.mark.parametrize(
+    ("bad_payload", "match"),
+    [
+        (
+            {
+                "symbol": "BTCUSDT",
+                "timeframe": "1m",
+                "timestamp": 1767225600,
+                "timestamp_unit": "ns",
+                "open": "100",
+                "high": "101",
+                "low": "99",
+                "close": "100",
+                "is_final": True,
+            },
+            "timestamp unit",
+        ),
+        (
+            {
+                "symbol": "BTCUSDT",
+                "timeframe": "1m",
+                "timestamp": "2026-01-01T00:00:00Z",
+                "open": "100",
+                "high": "99",
+                "low": "98",
+                "close": "100",
+                "is_final": True,
+            },
+            "OHLC",
+        ),
+        (
+            {
+                "symbol": "BTCUSDT",
+                "timeframe": "1m",
+                "timestamp": "2026-01-01T00:00:00Z",
+                "open": "100",
+                "high": "101",
+                "low": "99",
+                "close": "100",
+                "status": "open",
+                "is_final": True,
+            },
+            "contradictory",
+        ),
+    ],
+)
+def test_recorded_adapter_rejects_invalid_units_ohlc_and_finality(
+    bad_payload: dict[str, object], match: str
+) -> None:
+    from lab.market import normalize_recorded_candles
+
+    with pytest.raises(ValueError, match=match):
+        normalize_recorded_candles([bad_payload])
