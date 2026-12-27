@@ -152,9 +152,7 @@ def _compute_macd(data: PriceSeries, spec: IndicatorSpec) -> tuple[Mapping[str, 
     prefix = f"macd:{fast_period}:{slow_period}:{signal_period}"
     macd_key = spec.output_keys[0] if len(spec.output_keys) >= 1 else f"{prefix}:macd"
     signal_key = spec.output_keys[1] if len(spec.output_keys) >= 2 else f"{prefix}:signal"
-    series = compute_macd_series(
-        [row[2] for row in data], fast_period, slow_period, signal_period
-    )
+    series = compute_macd_series([row[2] for row in data], fast_period, slow_period, signal_period)
     rows: list[Mapping[str, float]] = []
     for index, pair in enumerate(series):
         if pair is not None and index >= spec.warmup:
@@ -194,9 +192,7 @@ def indicator_snapshots(
 
 
 @lru_cache(maxsize=32)
-def _build(
-    data: PriceSeries, specs: tuple[IndicatorSpec, ...]
-) -> tuple[Mapping[str, float], ...]:
+def _build(data: PriceSeries, specs: tuple[IndicatorSpec, ...]) -> tuple[Mapping[str, float], ...]:
     merged: list[dict[str, float]] = [{} for _ in range(len(data))]
     for spec in specs:
         computer = INDICATOR_COMPUTERS.get(spec.kind)
