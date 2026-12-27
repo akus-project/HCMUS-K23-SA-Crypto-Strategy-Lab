@@ -1,6 +1,6 @@
 # Storage view
 
-**Status:** proposed PostgreSQL logical schema from [active design data model](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md); PR2 provides only an empty Alembic baseline, with no capability tables. Relationships do not assert a finalized key design.
+**Status:** historical logical ERD from the [archived design data model](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md), not the physical schema. PostgreSQL migrations now contain capability tables for candles, definitions, experiments, jobs, ranking and news. See [migrations](../../migrations/versions/) for the implemented schema; ERD keys below are illustrative, not a claim that only an empty Alembic baseline exists.
 
 The logical ERD groups proposed PostgreSQL records by ownership; it is not a migration or final physical schema.
 

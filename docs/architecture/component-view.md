@@ -1,6 +1,6 @@
 # C4 level 3 — logical components
 
-**Scope:** component responsibilities in the proposed Python roles. Labels are logical modules, not claims about implemented files. Source: [active design decision 2](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md).
+**Scope:** logical component responsibilities, not a file inventory. The API and worker roles, process-pool backtests and synchronous ranking exist; the original Mermaid's “separately bounded FinBERT adapter” is a historical design label, **not** accepted local-model packaging or an independent inference role. See [ADR-005](adr/005-sentiment.md) and the [proposed V2 split](refinement-proposal.md). Source: [archived design decision 2](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md).
 
 The API view shows request handling, live market ingestion, storage, and WebSocket delivery.
 
