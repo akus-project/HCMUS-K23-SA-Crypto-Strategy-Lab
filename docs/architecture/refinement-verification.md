@@ -39,7 +39,7 @@ For every trial report admitted/attempted/accepted/failed/discarded/in-flight co
 
 ## Implementation order and linked planning issues
 
-Stages list **separately approvable changes**. Seven OpenSpec plans and matching unchecked issue checklists now exist; no stage is implemented or approved for code/schema/dependency changes. Required Actions checks must pass before implementation tasks can be checked.
+Stages list **separately approvable changes**. V2.2 (#78) is complete; V2.3 (#79) is being verified in its own branch. Later stages remain plans, not approvals for code/schema/dependency changes. Required Actions checks must pass before implementation tasks can be checked.
 
 1. **Keep baseline green:** finish existing #63 real model license/asset/inference/readback and #64 current correctness, substitution, fault and baseline measurements; resolve PR #75 through its own review. Do not modify their task files or claim that an open PR is merged. If prerequisite fails, scope later stages to recorded fixtures, never call them real inference or approved capacity.
 2. **Substitution and deterministic parallel search (ADR-008):** approve indicator/generator registration shape and any migration, implement failing MACD and indexed-generator/architectural-edge fixtures; pin run identity. Add bounded reservation, staged outcomes, ordered acceptance and pause/stop recovery; compare W=1/W=4, including result parity and legacy serial rollback. New API/UI controls only after mockup approval; reuse backend defaults for demonstration if UI not approved.
@@ -52,7 +52,7 @@ Stages list **separately approvable changes**. Seven OpenSpec plans and matching
 | --- | --- | --- | --- |
 | V2.1 substitution and replay | [register substitutable research](../../openspec/changes/v2-register-substitutable-research/proposal.md) | [#77](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/77) | MACD/recorded adapter/indexed source and new-run lineage; extends, not repeats, #64 |
 | V2.2 bounded search | [bound parallel search](../../openspec/changes/v2-bound-parallel-search/proposal.md) | [#78](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/78) | Ordered acceptance, finite W/G, pause/restart and serial fallback |
-| V2.3 outbox and shadow | [commit result outbox](../../openspec/changes/v2-commit-result-outbox/proposal.md) | [#79](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/79) | Atomic result/event, PG-only shadow parity; no Redis |
+| V2.3 outbox and shadow | [commit result outbox](../../openspec/changes/archive/2026-12-28-v2-commit-result-outbox/proposal.md) | [#79](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/79) | Atomic result/event, PG-only shadow parity; no Redis |
 | V2.4 recoverable projection | [project results via Streams](../../openspec/changes/v2-project-results-via-streams/proposal.md) | [#80](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/80) | Approval-gated Redis, single-writer canary and PG fallback |
 | V2.5 isolated ML | [isolate model inference](../../openspec/changes/v2-isolate-model-inference/proposal.md) | [#81](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/81) | After #63; no new model packaging |
 | V2.6 stage evidence | [verify architecture evolution](../../openspec/changes/v2-verify-architecture-evolution/proposal.md) | [#82](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/82) | New-stage trial evidence; #64 owns final defense |
@@ -69,4 +69,137 @@ Stages list **separately approvable changes**. Seven OpenSpec plans and matching
 | UI | Any new progress/stale indicator requires approved Figma-importable mockup and record in [approvals](../design/approvals.md) before frontend implementation. Until then, prove projected lag via backend read/metrics without claiming browser support. |
 | Architecture tests | Contract fixture plus forbidden dependency edge must fail pre-change/pass post-change in `Analyze Code / lint`, with behavior tests in `unit`/`integration`; do not create broad framework layers that the actual code cannot enforce. |
 
-Every accepted stage must report failed/omitted trials, raw benchmark configuration, current versus target behavior and rollback rehearsal. **Nothing here closes #63/#64, approves a migration, adds a new runtime role or promises a grade.**
+Every accepted stage must report failed/omitted trials, raw benchmark configuration, current versus target behavior and rollback rehearsal. **Nothing here closes #63/#64, approves additional migrations or runtime roles beyond #79, or promises a grade.**
+
+### V2.3 (#79) local verification record — 2026-12-28
+
+The approved additive `0012` migration keeps a per-context historical baseline count rather than
+manufacturing historical `ResultCommitted.v1` timestamps. Indexed and serial accepted experiments
+write pointer-only events and context revisions within their fenced result transactions; direct
+persisted experiments advance source revisions without pretending to be search-run events. The
+independent PostgreSQL projector owns only `shadow_leaderboard_entries`. The visible rank writer and
+`GET /api/leaderboard` remain unchanged. `GET /api/leaderboard/shadow` reports source/projected
+revisions, `stale`, explicit projection error, and a read-only comparison; it does **not** cut over
+the browser. Stopping `shadow-projector` retains visible ranking and experiment reads; restarting
+rebuilds from committed PostgreSQL data. Downgrade rejects discarding accepted revisions/events.
+
+Local setup: Ubuntu 24.04 in WSL, Docker Engine 28.5.2, PostgreSQL 18.1 and the pinned Python 3.12
+image. From this worktree, `make setup` was invoked but timed out during the unrelated web image
+build; the validator and service images were built separately. The isolated Compose project used
+`COMPOSE_PROJECT_NAME=csl79 HOST_BIND_IP=127.0.0.2` and
+`COMPOSE_FILE=docker-compose.yml:/mnt/c/Users/ADMIN/AppData/Local/Temp/opencode/compose-79-network.yml`.
+The second file is an external, temporary override that assigns a `10.222.79.0/24` bridge because
+the default Docker pools were exhausted; create an equivalent unused subnet override before
+repeating these commands. Run `docker compose up -d db db-bootstrap migrate`; run focused tests
+through `docker compose --profile tools run --rm --no-deps validator /app/.venv/bin/python
+-m pytest <test-path> -q -p no:cacheprovider`. No existing project/network was removed.
+
+Observed focused evidence: `test_leaderboard.py` reported **12 passed in 13.44 s** before the
+separate process-restart fixture was added; the rollback/retry fixture reported **1 passed in
+3.63 s**; the projector process restart fixture reported **1 passed in 31.79 s**, including setup,
+existing pending contexts, two process starts and shutdowns. After both additions, the scoped
+leaderboard + rollback run reported **14 passed in 23.57 s**. The 1,000-context fixture has
+1,000 completed trials (999 eligible rows) and projects; the 1,001-context fixture reports
+`context_trial_limit_exceeded` with a stale revision and permits another context to advance.
+Fresh `pytest tests/integration/test_leaderboard.py -q -p no:cacheprovider --durations=10`
+reported **14 passed in 48.07 s**. Its call timings were **2.03 s** for 1,000 completed
+experiments (999 eligible), **1.73 s** for the 1,001-experiment error/fairness fixture, and
+**25.78 s** for two process starts and restart catch-up. These measurements include setup,
+inserts, other pending contexts and assertions; they are **not** isolated per-projection
+latency, throughput, speedup, or evidence for the proposed 100/1,000-evaluation A/B/C trials.
+
+Failed attempts are retained: the first `make unit` under concurrent image builds reported
+**298 passed, 3 failed** (trace-worker spawned-child readiness exceeded 10 seconds); the first
+web build under concurrent Docker work reported **119 passed, 5 failed** (frontend/proxy
+5-second test timeouts and one 8.346-second response against a 7-second bound). The first lint
+run found a formatting error in the new shadow reader. Two more web image builds failed with
+**116 passed/8 failed** and **120 passed/4 failed**; `make integration` also stopped at its
+prerequisite web image build (**121 passed/3 failed**), before pytest ran. These failures are
+not counted as passing gates; no unrelated tests or timeouts were changed. Another web image
+build during concurrent local checks failed **31 passed/5 failed with 11 Vitest fork-start
+errors**; it produced no web service image. An unchanged build without concurrent
+checks also failed **29 passed/7 failed with 12 Vitest unhandled errors**, including
+fork-start timeouts; no web service image was produced. A direct full backend
+integration run against the isolated database reported **130 passed, 11 failed, 3 skipped in
+419.34 s**: the `--no-deps` validator had no API/web services, and the new rollback fixture
+left a queued run that interfered with other queue/trace tests. The fixture now cleans up its
+own run, with the rollback/parallel-reservation sequence **2 passed in 10.01 s**; a fresh CI
+database and services remain the full-suite gate. An isolated unit rerun was **301 passed
+in 90.03 s**; Ruff checked and formatted 113 backend files, mypy checked 74 sources,
+Import Linter kept both contracts, `make security` found zero high/critical dependency
+findings, and `make docs` validated local links in 186 files. Seven exact-head
+`Analyze Code` jobs are separate gates. No service-level latency or speedup claim follows
+from this local record.
+
+After the web build failed, `docker compose up -d --no-build --wait api` reported a
+healthy API using the previously built image. Rebuilding the API and migration images
+from the current worktree succeeded, but `docker compose up -d --build --wait api`
+timed out after 600 s during migration-container recreation. The subsequent
+`docker compose ps -a` could not reach WSL (`Wsl/Service/WSAETIMEDOUT`).
+Neither a current-tree API health result nor a full suite run with both API and web
+dependencies was obtained; these remain open verification gates.
+
+Subsequent sequential verification recovered the `csl79` services: `docker compose build web`
+passed all **124 Vitest tests** and built the Vite image. `docker compose up -d --no-build --wait web`
+and the current-tree API both reported healthy. With both services running,
+`make integration` completed with **138 passed, 3 failed, 3 skipped in 260.63 s**, so the
+full integration gate **did not pass**. The candle-history boundary test expected the
+2026-05-01 00:02 ETHUSDT 1m candle to be absent, but a read-only query of the retained
+database found that row alongside 00:00 and 00:01. The two trace-worker readiness and
+immutable-page publication tests also failed in the full run and **both failed again**
+when run alone (**2 failed in 48.75 s**); the trace worker's readiness remained true
+after a 21-second blocked database phase, and the requested trace remained pending past
+the 15-second test limit. Their root cause is not established. No trace or candle
+behavior or test assertions were changed under #79. These are unresolved local gate
+failures; fresh exact-head CI integration evidence is still required before merge. After the
+performance trials, the focused `test_leaderboard.py`, result-pointer rollback and parallel
+out-of-order acceptance checks reported **16 passed in 19.62 s**, with the benchmark
+worker and projector stopped to avoid competing with test jobs.
+
+Bounded real-evaluation trials then ran sequentially through the packaged API, one worker and
+the separate shadow projector, without changing the visible rank writer. The one-off driver
+at `C:\Users\ADMIN\AppData\Local\Temp\opencode\csl79_benchmark.py` reused
+`scripts/pre_v2_baseline.py`'s seed 42, `history(length)` and pinned strategy definitions
+and `scripts/pre_v2_search.py`'s `prepare`/`run_trial`. It was invoked inside the validator
+using the isolated Compose environment above:
+
+```sh
+docker compose --profile tools run --rm --no-deps \
+  -v /mnt/c/Users/ADMIN/AppData/Local/Temp/opencode:/evidence \
+  validator /app/.venv/bin/python /evidence/csl79_benchmark.py
+```
+
+The raw JSON record remains at
+`C:\Users\ADMIN\AppData\Local\Temp\opencode\csl79-search.json` (local artifact, not
+committed). Each distinct BTCUSDT 1m context began with **zero** completed
+experiments; 100-case trials submitted one 100-candidate run per context with a 240 s
+deadline, and 1,000-case trials submitted two independent 500-candidate runs per context
+with a 900 s deadline. The contexts differed by final candle count (and hence end time);
+no context was reused or advanced past 1,000 completed experiments.
+
+| Evaluations/context | Final candles | Search elapsed (s) | Throughput (evaluations/s) | Chart / visible rank p95 (s) | Source/projected | Staged parity |
+| ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| 100 | 130 | 27.93 | 3.580 | 0.164 / 0.731 | 100/100 | true |
+| 100 | 131 | 23.16 | 4.318 | 0.174 / 0.575 | 100/100 | true |
+| 100 | 132 | 23.05 | 4.338 | 0.186 / 0.540 | 100/100 | true |
+| 1,000 | 210 | 306.31 | 3.265 | 0.189 / 0.647 | 1,000/1,000 | true |
+| 1,000 | 211 | 280.84 | 3.561 | 0.143 / 0.640 | 1,000/1,000 | true |
+| 1,000 | 212 | 284.29 | 3.518 | 0.131 / 0.616 | 1,000/1,000 | true |
+
+Dataset SHA-256 by candle count: 130 =
+`ef0ae6248f2a8dbed4bddf060b12316b6ae7b431fc8effe18bee7fefe0244749`;
+131 = `2d5009ec4d7d55449bbaf4684906ca8ad3392e2b5912e1a0f0bddc44af9039ef`;
+132 = `2fbe2c875f07abaa8821c54e5b3e5ba3f360373cc6e324ddde09337b0bc27df5`;
+210 = `f38e2b91a1cbe41f625fe373307b7921d330874b0ec15b14e19bac6ac16de04d`;
+211 = `ecbd10c85bb711b4a792a98c25b6caf87a681d8ddfbbfa914d3db7bf3b0a16fd`;
+212 = `70fc3f29a28be661c399d224895c1dc45c3cb69161070f2451b4825c6728d647`.
+
+All six runs ended `complete` with zero failed/remaining jobs and zero HTTP request errors.
+Each staged endpoint returned HTTP 200, `stale=false`, `error=null` and
+`comparison.matches_visible=true`; revisions caught up within the driver's bounded
+post-run wait. The largest sampled PostgreSQL lock-wait backend count was **one**.
+These are actual search evaluations on **deterministic synthetic candles**, not market
+replays or isolated projector-only timings. There is no before/after control or
+statistical speedup claim, no 1,001-evaluation runtime trial, and no capacity/SLO
+inference. The separate 1,001-context rejection fixture is the safety-bound test;
+full integration and exact-head CI remain open gates.

@@ -125,6 +125,26 @@ services:
       - no-new-privileges:true
     restart: unless-stopped
 
+  shadow-projector:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    command: ["python", "-m", "lab.leaderboard.shadow_worker"]
+    environment:
+      DATABASE_URL: postgresql://lab_app:${DB_PASSWORD}@db:5432/crypto_strategy_lab
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
   web:
     build:
       context: ./web

@@ -69,6 +69,12 @@ def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
             "has_table_privilege(current_user, 'sentiment_snapshots', 'INSERT'), "
             "has_table_privilege(current_user, 'sentiment_snapshots', 'UPDATE')"
         ).fetchone()
+        outbox_grants = connection.execute(
+            "SELECT has_table_privilege(current_user, 'context_revisions', 'UPDATE'), "
+            "has_table_privilege(current_user, 'result_outbox', 'INSERT'), "
+            "has_table_privilege(current_user, 'result_outbox', 'UPDATE'), "
+            "has_table_privilege(current_user, 'shadow_leaderboard_entries', 'DELETE')"
+        ).fetchone()
 
     assert {table[0] for table in tables} == {
         "strategy_definitions",
@@ -88,14 +94,18 @@ def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
         "news_items",
         "sentiment_results",
         "sentiment_snapshots",
+        "context_revisions",
+        "result_outbox",
+        "shadow_leaderboard_entries",
     }
-    assert applied_revisions == [("0011_bounded_parallel_search",)]
+    assert applied_revisions == [("0012_result_outbox_shadow",)]
     assert is_superuser is False
     assert can_create_public_objects is False
     assert table_owner == "lab_migrator"
     assert trace_grants == (True, True, True, True, True, False, True, True, True)
     assert news_grants == (True, True, False, False)
     assert sentiment_grants == (True, True, False, True, True, False)
+    assert outbox_grants == (True, True, False, True)
 
 
 def test_api_service_reports_liveness_and_database_readiness() -> None:

@@ -33,6 +33,7 @@ from lab.search.bounds import SearchLimits, SearchProgress
 from lab.search.queue import Job, PostgresJobQueue
 from lab.search.random import Candidate
 from lab.search.registry import CandidateSourceRegistry, create_default_candidate_registry
+from lab.search.result_events import ResultEventRepository
 from lab.strategy.composite import CompositeStrategy, MajorityPolicy
 from lab.strategy.definitions import StrategyDefinition
 from lab.strategy.domain import Strategy
@@ -634,6 +635,17 @@ class SearchOrchestrator:
         )
         experiment_id = await ExperimentRepository(self._connection).add(
             experiment_input, simulation, metrics
+        )
+        await ResultEventRepository(self._connection).commit(
+            run_id,
+            candidate_index,
+            experiment_id,
+            (
+                experiment_input.symbol,
+                experiment_input.timeframe,
+                experiment_input.dataset_start,
+                experiment_input.dataset_end,
+            ),
         )
         await LeaderboardRepository(self._connection).refresh_context(
             experiment_input.symbol,

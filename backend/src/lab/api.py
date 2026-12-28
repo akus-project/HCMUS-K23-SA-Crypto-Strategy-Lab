@@ -44,6 +44,7 @@ from lab.config import (
 )
 from lab.leaderboard.persistence import LEADERBOARD_UPDATED_CHANNEL, LeaderboardRepository
 from lab.leaderboard.ranking import SortMetric
+from lab.leaderboard.shadow import ShadowReader
 from lab.market.binance import BinanceMarketSource
 from lab.market.models import Candle
 from lab.market.persistence import CandleRepository
@@ -61,6 +62,7 @@ from lab.platform.market_websocket import MarketHub
 from lab.search.bounds import SearchLimits
 from lab.search.queue import PostgresJobQueue
 from lab.search.random import RandomCandidateGenerator
+from lab.search.result_events import advance_context
 from lab.strategy.definitions import StrategyDefinition, thaw
 from lab.strategy.persistence import StrategyDefinitionRepository
 from lab.strategy.registry import create_default_registry
@@ -363,10 +365,14 @@ async def create_experiment(request: ExperimentRequest) -> dict[str, object]:
                 ENGINE_VERSION,
                 source_revision(),
             )
-            experiment_id = await ExperimentRepository(connection).add(inputs, result, metrics)
-            await LeaderboardRepository(connection).refresh_context(
-                request.symbol, request.timeframe, request.start, request.end
-            )
+            async with connection.transaction():
+                experiment_id = await ExperimentRepository(connection).add(inputs, result, metrics)
+                await advance_context(
+                    connection, (request.symbol, request.timeframe, request.start, request.end)
+                )
+                await LeaderboardRepository(connection).refresh_context(
+                    request.symbol, request.timeframe, request.start, request.end
+                )
         return {
             "id": str(experiment_id),
             "metrics": asdict(metrics),
@@ -422,6 +428,48 @@ async def leaderboard(
         raise HTTPException(status_code=400, detail=str(error)) from error
     except (ConfigurationError, PsycopgError, OSError) as error:
         raise HTTPException(status_code=503, detail="leaderboard unavailable") from error
+
+
+@app.get("/api/leaderboard/shadow")
+async def shadow_leaderboard(
+    symbol: str, timeframe: str, start: datetime, end: datetime
+) -> dict[str, object]:
+    try:
+        validate_market_request(symbol, timeframe, start, end)
+        context = (symbol, timeframe, start, end)
+        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            async with connection.transaction():
+                await connection.execute(
+                    "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
+                )
+                source, projected, error, rows = await ShadowReader(connection).status(context)
+                comparison: dict[str, object] = {"matches_visible": None}
+                if projected == source and error is None:
+                    visible = await LeaderboardRepository(connection).entries(*context, limit=1000)
+                    comparison["matches_visible"] = [(row[0], row[1], row[2]) for row in rows] == [
+                        (entry.experiment_id, rank, entry.score)
+                        for rank, entry in enumerate(visible, start=1)
+                    ]
+        return {
+            "source_revision": source,
+            "projected_revision": projected,
+            "stale": projected < source or error is not None,
+            "error": error,
+            "rows": [
+                {
+                    "experiment_id": str(experiment_id),
+                    "rank": rank,
+                    "score": score,
+                    "completed_at": completed_at,
+                }
+                for experiment_id, rank, score, completed_at in rows[:10]
+            ],
+            "comparison": comparison,
+        }
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="shadow leaderboard unavailable") from error
 
 
 @app.get("/api/experiments/{experiment_id}")
