@@ -4,6 +4,7 @@ import asyncio
 import logging
 import os
 import sys
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -13,6 +14,7 @@ from uuid import UUID, uuid4
 
 import psycopg
 import pytest
+import pytest_asyncio
 from psycopg import AsyncConnection
 
 from lab.backtest.engine import Simulation, simulate
@@ -29,6 +31,7 @@ from lab.market import Candle
 from lab.market.persistence import CandleRepository
 from lab.search.orchestration import SearchOrchestrator
 from lab.search.queue import DurationHistogram, PostgresJobQueue
+from lab.search.result_events import ResultEventRepository
 from lab.strategy import StrategyDefinition, create_default_registry
 from lab.strategy.composite import CompositeStrategy, MajorityPolicy
 from lab.strategy.persistence import StrategyDefinitionRepository
@@ -37,6 +40,97 @@ from lab.strategy.resolution import StrategyDefinitionResolver
 from lab.worker_health import WorkerHealth
 
 CONTROLLED_NOW = datetime(2030, 1, 1, tzinfo=UTC)
+
+
+@pytest_asyncio.fixture
+async def rollback_run_id() -> AsyncIterator[UUID]:
+    run_id = uuid4()
+    try:
+        yield run_id
+    finally:
+        await delete_run(run_id)
+
+
+@pytest.mark.asyncio
+async def test_result_pointer_and_progress_rollback_with_experiment_before_retry(
+    rollback_run_id: UUID,
+) -> None:
+    run_id = rollback_run_id
+    _, available = definitions()
+    strategy = available[0]
+    start = CONTROLLED_NOW + timedelta(seconds=run_id.int % 100_000)
+    end = start + timedelta(days=1)
+    context = ("BTCUSDT", "1m", start, end)
+    identity = ExperimentInput(
+        "BTCUSDT",
+        "1m",
+        start,
+        end,
+        str(run_id),
+        strategy.strategy_id,
+        1,
+        strategy.parameters,
+        1000,
+        0,
+        0,
+        17,
+        ENGINE_VERSION,
+        "rollback-fixture",
+    )
+    result = Simulation((), (1000.0, 1000.0), 1000.0)
+    metrics = Metrics(0.1, 10, 0.6, 0.1, 2, 2.0, 1.0)
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        await StrategyDefinitionRepository(conn).add(strategy)
+        queue = PostgresJobQueue(conn)
+        await create_run(queue, run_id=run_id)
+        await conn.execute("UPDATE search_runs SET state = 'running' WHERE id = %s", (run_id,))
+        job_id = await queue.enqueue(
+            run_id,
+            "candidate_evaluation",
+            {"members": []},
+            candidate_index=0,
+            run_after=CONTROLLED_NOW,
+        )
+        claimed = await queue.claim_next("rollback-worker", now=CONTROLLED_NOW, run_id=run_id)
+        assert claimed is not None and claimed.id == job_id
+        with pytest.raises(RuntimeError, match="before commit"):
+            async with conn.transaction():
+                discarded = await ExperimentRepository(conn).add(identity, result, metrics)
+                await ResultEventRepository(conn).commit(run_id, 0, discarded, context)
+                assert await queue.complete_candidate(
+                    job_id,
+                    worker_id="rollback-worker",
+                    score=0.1,
+                    failure=None,
+                    experiment_id=discarded,
+                    now=CONTROLLED_NOW,
+                )
+                raise RuntimeError("before commit")
+        phantom = await conn.execute(
+            "SELECT count(*) FROM experiments WHERE dataset_hash = %s", (str(run_id),)
+        )
+        assert (await phantom.fetchone())[0] == 0
+        event = await conn.execute(
+            "SELECT count(*) FROM result_outbox WHERE run_id = %s", (run_id,)
+        )
+        assert (await event.fetchone())[0] == 0
+        assert (await queue.get_run(run_id))["tested"] == 0
+        async with conn.transaction():
+            accepted = await ExperimentRepository(conn).add(identity, result, metrics)
+            assert await ResultEventRepository(conn).commit(run_id, 0, accepted, context) == 1
+            assert await queue.complete_candidate(
+                job_id,
+                worker_id="rollback-worker",
+                score=0.1,
+                failure=None,
+                experiment_id=accepted,
+                now=CONTROLLED_NOW,
+            )
+        assert (await queue.get_run(run_id))["tested"] == 1
+        event = await conn.execute(
+            "SELECT experiment_id, source_revision FROM result_outbox WHERE run_id = %s", (run_id,)
+        )
+        assert await event.fetchall() == [(accepted, 1)]
 
 
 async def create_run(
@@ -1209,7 +1303,7 @@ async def test_parallel_completion_stages_out_of_order_without_exposing_experime
             events = await conn.execute(
                 """
                 SELECT candidate_index, source_revision, experiment_id, event_type,
-                       schema_version
+                       schema_version, event_id, occurred_at
                 FROM result_outbox WHERE run_id = %s ORDER BY candidate_index
                 """,
                 (run_id,),
@@ -1220,6 +1314,25 @@ async def test_parallel_completion_stages_out_of_order_without_exposing_experime
                 (1, 2, "ResultCommitted", 1),
             ]
             assert all(row[2] is not None for row in committed)
+            assert all(row[5] is not None and row[6].tzinfo is not None for row in committed)
+            columns = await conn.execute(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_name = 'result_outbox'"
+            )
+            assert {row[0] for row in await columns.fetchall()} == {
+                "event_id",
+                "event_type",
+                "schema_version",
+                "run_id",
+                "candidate_index",
+                "experiment_id",
+                "symbol",
+                "timeframe",
+                "dataset_start",
+                "dataset_end",
+                "source_revision",
+                "occurred_at",
+            }
             assert not await orchestrator.handle_candidate(
                 jobs[0], worker_id="stage-worker-0", now=CONTROLLED_NOW + timedelta(seconds=3)
             )
