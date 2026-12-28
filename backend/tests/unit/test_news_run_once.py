@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import httpx
@@ -19,6 +19,7 @@ from lab.news import (
     SecRssNewsProvider,
     SentimentClassification,
     SentimentProbabilities,
+    SentimentSnapshot,
     deterministic_news_id,
 )
 from lab.news.run_once import (
@@ -75,6 +76,7 @@ class InMemorySentimentStore:
     def __init__(self, news_store: InMemoryNewsStore) -> None:
         self._news_store = news_store
         self.classifications: dict[tuple[UUID, str, str], SentimentClassification] = {}
+        self.snapshots: list[SentimentSnapshot] = []
 
     async def list_unclassified_items(
         self,
@@ -100,6 +102,31 @@ class InMemorySentimentStore:
         if key in self.classifications:
             return False
         self.classifications[key] = classification
+        return True
+
+    async def list_eligible_classifications(
+        self,
+        *,
+        coin: str,
+        as_of_time: datetime,
+        window_seconds: int,
+        model_version: str,
+        score_mapping_version: str,
+    ) -> Sequence[SentimentClassification]:
+        window_start = as_of_time - timedelta(seconds=window_seconds)
+        return [
+            self.classifications[(item.id, model_version, score_mapping_version)]
+            for item in sorted(
+                self._news_store.items.values(), key=lambda it: (it.published_at, it.url)
+            )
+            if coin in item.related_coins
+            and window_start < item.published_at <= as_of_time
+            and item.crawl_time <= as_of_time
+            and (item.id, model_version, score_mapping_version) in self.classifications
+        ]
+
+    async def save_snapshot(self, snapshot: SentimentSnapshot) -> bool:
+        self.snapshots.append(snapshot)
         return True
 
 
@@ -155,6 +182,36 @@ def test_operator_analyzer_is_the_pinned_local_model() -> None:
     assert isinstance(analyzer, FinBertSentimentAnalyzer)
     assert analyzer.model_version == FINBERT_MODEL_VERSION
     assert analyzer.score_mapping_version == SCORE_MAPPING_VERSION
+
+
+@pytest.mark.asyncio
+async def test_missing_model_assets_cannot_yield_a_prediction() -> None:
+    crawl_time = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
+    item = _make_item("missing-assets", crawl_time=crawl_time)
+    news_store = InMemoryNewsStore()
+    sentiment_store = InMemorySentimentStore(news_store)
+    analyzer = FinBertSentimentAnalyzer(model_id="invalid/missing", revision="0" * 40)
+
+    result = await run_pass(
+        providers=[CountingProvider(items=[item])],
+        news_store=news_store,
+        analyzer=analyzer,
+        sentiment_store=sentiment_store,
+        crawl_time=crawl_time,
+    )
+
+    assert result.stored == 1
+    assert result.classified == 0
+    assert result.unclassified == 1
+    assert result.succeeded is False
+    assert len(result.sentiment.failure_categories) == 1
+    assert result.sentiment.failure_categories[0] in {
+        "model_runtime_missing",
+        "model_assets_unavailable",
+    }
+    assert sentiment_store.classifications == {}
+    with pytest.raises((ModuleNotFoundError, OSError)):
+        analyzer.analyze("Bitcoin custody guidance")
 
 
 @pytest.mark.asyncio
@@ -311,7 +368,15 @@ async def test_empty_feed_is_distinct_from_provider_failure() -> None:
     assert partial.fetched == 1
     assert partial.stored == 1
     assert partial.succeeded is False
-    assert partial.to_report()["providers"][0]["failure_category"] == "provider_timeout"
+    assert partial.to_report()["providers"] == [
+        {
+            "provider": "failing_feed",
+            "fetched": 0,
+            "stored": 0,
+            "failure_category": "provider_timeout",
+        },
+        {"provider": "second_feed", "fetched": 1, "stored": 1, "failure_category": None},
+    ]
 
 
 @pytest.mark.parametrize(

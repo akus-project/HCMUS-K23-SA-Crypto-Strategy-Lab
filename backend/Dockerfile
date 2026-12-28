@@ -19,7 +19,16 @@ ENV PATH="/app/.venv/bin:${PATH}"
 FROM base AS runtime
 RUN uv sync --locked --no-dev --no-editable
 ENV PATH="/app/.venv/bin:${PATH}"
-
 USER 10001:10001
 EXPOSE 8000
 CMD ["uvicorn", "lab.api:app", "--host", "0.0.0.0", "--port", "8000"]
+
+# Isolated sentiment worker: adds the pinned CPU model runtime; weights stay
+# outside the image in a read-only local cache mounted at /models.
+FROM base AS sentiment
+RUN uv sync --locked --no-dev --extra sentiment --no-editable
+ENV PATH="/app/.venv/bin:${PATH}" \
+    HF_HOME=/models \
+    HF_HUB_OFFLINE=1
+USER 10001:10001
+CMD ["python", "-m", "lab.news.run_once"]
