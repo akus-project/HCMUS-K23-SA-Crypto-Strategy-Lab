@@ -71,9 +71,9 @@ Stages list **separately approvable changes**. V2.2 (#78) is complete; V2.3 (#79
 
 Every accepted stage must report failed/omitted trials, raw benchmark configuration, current versus target behavior and rollback rehearsal. **No planned V2.8 gate approves a migration, an identity provider account, a public endpoint, or a grade.**
 
-### V2.8 security design review and future decomposition (no issue yet)
+### V2.8 security design review and linked planning changes (no runtime approval)
 
-This is a **separate** security boundary, not a retroactive #80/#81/#82 task. No V2.8 tests have run or new behaviors shipped. Keep all existing issue assignments/checklists unchanged; after security design review, a separate OpenSpec change/issue must describe observable behavior before implementation. Required order is dependency, not an estimated deadline:
+This is a **separate** security boundary, not a retroactive #80/#81/#82 task. No V2.8 tests have run or new behaviors shipped. [Six one-to-one linked change/issue pairs #99–#104](v2-8-security-plan.md#dependency-sequence-and-no-overlap-ownership) now plan the work and remain unchecked: #99–#100 @akus176, #101–#102 @longtoZ, #103–#104 @JakeConal, with an independent negative-path reviewer still required for #104. Keep all earlier teammate issue assignments/checklists unchanged. Required order below is dependency, not an estimated deadline or implementation approval:
 
 1. **Identity and data inventory:** record issuer/redirect/origin policy, service principals, `0002`–`0012` table relationships, sensitive endpoints, existing data counts and legacy owner mapping; approve the OIDC vendor/tenant and migration consent separately. Contract scenarios: missing/wrong-audience/expired JWT denied with no data read; local trusted principal works only on loopback.
 2. **Ownership and migration:** add audited opaque principal/role mapping, quarantined legacy owner, complete owner graph and service/DB policies, then owner-scoped REST list/detail/nested/mutation queries. Negative tests: foreign strategy/run/trade/trace IDs, cross-owner pages/counts, concurrent attribution, missing ownership and attempted role bypass; backfill hashes and old-result readability survive rollback.
