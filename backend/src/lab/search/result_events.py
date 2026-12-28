@@ -15,18 +15,6 @@ def require_supported_version(event_type: str, schema_version: int) -> None:
         raise ValueError(f"unsupported result event: {event_type}.v{schema_version}")
 
 
-async def source_revision_for(connection: AsyncConnection, context: Context) -> int:
-    cursor = await connection.execute(
-        """
-        SELECT source_revision FROM context_revisions
-        WHERE symbol = %s AND timeframe = %s AND dataset_start = %s AND dataset_end = %s
-        """,
-        context,
-    )
-    row = await cursor.fetchone()
-    return int(row[0]) if row is not None else 0
-
-
 async def advance_context(connection: AsyncConnection, context: Context) -> int:
     """Advance one context inside the caller's result transaction."""
     cursor = await connection.execute(
