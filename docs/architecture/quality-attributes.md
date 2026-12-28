@@ -21,3 +21,16 @@ The capacity view shows where quality scenarios need bounded work and observatio
 | Observability: search slows or fails | Expose run state, tested/failure counts, job duration and correlation IDs | 3.9, 3.15 | Read status/metrics and inspect logs during injected failure | Instrumentation and retention cost |
 
 **When to use these scenarios:** before claiming a task done or a scaling property. Task IDs link to the archived bootstrap [`tasks.md`](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/tasks.md); seven `Analyze Code` jobs exist. Local Ubuntu/Docker checks and exact-head Actions results are both needed by `AGENTS.md`. The [issue #64 evidence](defense-evidence.md) labels which scenarios have narrower recorded-source observations; no performance result is inferred from a diagram.
+
+## V2.8 proposed security scenarios (none verified on current main)
+
+This is an additional owner-approved design axis, not an amendment to the course's seven quality drivers or a public-release claim. [Threat model and detailed negative matrix](security-v2-8.md) name the boundaries; the numeric limits below are review settings, **not** measured capacity.
+
+| Stimulus | Observable target | Review gate |
+| --- | --- | --- |
+| Two researchers request the same market context with distinct private experiments | Each visible/shadow leaderboard, rank hint, revision, count and nested result read contains only that authenticated owner's rows; cross-owner guesses are indistinguishable from missing IDs. | Two-user API/WS/PG integration and projector replay/rollback, including legacy quarantine. |
+| Duplicate concurrent search submission, changed request under same key, worker crash | Same owner+key+payload returns one durable run/job; changed payload conflicts, other owner has independent keyspace; no phantom receipt/job. | PostgreSQL transactional and fault-injection tests, admission/rate-burst bounds. |
+| Stolen/expired/malformed token, forged service role or reused WS ticket | Unauthorized request is denied before data read/subscribe; no bearer token, ticket or research PII in events, logs or URLs. | OIDC/JWKS, origin, socket lifecycle, redaction and role-grant negative tests. |
+| One researcher exhausts admitted slots while another submits | Existing global window stays bounded; per-user ceilings and fair dispatch prevent permanent starvation without silently dropping accepted jobs. | Workload trial with owner IDs, queue age and explicit rejection/retry accounting; #82 measurements remain separate. |
+| Unowned historical result and owner-scoped migration are replayed/rolled back | Old hashes/trades/strategy versions remain intact under quarantine; no first-login claim, false event or cross-user rank; previous private read path still works. | Count/hash/parity before/after, restricted attribution audit and rollback drill. |
+| Multi-user deployment requested while issuer, private network or #48 live evidence is missing | Public exposure remains disabled; local loopback demo still works. | #48 deployment/security review plus deny-by-default smoke, not a CI-only checkbox. |
