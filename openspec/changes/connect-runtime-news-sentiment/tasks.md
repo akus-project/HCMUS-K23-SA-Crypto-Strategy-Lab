@@ -2,7 +2,7 @@
 
 ## 1. Collection and model execution
 
-- [ ] 1.1 Add failure-first tests and a one-pass operator entrypoint using the approved feed. Verify bounded collection, canonical deduplication, first-seen retention and distinct empty and failure outcomes. Required checks — `Analyze Code / unit`, `Analyze Code / integration`.
+- [x] 1.1 Add failure-first tests and a one-pass operator entrypoint using the approved feed. Verify bounded collection, canonical deduplication, first-seen retention and distinct empty and failure outcomes. Required checks — `Analyze Code / unit`, `Analyze Code / integration`. Evidence — `backend/src/lab/news/run_once.py` with 13 unit and 3 PostgreSQL cases; [Analyze Code run 52299396910](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/52299396910), head `47d95e85838a3fae16fb69d2ccfdd2349c19cc90` (PR #96).
 - [ ] 1.2 After packaging approval, build the isolated model runtime with approved pins and local assets. Record revision, attribution, cold-start time and peak memory, and prove missing assets cannot yield a prediction. Required checks — `Analyze Code / build`, `Analyze Code / lint`.
 - [ ] 1.3 Connect one bounded pending batch to the real analyzer. Verify stored versioned results, safe counts, unclassified failures and successful retry without duplicate predictions. Required checks — `Analyze Code / unit`, `Analyze Code / integration`.
 
