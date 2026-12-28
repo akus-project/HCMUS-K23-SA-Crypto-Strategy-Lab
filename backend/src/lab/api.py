@@ -61,6 +61,7 @@ from lab.platform.market_websocket import MarketHub
 from lab.search.bounds import SearchLimits
 from lab.search.queue import PostgresJobQueue
 from lab.search.random import RandomCandidateGenerator
+from lab.search.result_events import advance_context
 from lab.strategy.definitions import StrategyDefinition, thaw
 from lab.strategy.persistence import StrategyDefinitionRepository
 from lab.strategy.registry import create_default_registry
@@ -363,10 +364,14 @@ async def create_experiment(request: ExperimentRequest) -> dict[str, object]:
                 ENGINE_VERSION,
                 source_revision(),
             )
-            experiment_id = await ExperimentRepository(connection).add(inputs, result, metrics)
-            await LeaderboardRepository(connection).refresh_context(
-                request.symbol, request.timeframe, request.start, request.end
-            )
+            async with connection.transaction():
+                experiment_id = await ExperimentRepository(connection).add(inputs, result, metrics)
+                await advance_context(
+                    connection, (request.symbol, request.timeframe, request.start, request.end)
+                )
+                await LeaderboardRepository(connection).refresh_context(
+                    request.symbol, request.timeframe, request.start, request.end
+                )
         return {
             "id": str(experiment_id),
             "metrics": asdict(metrics),
