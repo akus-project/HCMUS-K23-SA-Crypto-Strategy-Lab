@@ -1183,6 +1183,10 @@ async def test_parallel_completion_stages_out_of_order_without_exposing_experime
                 (f"search-{run_id}-%",),
             )
             assert (await cursor.fetchone())[0] == 0
+            pending_events = await conn.execute(
+                "SELECT count(*) FROM result_outbox WHERE run_id = %s", (run_id,)
+            )
+            assert (await pending_events.fetchone())[0] == 0
             assert await orchestrator.handle_candidate(
                 jobs[0], worker_id="stage-worker-0", now=CONTROLLED_NOW + timedelta(seconds=2)
             )
@@ -1202,6 +1206,27 @@ async def test_parallel_completion_stages_out_of_order_without_exposing_experime
                 f"search-{run_id}-0",
                 f"search-{run_id}-1",
             ]
+            events = await conn.execute(
+                """
+                SELECT candidate_index, source_revision, experiment_id, event_type,
+                       schema_version
+                FROM result_outbox WHERE run_id = %s ORDER BY candidate_index
+                """,
+                (run_id,),
+            )
+            committed = await events.fetchall()
+            assert [(row[0], row[1], row[3], row[4]) for row in committed] == [
+                (0, 1, "ResultCommitted", 1),
+                (1, 2, "ResultCommitted", 1),
+            ]
+            assert all(row[2] is not None for row in committed)
+            assert not await orchestrator.handle_candidate(
+                jobs[0], worker_id="stage-worker-0", now=CONTROLLED_NOW + timedelta(seconds=3)
+            )
+            remaining = await conn.execute(
+                "SELECT count(*) FROM result_outbox WHERE run_id = %s", (run_id,)
+            )
+            assert (await remaining.fetchone())[0] == 2
         finally:
             await delete_run(run_id)
 
@@ -2455,6 +2480,17 @@ async def test_reclaimed_candidate_cannot_commit_twice(
         for index, price in enumerate((100, 110, 120, 110, 100, 110, 120, 110))
     ]
     end = history[-1].open_time
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as revision_connection:
+        previous = await revision_connection.execute(
+            """
+            SELECT source_revision FROM context_revisions
+            WHERE symbol = 'BTCUSDT' AND timeframe = '1m'
+              AND dataset_start = %s AND dataset_end = %s
+            """,
+            (start, end),
+        )
+        baseline_row = await previous.fetchone()
+        baseline_revision = baseline_row[0] if baseline_row else 0
     from lab.strategy.composite import CompositeStrategy
     from lab.strategy.domain import Signal, StrategyContext
 
@@ -2557,6 +2593,13 @@ async def test_reclaimed_candidate_cannot_commit_twice(
             assert run["tested"] == 1
             assert run["next_candidate_index"] == 1
             assert run["failure_count"] == int(outcome == "failure")
+            committed = await connection.execute(
+                "SELECT candidate_index, source_revision FROM result_outbox WHERE run_id = %s",
+                (run_id,),
+            )
+            assert await committed.fetchall() == (
+                [] if outcome == "failure" else [(0, baseline_revision + 1)]
+            )
             cursor = await connection.execute(
                 "SELECT payload->'outcome' FROM jobs WHERE id = %s", (recovered.id,)
             )
