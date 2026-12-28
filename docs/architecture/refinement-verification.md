@@ -138,3 +138,68 @@ timed out after 600 s during migration-container recreation. The subsequent
 `docker compose ps -a` could not reach WSL (`Wsl/Service/WSAETIMEDOUT`).
 Neither a current-tree API health result nor a full suite run with both API and web
 dependencies was obtained; these remain open verification gates.
+
+Subsequent sequential verification recovered the `csl79` services: `docker compose build web`
+passed all **124 Vitest tests** and built the Vite image. `docker compose up -d --no-build --wait web`
+and the current-tree API both reported healthy. With both services running,
+`make integration` completed with **138 passed, 3 failed, 3 skipped in 260.63 s**, so the
+full integration gate **did not pass**. The candle-history boundary test expected the
+2026-05-01 00:02 ETHUSDT 1m candle to be absent, but a read-only query of the retained
+database found that row alongside 00:00 and 00:01. The two trace-worker readiness and
+immutable-page publication tests also failed in the full run and **both failed again**
+when run alone (**2 failed in 48.75 s**); the trace worker's readiness remained true
+after a 21-second blocked database phase, and the requested trace remained pending past
+the 15-second test limit. Their root cause is not established. No trace or candle
+behavior or test assertions were changed under #79. These are unresolved local gate
+failures; fresh exact-head CI integration evidence is still required before merge. After the
+performance trials, the focused `test_leaderboard.py`, result-pointer rollback and parallel
+out-of-order acceptance checks reported **16 passed in 19.62 s**, with the benchmark
+worker and projector stopped to avoid competing with test jobs.
+
+Bounded real-evaluation trials then ran sequentially through the packaged API, one worker and
+the separate shadow projector, without changing the visible rank writer. The one-off driver
+at `C:\Users\ADMIN\AppData\Local\Temp\opencode\csl79_benchmark.py` reused
+`scripts/pre_v2_baseline.py`'s seed 42, `history(length)` and pinned strategy definitions
+and `scripts/pre_v2_search.py`'s `prepare`/`run_trial`. It was invoked inside the validator
+using the isolated Compose environment above:
+
+```sh
+docker compose --profile tools run --rm --no-deps \
+  -v /mnt/c/Users/ADMIN/AppData/Local/Temp/opencode:/evidence \
+  validator /app/.venv/bin/python /evidence/csl79_benchmark.py
+```
+
+The raw JSON record remains at
+`C:\Users\ADMIN\AppData\Local\Temp\opencode\csl79-search.json` (local artifact, not
+committed). Each distinct BTCUSDT 1m context began with **zero** completed
+experiments; 100-case trials submitted one 100-candidate run per context with a 240 s
+deadline, and 1,000-case trials submitted two independent 500-candidate runs per context
+with a 900 s deadline. The contexts differed by final candle count (and hence end time);
+no context was reused or advanced past 1,000 completed experiments.
+
+| Evaluations/context | Final candles | Search elapsed (s) | Throughput (evaluations/s) | Chart / visible rank p95 (s) | Source/projected | Staged parity |
+| ---: | ---: | ---: | ---: | ---: | ---: | :--- |
+| 100 | 130 | 27.93 | 3.580 | 0.164 / 0.731 | 100/100 | true |
+| 100 | 131 | 23.16 | 4.318 | 0.174 / 0.575 | 100/100 | true |
+| 100 | 132 | 23.05 | 4.338 | 0.186 / 0.540 | 100/100 | true |
+| 1,000 | 210 | 306.31 | 3.265 | 0.189 / 0.647 | 1,000/1,000 | true |
+| 1,000 | 211 | 280.84 | 3.561 | 0.143 / 0.640 | 1,000/1,000 | true |
+| 1,000 | 212 | 284.29 | 3.518 | 0.131 / 0.616 | 1,000/1,000 | true |
+
+Dataset SHA-256 by candle count: 130 =
+`ef0ae6248f2a8dbed4bddf060b12316b6ae7b431fc8effe18bee7fefe0244749`;
+131 = `2d5009ec4d7d55449bbaf4684906ca8ad3392e2b5912e1a0f0bddc44af9039ef`;
+132 = `2fbe2c875f07abaa8821c54e5b3e5ba3f360373cc6e324ddde09337b0bc27df5`;
+210 = `f38e2b91a1cbe41f625fe373307b7921d330874b0ec15b14e19bac6ac16de04d`;
+211 = `ecbd10c85bb711b4a792a98c25b6caf87a681d8ddfbbfa914d3db7bf3b0a16fd`;
+212 = `70fc3f29a28be661c399d224895c1dc45c3cb69161070f2451b4825c6728d647`.
+
+All six runs ended `complete` with zero failed/remaining jobs and zero HTTP request errors.
+Each staged endpoint returned HTTP 200, `stale=false`, `error=null` and
+`comparison.matches_visible=true`; revisions caught up within the driver's bounded
+post-run wait. The largest sampled PostgreSQL lock-wait backend count was **one**.
+These are actual search evaluations on **deterministic synthetic candles**, not market
+replays or isolated projector-only timings. There is no before/after control or
+statistical speedup claim, no 1,001-evaluation runtime trial, and no capacity/SLO
+inference. The separate 1,001-context rejection fixture is the safety-bound test;
+full integration and exact-head CI remain open gates.
