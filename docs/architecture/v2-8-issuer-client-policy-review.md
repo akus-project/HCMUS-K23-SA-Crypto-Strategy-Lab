@@ -4,7 +4,7 @@
 07:07 ICT; synthetic-only browser flow and sign-in mockup v0.2 approved at 09:48 ICT
 on 2026-12-29. Actual issuer/client registration and deployed browser UI are not approved.** This document
 does not register an application, choose a provider, enable an endpoint, or approve public
-access. The [identity change](../../openspec/changes/v28-validate-research-identity/design.md)
+access. The [identity change](../../openspec/changes/archive/2026-12-29-v28-validate-research-identity/design.md)
 and [security target](security-v2-8.md) remain the authority for scope.
 
 ## Proposed boundary
