@@ -109,6 +109,118 @@ async def test_unaccepted_token_cannot_establish_identity(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("algorithm", ["none", "HS256"])
+async def test_unsigned_or_wrong_algorithm_token_is_rejected_before_key_fetch(
+    algorithm: str,
+) -> None:
+    from lab.identity import IdentityRejected, OIDCVerifier
+
+    now = int(datetime.now(UTC).timestamp())
+    claims = {
+        "iss": "https://issuer.example.test",
+        "sub": "researcher-1",
+        "aud": "research-api",
+        "scope": "research:access",
+        "iat": now,
+        "nbf": now,
+        "exp": now + 300,
+    }
+
+    async def issuer(request: httpx.Request) -> httpx.Response:
+        pytest.fail("unaccepted algorithm fetched verification keys")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(issuer)) as client:
+        verifier = OIDCVerifier(
+            issuer="https://issuer.example.test",
+            audience="research-api",
+            jwks_url="https://issuer.example.test/jwks",
+            required_scope="research:access",
+            client=client,
+        )
+        token = jwt.encode(
+            claims,
+            "" if algorithm == "none" else "attacker-key-with-adequate-length-123",
+            algorithm=algorithm,
+            headers={"kid": "first", "typ": "at+jwt"},
+        )
+        with pytest.raises(IdentityRejected):
+            await verifier.verify(token)
+
+
+@pytest.mark.asyncio
+async def test_oversized_access_token_is_rejected_before_key_fetch() -> None:
+    from lab.identity import IdentityRejected, OIDCVerifier
+
+    async def issuer(request: httpx.Request) -> httpx.Response:
+        pytest.fail("oversized token fetched verification keys")
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(issuer)) as client:
+        verifier = OIDCVerifier(
+            issuer="https://issuer.example.test",
+            audience="research-api",
+            jwks_url="https://issuer.example.test/jwks",
+            required_scope="research:access",
+            client=client,
+        )
+        with pytest.raises(IdentityRejected):
+            await verifier.verify("x" * 8193)
+
+
+@pytest.mark.asyncio
+async def test_new_issuer_key_is_accepted_after_bounded_jwks_refresh() -> None:
+    from lab.identity import OIDCVerifier
+
+    first_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    rotated_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    keys = []
+    for kid, key in (("first", first_key), ("rotated", rotated_key)):
+        public = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(key.public_key()))
+        public["kid"] = kid
+        keys.append(public)
+    now = int(datetime.now(UTC).timestamp())
+    claims = {
+        "iss": "https://issuer.example.test",
+        "sub": "researcher-1",
+        "aud": "research-api",
+        "scope": "research:access",
+        "iat": now,
+        "nbf": now,
+        "exp": now + 300,
+    }
+    published = [keys[0]]
+    fetches = 0
+
+    async def issuer(request: httpx.Request) -> httpx.Response:
+        nonlocal fetches
+        fetches += 1
+        return httpx.Response(200, json={"keys": published})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(issuer)) as client:
+        verifier = OIDCVerifier(
+            issuer="https://issuer.example.test",
+            audience="research-api",
+            jwks_url="https://issuer.example.test/jwks",
+            required_scope="research:access",
+            client=client,
+        )
+        first = jwt.encode(
+            claims, first_key, algorithm="RS256", headers={"kid": "first", "typ": "at+jwt"}
+        )
+        rotated = jwt.encode(
+            claims,
+            rotated_key,
+            algorithm="RS256",
+            headers={"kid": "rotated", "typ": "at+jwt"},
+        )
+        principal = await verifier.verify(first)
+        published = [keys[0], keys[1]]
+        verifier._last_fetch -= 11
+        assert await verifier.verify(rotated) == principal
+        assert await verifier.verify(first) == principal
+    assert fetches == 2
+
+
+@pytest.mark.asyncio
 async def test_unknown_kid_concurrent_requests_share_one_bounded_refresh() -> None:
     from lab.identity import IdentityRejected, OIDCVerifier
 
