@@ -122,8 +122,10 @@ async def test_experiment_repository_preserves_versioned_provenance_and_legacy_n
             if "INSERT INTO experiments" in sql:
                 stored_rows[params[0]] = params
                 return FakeCursor()
-            if "FROM experiments WHERE id = %s" in sql:
+            if "FROM experiments WHERE id = %s" in " ".join(sql.split()):
                 row = stored_rows[params[0]]
+                if row[-1] != params[1]:
+                    return FakeCursor()
                 return FakeCursor(
                     (
                         row[1],

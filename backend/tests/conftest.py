@@ -1,5 +1,6 @@
 """Isolated synthetic access tokens for existing API behavior tests."""
 
+import hashlib
 import json
 import os
 import ssl
@@ -13,6 +14,13 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 
 from lab import api
 from lab.identity import OIDCVerifier
+
+SYNTHETIC_OWNER = (
+    "oidc:" + hashlib.sha256(b"https://issuer.example.test\x00synthetic-researcher").hexdigest()
+)
+LIVE_SYNTHETIC_OWNER = (
+    "oidc:" + hashlib.sha256(b"https://synthetic-issuer:8443\x00synthetic-researcher").hexdigest()
+)
 
 
 @pytest.fixture(scope="session")
