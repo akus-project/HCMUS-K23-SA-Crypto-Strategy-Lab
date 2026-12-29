@@ -17,7 +17,7 @@ docker/postgres/init/
 scripts/check_docs.py
 ```
 
-The API exposes process liveness at `/healthz` and PostgreSQL readiness at `/readyz`. The worker is a separate role with a private Unix-socket probe: readiness is based on fresh worker-owned database/lease evidence, while liveness confirms that its event loop can respond. Healthy CPU work does not make the worker unready, and shutdown begins draining before exit. PostgreSQL is the only local stateful service. The application database role is not a superuser. API, worker, migration, and web containers run without root; app ports bind to loopback.
+The API exposes process liveness at `/healthz` and PostgreSQL readiness at `/readyz`. The worker is a separate role with a private Unix-socket probe: readiness is based on fresh worker-owned database/lease evidence, while liveness confirms that its event loop can respond. Healthy CPU work does not make the worker unready, and shutdown begins draining before exit. PostgreSQL is the only durable local stateful service; the synthetic issuer generates disposable TLS keys and certificates for dev/CI. The application database role is not a superuser. API, worker, migration, and web containers run without root; the isolated synthetic issuer fixture runs as root only to populate its shared certificate volume. App ports bind to loopback; no issuer port is published.
 
 ## Ubuntu/WSL setup
 
@@ -29,7 +29,7 @@ make up
 make status
 ```
 
-`make setup` creates an ignored `.env` with two random, local-only passwords if they are missing, then builds the pinned development and runtime images. It preserves existing non-empty values. Do not reuse these local values in a deployed environment. `.env.example` contains blank values only; `.env` is ignored by Git.
+`make setup` creates an ignored `.env` with three random, local-only passwords if they are missing, then builds the pinned development and runtime images. It preserves existing non-empty values. Do not reuse these local values in a deployed environment. `.env.example` contains blank values only; `.env` is ignored by Git. The default Compose web build enables synthetic-only PKCE against a private TLS fixture; `web/Dockerfile` defaults to no synthetic browser authorization outside this dev/CI build. The API refuses synthetic-issuer configuration when `LAB_DEPLOYED` is set.
 
 The local services are available at:
 
@@ -37,7 +37,7 @@ The local services are available at:
 | --- | --- | --- |
 | API | `http://127.0.0.1:8000/healthz` | Process liveness |
 | API | `http://127.0.0.1:8000/readyz` | PostgreSQL connection and `SELECT 1` |
-| Web | `http://127.0.0.1:4173/` | Realtime dashboard shell; four independent chart contexts, no live data |
+| Web | `http://127.0.0.1:4173/` | Synthetic-only research sign-in before the existing dashboard; no live market data |
 | PostgreSQL | `127.0.0.1:55432` | Docker `pg_isready` check |
 | Worker | No host port | Private socket provides separate liveness/readiness evidence; `docker compose ps` reports the readiness healthcheck |
 

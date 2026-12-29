@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from pathlib import Path
 
 from lab.news.sentiment import FINBERT_MODEL_VERSION
@@ -12,6 +13,43 @@ GEMINI_SENTIMENT_MODEL = "gemini-3.5-flash-lite"
 
 class ConfigurationError(ValueError):
     """Raised when a required runtime setting is absent or invalid."""
+
+
+@dataclass(frozen=True)
+class OIDCSettings:
+    issuer: str
+    audience: str
+    jwks_url: str
+    required_scope: str
+
+
+def identity_mode() -> str:
+    mode = os.environ.get("LAB_AUTH_MODE", "")
+    if mode not in {"oidc", "trusted-demo"}:
+        raise ConfigurationError("LAB_AUTH_MODE must be explicitly configured")
+    return mode
+
+
+def oidc_settings() -> OIDCSettings:
+    values = [
+        os.environ.get(key, "").strip()
+        for key in (
+            "LAB_OIDC_ISSUER",
+            "LAB_OIDC_AUDIENCE",
+            "LAB_OIDC_JWKS_URL",
+            "LAB_OIDC_REQUIRED_SCOPE",
+        )
+    ]
+    issuer, audience, jwks_url, scope = values
+    if (
+        not all(values)
+        or not issuer.startswith("https://")
+        or not jwks_url.startswith(issuer.rstrip("/") + "/")
+    ):
+        raise ConfigurationError("issuer-pinned OIDC settings must be configured")
+    if os.environ.get("LAB_DEPLOYED") and issuer == "https://synthetic-issuer:8443":
+        raise ConfigurationError("deployed API cannot trust the synthetic test issuer")
+    return OIDCSettings(issuer, audience, jwks_url, scope)
 
 
 def _bounded_search_setting(name: str, *, maximum: int, default: int | None) -> int | None:

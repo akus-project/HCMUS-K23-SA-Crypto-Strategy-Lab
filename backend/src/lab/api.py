@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import logging
+import os
 import re
 import time
 from collections.abc import AsyncIterator
@@ -40,8 +42,11 @@ from lab.config import (
     ConfigurationError,
     active_sentiment_model_version,
     database_url,
+    identity_mode,
+    oidc_settings,
     search_candidate_window,
 )
+from lab.identity import IdentityRejected, OIDCVerifier
 from lab.leaderboard.persistence import LEADERBOARD_UPDATED_CHANNEL, LeaderboardRepository
 from lab.leaderboard.ranking import SortMetric
 from lab.leaderboard.shadow import ShadowReader
@@ -97,7 +102,21 @@ async def _listen_for_leaderboard_updates() -> None:
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    mode = identity_mode()
+    if mode == "trusted-demo" and (
+        not getattr(_app.state, "trusted_demo_launcher", False) or os.environ.get("LAB_DEPLOYED")
+    ):
+        raise ConfigurationError("trusted demo requires a verified loopback launcher")
+    settings = oidc_settings() if mode == "oidc" else None
     async with httpx.AsyncClient(timeout=5) as client:
+        if settings is not None:
+            _app.state.verifier = OIDCVerifier(
+                issuer=settings.issuer,
+                audience=settings.audience,
+                jwks_url=settings.jwks_url,
+                required_scope=settings.required_scope,
+                client=client,
+            )
         feed = asyncio.create_task(
             ingest_market(
                 BinanceMarketSource(client), market_hub.publish, market_hub.report_failure
@@ -783,6 +802,35 @@ async def create_strategy_definition(
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
+def _trusted_demo_request(request: Request) -> bool:
+    if not getattr(request.app.state, "trusted_demo_launcher", False):
+        return False
+    if os.environ.get("LAB_DEPLOYED") or request.headers.get("authorization"):
+        return False
+    if any(
+        name in request.headers
+        for name in (
+            "forwarded",
+            "x-forwarded-for",
+            "x-forwarded-host",
+            "x-forwarded-proto",
+            "x-real-ip",
+            "x-original-host",
+        )
+    ):
+        return False
+    try:
+        server = request.scope["server"]
+        client = request.scope["client"]
+        return (
+            ipaddress.ip_address(server[0]).is_loopback
+            and ipaddress.ip_address(client[0]).is_loopback
+            and ipaddress.ip_address(request.url.hostname or "").is_loopback
+        )
+    except (KeyError, TypeError, ValueError, IndexError):
+        return False
+
+
 @app.middleware("http")
 async def request_logging(request: Request, call_next: RequestResponseEndpoint) -> Response:
     """Add a safe request correlation ID and emit a query-free completion log."""
@@ -791,7 +839,56 @@ async def request_logging(request: Request, call_next: RequestResponseEndpoint) 
     started = time.perf_counter()
     with correlation_context(request_id=request_id):
         try:
-            response = await call_next(request)
+            response: Response
+            if request.url.path.startswith("/api/"):
+                try:
+                    mode = identity_mode()
+                    if mode == "oidc":
+                        oidc_settings()
+                except ConfigurationError:
+                    response = JSONResponse(
+                        status_code=503, content={"detail": "identity service unavailable"}
+                    )
+                else:
+                    if mode == "trusted-demo" and _trusted_demo_request(request):
+                        request.state.principal = "demo:local-only"
+                        response = await call_next(request)
+                    elif mode == "trusted-demo":
+                        response = JSONResponse(
+                            status_code=503, content={"detail": "identity service unavailable"}
+                        )
+                    else:
+                        authorization = request.headers.getlist("authorization")
+                        if (
+                            len(authorization) != 1
+                            or not authorization[0].startswith("Bearer ")
+                            or authorization[0].count(" ") != 1
+                        ):
+                            response = JSONResponse(
+                                status_code=401, content={"detail": "invalid access token"}
+                            )
+                        else:
+                            verifier: OIDCVerifier | None = getattr(
+                                request.app.state, "verifier", None
+                            )
+                            if verifier is None:
+                                response = JSONResponse(
+                                    status_code=503,
+                                    content={"detail": "identity service unavailable"},
+                                )
+                            else:
+                                try:
+                                    request.state.principal = await verifier.verify(
+                                        authorization[0].removeprefix("Bearer ")
+                                    )
+                                except IdentityRejected:
+                                    response = JSONResponse(
+                                        status_code=401, content={"detail": "invalid access token"}
+                                    )
+                                else:
+                                    response = await call_next(request)
+            else:
+                response = await call_next(request)
         except Exception:
             route = request.scope.get("route")
             logger.exception(
