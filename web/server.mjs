@@ -15,9 +15,28 @@ const contentTypes = new Map([
 
 export function createWebServer(
   apiOrigin = process.env.API_ORIGIN ?? "http://api:8000",
+  syntheticIssuerOrigin = process.env.SYNTHETIC_ISSUER_ORIGIN,
 ) {
   const api = new URL(apiOrigin);
-  const proxyRequest = api.protocol === "https:" ? requestHttps : requestHttp;
+  if (
+    process.env.SYNTHETIC_ISSUER_ORIGIN &&
+    process.env.SYNTHETIC_ISSUER_ORIGIN !== "https://synthetic-issuer:8443"
+  ) {
+    throw new Error("Invalid synthetic issuer origin");
+  }
+  if (process.env.SYNTHETIC_ISSUER_ORIGIN && apiOrigin !== "http://api:8000") {
+    throw new Error("Synthetic API origin is not private");
+  }
+  if (
+    syntheticIssuerOrigin &&
+    process.env.LAB_DEPLOYED &&
+    !["0", "false", "no"].includes(process.env.LAB_DEPLOYED.toLowerCase())
+  ) {
+    throw new Error("Synthetic authorization is unavailable in deployment");
+  }
+  const syntheticIssuer = syntheticIssuerOrigin
+    ? new URL(syntheticIssuerOrigin)
+    : null;
 
   const server = createServer(async (request, response) => {
     let incomingUrl;
@@ -28,6 +47,9 @@ export function createWebServer(
       return;
     }
     const pathname = incomingUrl.pathname;
+    const syntheticAuthorization =
+      syntheticIssuer !== null &&
+      (pathname === "/auth/authorize" || pathname === "/auth/token");
 
     const traceRequest = /^\/api\/experiments\/[A-Za-z0-9-]+\/trace$/.test(
       pathname,
@@ -61,9 +83,60 @@ export function createWebServer(
       pathname === "/api/sentiment/distribution" ||
       /^\/api\/experiments\/[A-Za-z0-9-]+(?:\/trades)?$/.test(pathname) ||
       traceRead;
-    if (pathname.startsWith("/api/") && allowedApiRoute) {
-      const allowedMethods =
-        searchStart || searchControl
+    if (
+      (pathname.startsWith("/api/") && allowedApiRoute) ||
+      syntheticAuthorization
+    ) {
+      if (
+        syntheticAuthorization &&
+        request.method !== (pathname === "/auth/authorize" ? "GET" : "POST")
+      ) {
+        response
+          .writeHead(405, {
+            Allow: pathname === "/auth/authorize" ? "GET" : "POST",
+          })
+          .end();
+        return;
+      }
+      if (
+        syntheticAuthorization &&
+        (!/^127\.0\.0\.1:\d{1,5}$/.test(request.headers.host ?? "") ||
+          (pathname === "/auth/authorize" &&
+            incomingUrl.search.length > 2048) ||
+          (pathname === "/auth/token" &&
+            (incomingUrl.search ||
+              request.headers.origin !== `http://${request.headers.host}` ||
+              request.headers["content-type"] !==
+                "application/x-www-form-urlencoded" ||
+              request.headers["transfer-encoding"] ||
+              !Number.isInteger(Number(request.headers["content-length"])) ||
+              Number(request.headers["content-length"]) > 2048)))
+      ) {
+        response.writeHead(403).end();
+        return;
+      }
+      const authorization = request.headers.authorization;
+      const authorizationCount = request.rawHeaders.filter(
+        (header, index) =>
+          index % 2 === 0 && header.toLowerCase() === "authorization",
+      ).length;
+      const origin = request.headers.origin;
+      if (
+        (!syntheticAuthorization && authorizationCount > 1) ||
+        (!syntheticAuthorization &&
+          authorization !== undefined &&
+          (authorizationCount !== 1 ||
+            typeof authorization !== "string" ||
+            authorization.length > 8192 ||
+            !/^Bearer [A-Za-z0-9._~-]+$/.test(authorization))) ||
+        (origin !== undefined && origin !== `http://${request.headers.host}`)
+      ) {
+        response.writeHead(403).end();
+        return;
+      }
+      const allowedMethods = syntheticAuthorization
+        ? [pathname === "/auth/authorize" ? "GET" : "POST"]
+        : searchStart || searchControl
           ? ["POST"]
           : traceRequest || researchCollection
             ? ["GET", "POST"]
@@ -72,8 +145,11 @@ export function createWebServer(
         response.writeHead(405, { Allow: allowedMethods.join(", ") }).end();
         return;
       }
+      const target = syntheticAuthorization ? syntheticIssuer : api;
+      const proxyRequest =
+        target.protocol === "https:" ? requestHttps : requestHttp;
       const upstream = proxyRequest(
-        new URL(`${incomingUrl.pathname}${incomingUrl.search}`, api),
+        new URL(`${incomingUrl.pathname}${incomingUrl.search}`, target),
         {
           method: request.method,
           headers: {
@@ -81,12 +157,21 @@ export function createWebServer(
             ...(request.headers["content-type"] && {
               "content-type": request.headers["content-type"],
             }),
+            ...(syntheticAuthorization &&
+              pathname === "/auth/token" && {
+                "content-length": request.headers["content-length"],
+              }),
+            ...(!syntheticAuthorization && authorization && { authorization }),
           },
         },
         (upstreamResponse) => {
           response.writeHead(
             upstreamResponse.statusCode ?? 502,
-            upstreamResponse.headers,
+            Object.fromEntries(
+              Object.entries(upstreamResponse.headers).filter(
+                ([name]) => name !== "set-cookie",
+              ),
+            ),
           );
           upstreamResponse.on("end", () => clearTimeout(timeout));
           upstreamResponse.on("error", () => {
@@ -134,7 +219,10 @@ export function createWebServer(
       response.writeHead(400).end();
       return;
     }
-    const requestedPath = decodedPath === "/" ? "/index.html" : decodedPath;
+    const callback =
+      syntheticIssuer !== null && decodedPath === "/auth/callback";
+    const requestedPath =
+      decodedPath === "/" || callback ? "/index.html" : decodedPath;
     const filePath = resolve(root, `.${requestedPath}`);
     if (
       !filePath.startsWith(`${root}${sep}`) &&
@@ -150,6 +238,15 @@ export function createWebServer(
         "Content-Type":
           contentTypes.get(extname(filePath)) ?? "application/octet-stream",
         "X-Content-Type-Options": "nosniff",
+        ...(syntheticIssuer !== null &&
+          requestedPath === "/index.html" && {
+            "Content-Security-Policy":
+              "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; style-src-attr 'unsafe-inline'; font-src 'self' https://fonts.gstatic.com; connect-src 'self' ws://127.0.0.1:4173; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+          }),
+        ...(callback && {
+          "Cache-Control": "no-store",
+          "Referrer-Policy": "no-referrer",
+        }),
       });
       response.end(request.method === "HEAD" ? undefined : content);
     } catch {
@@ -171,10 +268,15 @@ export function createWebServer(
     }
     let upgraded = false;
     let upstreamSocket;
+    const proxyRequest = api.protocol === "https:" ? requestHttps : requestHttp;
     const upstream = proxyRequest(new URL("/ws", api), {
       method: "GET",
       headers: {
-        ...request.headers,
+        ...Object.fromEntries(
+          Object.entries(request.headers).filter(
+            ([name]) => name !== "authorization" && name !== "cookie",
+          ),
+        ),
         host: api.host,
       },
     });
