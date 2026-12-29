@@ -144,7 +144,9 @@ class SearchOrchestrator:
 
             inputs = cast(dict[str, object], run["inputs"])
             versions = cast(list[dict[str, object]], inputs["strategy_versions"])
-            repository = StrategyDefinitionRepository(self._connection)
+            repository = StrategyDefinitionRepository(
+                self._connection, owner_id=cast(str, run["owner_id"])
+            )
             index = cast(int, run["next_candidate_index"])
             try:
                 algorithm_id, algorithm_version, cursor_format, _ = _resolve_run_source_identity(
@@ -303,7 +305,9 @@ class SearchOrchestrator:
         try:
             async with timeout:
                 async with self._connection.transaction():
-                    repository = StrategyDefinitionRepository(self._connection)
+                    repository = StrategyDefinitionRepository(
+                        self._connection, owner_id=cast(str, run["owner_id"])
+                    )
                     resolver = StrategyDefinitionResolver(repository, self._registry)
                     strategies = tuple(
                         [
@@ -581,9 +585,10 @@ class SearchOrchestrator:
         metrics: Metrics,
     ) -> UUID:
         inputs = cast(dict[str, object], run["inputs"])
+        owner_id = cast(str, run["owner_id"])
         candidate_id = uuid5(NAMESPACE_URL, f"csl-search:{run_id}:{candidate_index}")
         parameters = {"children": members, "policy": "majority"}
-        await StrategyDefinitionRepository(self._connection).add(
+        await StrategyDefinitionRepository(self._connection, owner_id=owner_id).add(
             StrategyDefinition(
                 candidate_id,
                 1,
@@ -634,7 +639,7 @@ class SearchOrchestrator:
             provenance=provenance,
         )
         experiment_id = await ExperimentRepository(self._connection).add(
-            experiment_input, simulation, metrics
+            experiment_input, simulation, metrics, owner_id=owner_id
         )
         await ResultEventRepository(self._connection).commit(
             run_id,

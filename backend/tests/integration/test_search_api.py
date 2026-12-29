@@ -10,6 +10,7 @@ import psycopg
 import pytest
 from psycopg import AsyncConnection
 
+from conftest import SYNTHETIC_OWNER
 from lab.api import app
 from lab.market import Candle
 from lab.market.persistence import CandleRepository
@@ -59,7 +60,7 @@ async def assert_search_controls(
     run_id: UUID | None = None
     try:
         async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
-            repository = StrategyDefinitionRepository(connection)
+            repository = StrategyDefinitionRepository(connection, owner_id=SYNTHETIC_OWNER)
             for definition in definitions:
                 await repository.add(definition)
         with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
@@ -135,6 +136,7 @@ async def test_parallel_status_separates_reservation_evaluation_and_acceptance()
                 inputs={},
                 limits={"max_candidates": 2},
                 parallel_window=2,
+                owner_id=SYNTHETIC_OWNER,
             )
             await connection.execute(
                 """

@@ -12,6 +12,7 @@ from psycopg import AsyncConnection
 from sec_news.ingest import ingest_once, main, parse_rss
 from test_trace_api import create_experiment
 
+from conftest import LIVE_SYNTHETIC_OWNER
 from lab.backtest.experiments import ExperimentRepository
 
 FEED = b"""<rss><channel><title>Synthetic SEC fixture</title>
@@ -92,9 +93,11 @@ def test_feed_failure_does_not_insert(status: int, body: bytes) -> None:
 
 @pytest.mark.asyncio
 async def test_in_flight_outage_does_not_block_chart_or_backtest() -> None:
-    experiment_id, _ = await create_experiment()
+    experiment_id, _ = await create_experiment(owner_id=LIVE_SYNTHETIC_OWNER)
     async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
-        inputs, _, _ = await ExperimentRepository(connection).get(experiment_id)
+        inputs, _, _ = await ExperimentRepository(connection).get(
+            experiment_id, owner_id=LIVE_SYNTHETIC_OWNER
+        )
     entered, release = Event(), Event()
 
     def unavailable(request: httpx.Request) -> httpx.Response:

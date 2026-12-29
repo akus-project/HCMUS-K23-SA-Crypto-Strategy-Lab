@@ -85,7 +85,14 @@ class ExperimentRepository:
     def __init__(self, connection: AsyncConnection) -> None:
         self._connection = connection
 
-    async def add(self, inputs: ExperimentInput, result: Simulation, metrics: Metrics) -> UUID:
+    async def add(
+        self,
+        inputs: ExperimentInput,
+        result: Simulation,
+        metrics: Metrics,
+        *,
+        owner_id: str = "legacy:quarantine",
+    ) -> UUID:
         if inputs.initial_equity != result.initial_equity:
             raise ValueError("experiment capital does not match simulation")
         experiment_id = uuid4()
@@ -101,9 +108,10 @@ class ExperimentRepository:
                 INSERT INTO experiments (
                     id, symbol, timeframe, dataset_start, dataset_end, dataset_hash,
                     strategy_definition_id, strategy_version, combination, fees_bps,
-                    slippage_bps, seed, engine_version, code_revision, status, metrics, completed_at
+                    slippage_bps, seed, engine_version, code_revision, status,
+                    metrics, completed_at, owner_id
                 ) VALUES (
-                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'completed', %s, %s
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 'completed', %s, %s, %s
                 )
                 """,
                 (
@@ -123,6 +131,7 @@ class ExperimentRepository:
                     inputs.code_revision,
                     Json(asdict(metrics)),
                     datetime.now(UTC),
+                    owner_id,
                 ),
             )
             for index, trade in enumerate(result.trades):
@@ -149,19 +158,25 @@ class ExperimentRepository:
                 )
         return experiment_id
 
-    async def get(self, experiment_id: UUID) -> tuple[ExperimentInput, Metrics, tuple[Trade, ...]]:
+    async def get(
+        self, experiment_id: UUID, *, owner_id: str = "legacy:quarantine"
+    ) -> tuple[ExperimentInput, Metrics, tuple[Trade, ...]]:
         cursor = await self._connection.execute(
             """
             SELECT symbol, timeframe, dataset_start, dataset_end, dataset_hash,
                    strategy_definition_id, strategy_version, combination,
                    fees_bps, slippage_bps, seed, engine_version, code_revision, metrics
-            FROM experiments WHERE id = %s AND status = 'completed'
+            FROM experiments
+            WHERE id = %s
+              AND (owner_id = %s OR
+                   (%s = 'demo:local-only' AND owner_id = 'legacy:quarantine'))
+              AND status = 'completed'
             """,
-            (experiment_id,),
+            (experiment_id, owner_id, owner_id),
         )
         row = await cursor.fetchone()
         if row is None:
-            raise ValueError(f"experiment {experiment_id} not found")
+            raise ValueError("experiment not found")
         config = row[7]
         inputs = ExperimentInput(
             symbol=row[0],

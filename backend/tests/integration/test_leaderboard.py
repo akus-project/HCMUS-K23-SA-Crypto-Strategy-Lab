@@ -18,9 +18,18 @@ from lab.backtest.experiments import ExperimentInput, ExperimentRepository
 from lab.leaderboard.persistence import LeaderboardRepository
 from lab.leaderboard.ranking import LeaderboardScore
 from lab.leaderboard.shadow import ShadowProjector, ShadowReader
+from lab.search.queue import PostgresJobQueue
 from lab.search.result_events import advance_context
 from lab.strategy import StrategyDefinition, create_default_registry
 from lab.strategy.persistence import StrategyDefinitionRepository
+
+pytestmark = pytest.mark.no_auto_auth
+
+
+@pytest.fixture(autouse=True)
+def legacy_demo(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LAB_AUTH_MODE", "trusted-demo")
+    monkeypatch.setattr(app.state, "trusted_demo_launcher", True, raising=False)
 
 
 async def seed_context(*, refresh: bool = True) -> tuple[datetime, datetime, UUID, UUID]:
@@ -182,8 +191,8 @@ async def test_oversized_context_reports_error_without_starving_other_contexts()
             other,
         )
         assert await healthy.fetchone() == (1, None)
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 1234))
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         reported = await client.get(
             "/api/leaderboard/shadow",
             params={
@@ -203,7 +212,11 @@ async def test_unknown_event_version_preserves_visible_rows_until_rebuild() -> N
     start, end, first, second = await seed_context()
     context = ("BTCUSDT", "1m", start, end)
     event_id = uuid4()
+    run_id = uuid4()
     async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        await PostgresJobQueue(conn).create_run(
+            run_id=run_id, seed=17, inputs={}, limits={"max_candidates": 1}
+        )
         await advance_context(conn, context)
         await conn.execute(
             """
@@ -213,7 +226,7 @@ async def test_unknown_event_version_preserves_visible_rows_until_rebuild() -> N
                 source_revision, occurred_at
             ) VALUES (%s, 'ResultCommitted', 99, %s, 0, %s, %s, %s, %s, %s, 1, now())
             """,
-            (event_id, uuid4(), first, *context),
+            (event_id, run_id, first, *context),
         )
         projector = ShadowProjector(conn)
         for _ in range(30):
@@ -383,8 +396,8 @@ async def test_staged_api_reports_lag_and_rebuild_without_cutting_over_visible_r
     }
     async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
         await advance_context(conn, context)
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 1234))
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         stale = await client.get("/api/leaderboard/shadow", params=params)
         legacy = await client.get("/api/leaderboard", params=params)
     assert stale.status_code == 200
@@ -405,7 +418,7 @@ async def test_staged_api_reports_lag_and_rebuild_without_cutting_over_visible_r
                 break
         else:
             pytest.fail("staged API context not projected")
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         caught_up = await client.get("/api/leaderboard/shadow", params=params)
         readable = await client.get(f"/api/experiments/{first}")
     assert caught_up.status_code == 200
@@ -427,7 +440,7 @@ async def test_staged_api_reports_lag_and_rebuild_without_cutting_over_visible_r
             )
             await advance_context(conn, context)
             await LeaderboardRepository(conn).refresh_context(*context)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         lagged = await client.get("/api/leaderboard/shadow", params=params)
         still_visible = await client.get("/api/leaderboard", params=params)
         persisted = await client.get(f"/api/experiments/{new_experiment}")
@@ -524,8 +537,8 @@ async def test_staged_comparison_reads_one_snapshot_during_a_concurrent_commit(
         return result
 
     monkeypatch.setattr(ShadowReader, "status", commit_between_reads)
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 1234))
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         response = await client.get(
             "/api/leaderboard/shadow",
             params={
@@ -571,8 +584,8 @@ async def test_leaderboard_materializes_context_ranks_and_recomputes_score() -> 
         )
         assert (await stored.fetchone())[0] == pytest.approx(80)
 
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 1234))
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         response = await client.get(
             "/api/leaderboard",
             params={
@@ -641,8 +654,8 @@ async def test_concurrent_refreshes_publish_one_ranking_for_a_new_context() -> N
 @pytest.mark.asyncio
 async def test_leaderboard_api_sorts_and_returns_traceability() -> None:
     start, end, _, _ = await seed_context()
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 1234))
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         response = await client.get(
             "/api/leaderboard",
             params={
@@ -735,8 +748,8 @@ async def test_leaderboard_api_default_top_k_drawdown_sort_and_null_exclusion() 
         )
         await LeaderboardRepository(connection).refresh_context("BTCUSDT", "1m", start, end)
 
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 1234))
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         default_view = await client.get(
             "/api/leaderboard",
             params={

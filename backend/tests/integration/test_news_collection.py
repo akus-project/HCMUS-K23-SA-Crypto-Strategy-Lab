@@ -11,6 +11,7 @@ import pytest
 from psycopg import AsyncConnection
 from test_trace_api import create_experiment
 
+from conftest import LIVE_SYNTHETIC_OWNER
 from lab.backtest.experiments import ExperimentRepository
 from lab.news import (
     NewsCollectionResult,
@@ -84,9 +85,11 @@ async def test_news_repository_persists_deduplicates_and_filters() -> None:
 
 @pytest.mark.asyncio
 async def test_provider_outage_does_not_block_charts_or_backtests() -> None:
-    experiment_id, _ = await create_experiment()
+    experiment_id, _ = await create_experiment(owner_id=LIVE_SYNTHETIC_OWNER)
     async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
-        inputs, _, _ = await ExperimentRepository(connection).get(experiment_id)
+        inputs, _, _ = await ExperimentRepository(connection).get(
+            experiment_id, owner_id=LIVE_SYNTHETIC_OWNER
+        )
 
     entered, release = asyncio.Event(), asyncio.Event()
 

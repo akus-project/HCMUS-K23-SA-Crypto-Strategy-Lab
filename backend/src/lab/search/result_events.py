@@ -46,14 +46,21 @@ class ResultEventRepository:
     ) -> int:
         """Must be called after an accepted experiment insert in the fenced transaction."""
         revision = await advance_context(self._connection, context)
-        await self._connection.execute(
+        cursor = await self._connection.execute(
             """
             INSERT INTO result_outbox (
                 event_id, event_type, schema_version, run_id, candidate_index,
                 experiment_id, symbol, timeframe, dataset_start, dataset_end,
-                source_revision, occurred_at
-            ) VALUES (%s, 'ResultCommitted', 1, %s, %s, %s, %s, %s, %s, %s, %s, now())
+                source_revision, occurred_at, owner_id
+            )
+            SELECT %s, 'ResultCommitted', 1, r.id, %s, e.id,
+                   %s, %s, %s, %s, %s, now(), r.owner_id
+            FROM search_runs AS r
+            JOIN experiments AS e ON e.id = %s AND e.owner_id = r.owner_id
+            WHERE r.id = %s
             """,
-            (uuid4(), run_id, candidate_index, experiment_id, *context, revision),
+            (uuid4(), candidate_index, *context, revision, experiment_id, run_id),
         )
+        if cursor.rowcount != 1:
+            raise ValueError("result owner ancestry is missing or mismatched")
         return revision
