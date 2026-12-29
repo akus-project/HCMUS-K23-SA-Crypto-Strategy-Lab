@@ -277,7 +277,7 @@ async def test_verified_loopback_demo_retains_legacy_definition_read(
         uuid4(),
         1,
         "moving_average",
-        f"quarantined-{uuid4()}",
+        f"000-recovery-quarantined-{uuid4()}",
         "technical",
         {"fast_window": 1, "slow_window": 2},
         {"type": "object"},
