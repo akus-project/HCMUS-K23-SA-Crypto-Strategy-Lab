@@ -9,6 +9,7 @@ import pytest
 from lab.backtest import engine
 from lab.backtest.evaluation import evaluate
 from lab.backtest.experiments import ENGINE_VERSION, dataset_hash
+from lab.backtest.indicators import indicator_snapshots
 from lab.market.models import Candle
 from lab.strategy.builtins import (
     BollingerBandsStrategy,
@@ -17,7 +18,7 @@ from lab.strategy.builtins import (
     SupportResistanceStrategy,
 )
 from lab.strategy.composite import CompositeStrategy, MajorityPolicy, WeightedPolicy
-from lab.strategy.domain import Signal, StrategyContext
+from lab.strategy.domain import MarketCandle, Signal, StrategyContext
 
 
 class PulseStrategy:
@@ -156,3 +157,103 @@ def test_future_bar_changes_do_not_change_prior_decisions(monkeypatch):
         )
     count = len(candles) - 1
     assert observations[:count] == observations[count:]
+
+
+@pytest.mark.parametrize(
+    ("strategy", "prices", "expected"),
+    [
+        (
+            MovingAverageStrategy(2, 3),
+            (10, 10, 10, 13, 13, 8),
+            (Signal.HOLD, Signal.HOLD, Signal.HOLD, Signal.BUY, Signal.BUY, Signal.SELL),
+        ),
+        (
+            RsiStrategy(2, 25, 75),
+            (10, 10, 10, 12, 8, 12, 8, 8),
+            (
+                Signal.HOLD,
+                Signal.HOLD,
+                Signal.HOLD,
+                Signal.SELL,
+                Signal.HOLD,
+                Signal.HOLD,
+                Signal.HOLD,
+                Signal.BUY,
+            ),
+        ),
+        (
+            BollingerBandsStrategy(3, 1),
+            (10, 10, 10, 20, 10, 2),
+            (Signal.HOLD, Signal.HOLD, Signal.HOLD, Signal.SELL, Signal.HOLD, Signal.BUY),
+        ),
+        (
+            BollingerBandsStrategy(2, 1),
+            (10, 12),
+            (Signal.HOLD, Signal.SELL),
+        ),
+        (
+            BollingerBandsStrategy(2, 1),
+            (12, 10),
+            (Signal.HOLD, Signal.BUY),
+        ),
+        (
+            SupportResistanceStrategy(2),
+            (10, 10, 12, 12, 7),
+            (Signal.HOLD, Signal.HOLD, Signal.BUY, Signal.HOLD, Signal.SELL),
+        ),
+        (
+            SupportResistanceStrategy(2),
+            (10, 10, 11),
+            (Signal.HOLD, Signal.HOLD, Signal.HOLD),
+        ),
+        (
+            RsiStrategy(2, 25, 75),
+            (10, 13, 12),
+            (Signal.HOLD, Signal.HOLD, Signal.SELL),
+        ),
+        (
+            RsiStrategy(2, 25, 75),
+            (10, 11, 8),
+            (Signal.HOLD, Signal.HOLD, Signal.BUY),
+        ),
+    ],
+    ids=[
+        "ma-flat-gap",
+        "rsi-flat-gap",
+        "bands-flat-breakout",
+        "bands-upper-equality",
+        "bands-lower-equality",
+        "support-breakout-gap",
+        "support-equality",
+        "rsi-overbought-equality",
+        "rsi-oversold-equality",
+    ],
+)
+def test_independent_prefix_goldens_match_direct_and_cached_indicators(
+    strategy, prices: tuple[int, ...], expected: tuple[Signal, ...]
+) -> None:
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    candles = [
+        Candle(
+            "BTCUSDT",
+            "1m",
+            start + timedelta(minutes=index),
+            Decimal(price),
+            Decimal(price + 1),
+            Decimal(price - 1),
+            Decimal(price),
+            None,
+            True,
+        )
+        for index, price in enumerate(prices)
+    ]
+    snapshots = indicator_snapshots(candles, strategy)
+    for length, signal in enumerate(expected, 1):
+        prefix = tuple(
+            MarketCandle(float(candle.high), float(candle.low), float(candle.close))
+            for candle in candles[:length]
+        )
+        direct = StrategyContext("BTCUSDT", "1m", prefix)
+        cached = StrategyContext("BTCUSDT", "1m", prefix, indicators=snapshots[length - 1])
+        assert strategy.analyze(direct) is signal, (length, "direct")
+        assert strategy.analyze(cached) is signal, (length, "cached")

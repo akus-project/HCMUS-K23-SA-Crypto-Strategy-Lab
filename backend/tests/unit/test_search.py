@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 
+from lab.backtest.evaluation import Metrics
 from lab.strategy import StrategyDefinition, create_default_registry
 
 
@@ -40,6 +41,10 @@ def test_random_candidates_are_seeded_unique_and_composite_only() -> None:
     first = list(first_generator.generate())
     second = list(second_generator.generate())
     assert first == second
+    indexed = [first_generator.at(index) for index in range(len(first))]
+    assert indexed == first
+    assert len(set(indexed)) == len(indexed)
+    assert first_generator.at(len(first)) is None
     assert first_generator.seed == 17
     assert len(first) == 11
     assert len({candidate.members for candidate in first}) == len(first)
@@ -52,6 +57,23 @@ def test_random_candidates_are_seeded_unique_and_composite_only() -> None:
     assert len(different_seed) == len(first)
     assert set(different_seed) == set(first)
     assert different_seed != first
+
+
+def test_total_return_can_improve_while_composite_score_declines() -> None:
+    from lab.leaderboard.ranking import score_metrics
+    from lab.search.bounds import SearchLimits, SearchProgress
+
+    candidate_a = Metrics(0.2, 200, 0.6, 0.1, 3, 2, 1)
+    candidate_b = Metrics(0.3, 300, 0.2, 0.5, 3, 2, 1)
+    progress = SearchProgress(SearchLimits(max_no_improvement=1))
+
+    assert score_metrics(candidate_a) == pytest.approx(66)
+    assert score_metrics(candidate_b) == pytest.approx(36.5)
+    assert score_metrics(candidate_b) < score_metrics(candidate_a)
+    assert progress.observe(candidate_a.total_return, elapsed_seconds=1) is None
+    assert progress.observe(candidate_b.total_return, elapsed_seconds=2) is None
+    assert progress.best == pytest.approx(0.3)
+    assert progress.no_improvement == 0
 
 
 def test_indexed_candidate_lookup_does_not_replay_prior_candidates(
@@ -100,6 +122,8 @@ def test_duplicate_definitions_are_not_retested_and_single_strategy_rejects() ->
     conflicted = replace(definitions[0], parameters={"fast_window": 2, "slow_window": 3})
     with pytest.raises(ValueError, match="conflicting"):
         RandomCandidateGenerator([definitions[0], conflicted, definitions[1]], registry, seed=5)
+    with pytest.raises(ValueError, match="seed"):
+        RandomCandidateGenerator(definitions[:2], registry, seed=True)
     with pytest.raises(ValueError, match="registered"):
         RandomCandidateGenerator(
             [definitions[0], StrategyDefinition(uuid4(), 1, "unknown", "unknown", "test", {}, {})],

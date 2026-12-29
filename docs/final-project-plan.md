@@ -1,5 +1,7 @@
 # Crypto Strategy Lab | Plan for a 100-point defense
 
+**Current release status (27 December 2026):** The following plan preserves its dated 23 December diagnostic and proposed delivery order; its opening “first fix” and P0 descriptions are historical, not a statement that the packaged web app remains broken. For current runtime/evidence boundaries and the eight §40 answers, use the [release evidence map](architecture/defense-evidence.md), [recorded-source benchmarks](operations/pre-v2-benchmark.md), and linked issue checklists. The #64 independent clean-setup/full-defense rehearsal is still pending; no grade or general capacity is asserted.
+
 **First fix the packaged web app.** A reviewer following the Docker setup can open the dashboard and still be unable to create a strategy or start a search. Next, prove a complete run from a fresh database, connect real sentiment inference, and rehearse the architecture changes and failure scenarios the lecturer can request.
 
 **Planning baseline, 23 December 2026.** Local HEAD and fetched `origin/main` both point to [16f239c](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/commit/16f239cfdd3e6706b7628dfd84d9d7f37985b9ed). The earlier 30/100 estimate covered scaffold commit `7690f9f` and is obsolete. The current implementation includes all four technical strategies, composite logic, historical simulation, evaluation, durable search, rankings, charts and stored news reads. The bootstrap change is archived. The [current specifications](../openspec/specs/) and [architecture decisions](architecture/adr/README.md) govern follow-up work.
@@ -116,6 +118,34 @@ Use the existing [unit](../backend/tests/unit/) and [PostgreSQL integration](../
 
 **Replay acceptance.** Record symbol, timeframe, UTC bounds, dataset hash, strategy IDs and versions, parameters, combination policy, capital, costs, seed, engine version, packaged source revision and Git SHA. The [source revision](../backend/src/lab/backtest/experiments.py) hashes package files and differs from a Git commit identifier. Preserve both. Compare ordered trades and all seven metrics on replay, excluding new run IDs and wall-clock metadata. Change one candle in a disposable copy. Expect a different hash for a new experiment and `dataset_changed` for a resumed run pinned to the old input. Preserve the original record.
 
+### Issue #64 P1.1–P1.4 baseline evidence
+
+The Task 4 tests were run in the `csl64baseline` disposable PostgreSQL Compose project on the Linux Docker engine. The source base was `f763795ccd0e8fbb2435b6e3f3c1b1affa7f907e`; Task 4 test edits were still in the worktree, so this is not a release revision. Product code, schema, API, dependencies and UI were unchanged.
+
+Finite-search coverage pins the `max_candidates`, `max_duration` and `no_improvement` stop reasons, rejects a boolean seed and insufficient eligible definitions, and checks that seeded index lookup matches the unique ordered 11-candidate generation. Domain candidate failures remain recorded without stopping later work.
+
+The persisted score-divergence fixture uses candidate A with total return 0.20, win rate 0.60 and drawdown 0.10, giving composite score `100 × (0.60 × 0.5 + 0.60 × 0.2 + 0.80 × 0.3) = 66`. Candidate B has higher total return 0.30, but win rate 0.20 and drawdown 0.50, giving `100 × (0.65 × 0.5 + 0.20 × 0.2 + 0 × 0.3) = 36.5`. PostgreSQL-backed assertions show search `best_score` is 0.30, while the leaderboard orders A before B with scores 66 and 36.5. This preserves total return as the search stop objective; it does not redefine the leaderboard formula.
+
+The replay fixture submits seed 17 and a three-candidate limit over eight final BTCUSDT 1m candles with closes 100, 110, 120, 110, 100, 110, 120 and 110. The real search step and candidate orchestration persist one composite experiment. After reconnect, the test compares pinned inputs, strategy versions, ordered trade sides/times/reasons, trade numerics and all seven metrics. Trade and floating metric comparisons use `1e-12` relative and absolute tolerances; counts, identities, timestamps, ordering and reasons are exact. Replaying the unchanged candles agrees. Raising the first candle close by 1 changes the dataset hash; resuming fails with `dataset_changed`, creates no second experiment, and leaves the first experiment snapshot unchanged.
+
+Local verification on the Task 4 worktree:
+
+| Gate | Result |
+|---|---|
+| `gmake spec` | Passed: 8 specs and 16 changes validated. |
+| `gmake lint` | Backend Ruff, formatting and import-contract checks passed; the aggregate gate failed in web Vitest (121 passed, 3 failed). |
+| `gmake typecheck` | Passed. |
+| `gmake security` | Passed: zero HIGH/CRITICAL vulnerability findings; Trivy showed `-` in the secrets column for both lockfiles. |
+| `gmake unit` | Passed: 262 tests. |
+| `gmake integration` | Blocked before the integration command by the web-image build dependency. A direct PostgreSQL-backed run excluding the unavailable web smoke test reported 106 passed, 3 skipped, 1 deselected and 2 failed. `test_trace_child_database_stall_fails_readiness_while_liveness_stays_up` failed again alone (1 failed); `test_worker_publishes_complete_immutable_trace_pages` passed alone (1 passed). |
+| `gmake build` | Failed in web Vitest: 7 failed, 117 passed of 124. Failures were two App timeouts, a missing `Historical` assertion, a server response-bound assertion, and Backtest, ChartPanel trace and Discovery timeouts. |
+| `gmake web` | Failed in web Vitest: 6 failed, 118 passed of 124. Failures were an App timeout, a missing `Historical` assertion, a server write-bound assertion, and Backtest, Discovery and News timeouts. |
+| `gmake docs` | Passed: local Markdown links validated in 180 files. |
+
+At the time these local results were recorded, no GitHub Actions run or URL existed because no PR had been opened. Record the PR run and its result in the issue after CI is triggered. The issue and OpenSpec checklists remain unchecked until required Actions checks pass.
+
+The latest local `gmake lint` run failed on `src/App.test.tsx` (stored-trade navigation and selected-trace page loading each timed out at 5 seconds) and `src/server.test.mjs` (`bounds a REST response when the API stalls after its headers`: 8,418 ms against a 7,000 ms bound). An earlier `gmake typecheck` passed; a repeat in this session was interrupted before completion. The three integration skips were reported without individual reasons by the captured short summary; one separate web smoke test was deselected because its web service was unavailable. These failures, skips and the interrupted attempt are disclosed rather than treated as passing evidence.
+
 ## P1.2 · Answer the eight architecture questions with evidence
 
 Use the following table as the oral-defense index for §40. For every substitution, keep the original implementation available, record the changed files and run the same downstream regression suite. A reviewer should be able to see where each change stops.
@@ -144,9 +174,103 @@ Use disposable data for fault injection. Start from [search semantics](../opensp
 | Lose PostgreSQL, then restore it | Readiness reports failure, liveness reflects process state, and recovery restores access to committed experiments. Restore a backup into an isolated database and replay a known result. |
 | Lose the model or news provider | Show the bounded failure alongside continuing market updates, successful technical evaluation and an accurate News unavailable or unclassified state. |
 
+### Issue #64 tasks 2.4–2.6 · Local reliability evidence
+
+These checks ran on 2026-12-26 from Git `HEAD` `90c20411785e16f59c4362d9cd9905afb8989a8c`. At the trial, the worktree held two uncommitted test files and task-checklist bookkeeping; this evidence section was added afterward. No product code, schema, dependency, API, UI or CI behavior was changed. The PostgreSQL trial used Compose project `csl64-issue64-recovery-20261226`, a dedicated volume and network (`10.254.0.0/24`), no published ports, generated disposable credentials, an idle local market source and disabled worker news collection. It did not call Binance or touch `csl64baseline`.
+
+The PowerShell variables used by the backend commands were:
+
+```powershell
+$tmp = Join-Path $env:LOCALAPPDATA 'Temp\opencode\issue64-reliability-20261226'
+$backup = Join-Path $tmp 'issue64-postgres-before-loss.dump'
+$args = @('-p', 'csl64-issue64-recovery-20261226',
+  '--env-file', (Join-Path $tmp 'disposable-compose.env'),
+  '-f', 'docker-compose.yml',
+  '-f', (Join-Path $tmp 'no-published-ports.yml'))
+```
+
+**2.4 — durable queue recovery and fairness.** The focused command selected `test_reclaimed_candidate_cannot_commit_twice` (three outcomes), `test_candidate_retry_acknowledges_pause_and_preserves_backoff`, `test_exhausted_infrastructure_retries_fail_the_run`, `test_concurrent_dispatch_is_unique_and_round_robin` and `test_shared_dispatcher_cycles_through_trace_and_search_classes`:
+
+```text
+docker compose @args --profile tools run --rm --no-deps validator /app/.venv/bin/python -m pytest tests/integration/test_search_queue.py tests/integration/test_trace_api.py -q -p no:cacheprovider -k 'reclaimed_candidate_cannot_commit_twice or candidate_retry_acknowledges_pause_and_preserves_backoff or exhausted_infrastructure_retries_fail_the_run or concurrent_dispatch_is_unique_and_round_robin or shared_dispatcher_cycles_through_trace_and_search_classes'
+```
+
+An initial attempt at 11:54:01–11:54:29 UTC ran while this project's background worker was healthy: 6 passed and the shared-dispatcher case failed. The worker log at 11:54:31.700834 UTC showed it had claimed the test's `search_step` job (with intentionally empty limits) and advanced the shared dispatch cursor. This was an external worker racing the fixture, not a production change or a relaxed assertion. With only this isolated worker stopped at 11:55:20–11:55:22 UTC, the same command passed **7 tests, 31 deselected** at 11:55:30–11:55:55 UTC. The worker was restarted at 11:56:09 and healthy by 11:56:25, restart count 0. This matches the repository integration setup: the validator does not depend on the worker because tests drive worker lifecycle themselves.
+
+**2.5 — market-stream and client recovery.** The PostgreSQL-backed `test_live_candles.py` run passed at 11:58:07–11:58:24 UTC. Its JUnit properties recorded source close `2026-12-26T11:58:27.820289+00:00`, matching final-candle receipt `2026-12-26T11:58:27.923959+00:00`, and monotonic publication latency **0.103673 seconds** (under five seconds). The recorded-feed test observed reconnect/backfill, a duplicate source final without duplicate stored/published final keys, the expected provisional updates and a stored BTCUSDT 1m sequence of five ordered candles. It remains a recorded-source fixture, not a real Binance outage. JUnit timestamps are from the container clock; the latency uses one monotonic clock in the test process.
+
+The backend invocations were:
+
+```powershell
+docker compose @args --profile tools run --rm --no-deps validator /app/.venv/bin/python -m pytest tests/unit/test_market_websocket.py -q -p no:cacheprovider
+docker compose @args --profile tools run --rm --no-deps --volume "${tmp}\evidence:/evidence" validator /app/.venv/bin/python -m pytest tests/integration/test_live_candles.py -q -p no:cacheprovider -o junit_family=legacy --junitxml=/evidence/live-candles.xml
+```
+
+The first command passed **4 tests** at 11:57:47–11:57:59 UTC, including a blocked subscriber being closed with code 1013 while a healthy subscriber still received a final candle. The second command passed **1 test** at 11:58:07–11:58:24 UTC. The focused web command
+`npm test -- src/App.test.tsx -t 'keeps a chart stale after reconnect until its matching candle arrives|clears stale state only for the matching timeframe after reconnect'`
+passed **2 tests, 19 deselected** at 11:58:38–11:59:40 UTC. It ran in the pinned Node image
+`node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530`. Its exact invocation was:
+
+```powershell
+$repo = (Get-Location).Path.Replace('\', '/')
+docker run --rm -v "${repo}/web:/app" -w /app node:24.22.3-bookworm-slim@sha256:873f586f3794f52281bd039bf02c048a0be08fde619338f9941bad1eb6b34530 npm test -- src/App.test.tsx -t 'keeps a chart stale after reconnect until its matching candle arrives|clears stale state only for the matching timeframe after reconnect'
+```
+
+The UI checks keep stale state until a matching candle arrives and clear only the matching timeframe. `live-candles.xml` is in the approved temporary evidence directory, not the repository.
+
+**2.6 — PostgreSQL loss, restore and replay.** Before the fault, API `/healthz`, `/readyz` and `/metrics` each returned 200 and the worker was healthy with restart count 0. A custom-format `pg_dump` of `crypto_strategy_lab` began at 11:45:28.768 UTC; `pg_restore --list` validated the 52,574-byte archive, SHA-256 `D41DCC939FCDA2F4C4C301C61E59170B6C35575D1BBA1BE90497FFD651B82D23`. At 11:45:59.703–11:46:01.307 UTC, the trial dropped only the disposable application database with `DROP DATABASE crypto_strategy_lab WITH (FORCE)`; the PostgreSQL container itself remained healthy.
+
+The commands used for backup and restore were scoped to the isolated Compose project:
+
+```powershell
+docker compose @args --profile tools run --rm --no-deps --volume "${tmp}:/evidence" validator /app/.venv/bin/python /evidence/seed-and-replay.py seed
+docker compose @args --profile tools run --rm --no-deps --volume "${tmp}:/evidence" validator /app/.venv/bin/python /evidence/probe-api.py before-loss
+docker compose @args exec -T db pg_dump -U postgres -Fc -f /tmp/issue64-postgres-before-loss.dump crypto_strategy_lab
+docker cp csl64-issue64-recovery-20261226-db-1:/tmp/issue64-postgres-before-loss.dump $backup
+docker compose @args exec -T db pg_restore --list /tmp/issue64-postgres-before-loss.dump
+docker compose @args exec -T db psql -U postgres -d postgres -v ON_ERROR_STOP=1 -c 'DROP DATABASE crypto_strategy_lab WITH (FORCE)'
+docker compose @args --profile tools run --rm --no-deps --volume "${tmp}:/evidence" validator /app/.venv/bin/python /evidence/probe-api.py database-lost
+docker cp $backup csl64-issue64-recovery-20261226-db-1:/tmp/issue64-postgres-before-loss.dump
+docker compose @args exec -T db pg_restore -U postgres --create --dbname=postgres --exit-on-error /tmp/issue64-postgres-before-loss.dump
+docker compose @args --profile tools run --rm --no-deps --volume "${tmp}:/evidence" validator /app/.venv/bin/python /evidence/probe-api.py restored
+docker compose @args exec -T worker python -m lab.worker --check
+docker compose @args --profile tools run --rm --no-deps --volume "${tmp}:/evidence" validator /app/.venv/bin/python /evidence/seed-and-replay.py replay e263ccbe-db39-4b8a-b115-49796e414142
+```
+
+At the outage probe (11:46:14 UTC), `/healthz` remained 200, `/readyz` returned 503 `not_ready`, and `/metrics` returned 503. The worker entered `starting` with restart count 1 by 11:46:10.611, then was `restarting`/`unhealthy` with count 8 at 11:47:05.608. Its structured logs showed the expected `FATAL: database "crypto_strategy_lab" does not exist` connection failures. The API emitted query-free `request_complete` logs with request IDs `issue64-before-loss-*`, `issue64-database-lost-*` and `issue64-restored-*`, matching the 200/503 transitions.
+
+The backup was restored with `pg_restore --create --dbname=postgres --exit-on-error` from 11:47:22.330–11:47:25.606 UTC. The restored experiment count was 1. The API returned 200 for liveness, readiness and metrics after restore. The worker reached healthy at 11:48:04 UTC, with restart count 9; `python -m lab.worker --check` passed at 11:48:39–11:48:49 UTC. A later full `/metrics` capture at 12:00:07 UTC showed zero queued/running/succeeded/failed jobs, ready-job age, attempts, candidate failures and infrastructure failures for all three classes (`search_step`, `candidate_evaluation`, `trace_build`). Queue metrics were unavailable during the outage because `/metrics` correctly returned 503.
+
+The replay target was experiment `e263ccbe-db39-4b8a-b115-49796e414142`: BTCUSDT 1m, 2026-12-01 00:00–00:04 UTC, dataset hash `4f8b32b05120406c8d2fc2e1d7a4346c563c553b671b1b1b07334810fc672a07`, strategy version 1 with `fast_window=1` and `slow_window=2`, seed 17, engine version 1 and packaged source revision `59d9b3c8636db3d2e90a8e31b13e2b322e40e8a41e509968a1e78477f410ac6f`. The replay at 11:48:58–11:49:09 UTC matched both ordered trades and all stored metrics: two trades and total return `-0.33333333333333337`.
+
+Evidence hashes: `backend/tests/integration/test_live_candles.py` SHA-256 `C8609EA36ED0ABE1488C789EC1F6CC11599085F705BFEB4AB8CA92410C6AE123`; `backend/tests/unit/test_market_websocket.py` SHA-256 `A74C8D5CA94A85ABBCC0C5C584CAB1DAD3F59619C4D127B2D87CD4D02EC34B07`; JUnit `live-candles.xml` SHA-256 `551DB8CAA01CEFC5374A0063FA4D049F61DEDA3F68F05828DE5A953CCD2D37F0`. The temporary replay and health-probe scripts were `seed-and-replay.py` SHA-256 `8E30012B006D89A26ADD2559B50CF9151DD2E1F98A367F4908EBEDAB105B1D60` and `probe-api.py` SHA-256 `92DE0CCE4B6BBF9C979F42D36C588037A4301B9094876C94B29BF6E0B60DCC56`; both and the backup remain under the approved temp directory, not in the repository.
+
+Final sequential confirmation at 12:11–12:14 UTC repeated the task 2.4 selection (**7 passed, 31 deselected**), WebSocket unit tests (**4 passed**), live-candle integration (**1 passed**) and stale-state web tests (**2 passed, 19 deselected**). Focused Ruff lint/format checks passed. The final Markdown link check validated 180 files at 12:15:33–12:15:59 UTC, and `openspec validate "verify-research-release" --type change` reported the change valid. These local checks do not satisfy the Actions gates.
+
+The local full integration target used `docker compose @args --profile tools run --rm validator /app/.venv/bin/python -m pytest tests/integration -q -p no:cacheprovider` and was attempted at 12:01:51 UTC, but Compose failed while building the validator's required web service before pytest started. Its web Vitest build reported **119 passed and 5 failed** (four files: App, Backtest, Discovery and server); the failures were timeouts and the server's 7-second bound. The focused stale-state web tests above passed. This was not a passing local integration gate; tasks 2.4–2.6 were subsequently verified by [Analyze Code run 51963288569](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/actions/runs/51963288569) at `9b6dfb04be371682eba93d506787a2894000f48e` and checked in both trackers.
+
 ### Measurement protocol
 
 These are proposed experiments. Only limits already stated in the specifications count as existing performance commitments.
+
+The [PRE-V2 issue #64 evidence](operations/pre-v2-benchmark.md) records
+packaged queue evaluations, fresh logical database starts, bounded
+1,000-candidate repetitions, resource samples, increasing-range
+fresh-process trace parity and a browser-visible chart. The historical
+input is pinned official Binance 5m data on the original pre-V2
+images. All three original one-worker dual-run 1,000-candidate
+attempts missed their 1,350-second deadline and remain censored;
+three additional fresh-stack one-worker trials completed under
+a justified 2,100-second bound. The sealed three-worker dual-run
+counterparts completed under 1,350 seconds. Six new small-workload
+search trials include 18 browser chart interactions during durable
+search, each within its 10-second observation deadline. This does
+**not** establish exact per-query PostgreSQL waits, a general scaling
+speedup, exchange-close final-candle timing, or recorded final-candle
+latency under the 1,440-candle historical standalone load. The separate
+recorded synthetic 1m source measures append-to-WebSocket receipt
+with a 120-candle standalone backtest. Task completion still requires
+the named exact-head Actions checks; none of this is V2 evidence.
 
 1. Use an identical image, dataset, candidate list, CPU and memory budget for each comparison. Record versions, machine, database state and warm-up. Run each scenario at least three times, keeping raw samples and failed attempts. Compare the median throughput and report p95 latency with sample counts.
 2. Start with 11 real candidates. Expand to 100 and 1,000 only with enough distinct versions. For four independent strategy IDs with `v` versions each, the eligible space is `(v + 1)^4 − 1 − 4v`. Three versions each give 243 possibilities and five give 1,275. Use valid distinct parameters. Separate a generator-only 10,000-item stress test from runs that actually simulate, evaluate, store and rank every candidate.

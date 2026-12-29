@@ -110,6 +110,7 @@ async def serve_api() -> AsyncIterator[str]:
 async def test_live_stream_backfills_and_broadcasts_each_final_once(
     replay_start: datetime,
     monkeypatch: pytest.MonkeyPatch,
+    record_property,
 ) -> None:
     source = RecordedMarketSource(replay_start)
     monkeypatch.setattr("lab.api.BinanceMarketSource", lambda _client: source)
@@ -145,12 +146,30 @@ async def test_live_stream_backfills_and_broadcasts_each_final_once(
         source.incoming.put_nowait(candle(replay_start, "ETHUSDT", 2))
         await source.eth_recovery.wait()
 
+        source_close_at = datetime.now(UTC)
         source_close = monotonic()
         source.incoming.put_nowait(candle(replay_start, "BTCUSDT", 4))
         source.incoming.put_nowait(candle(replay_start, "BTCUSDT", 4))
         source.incoming.put_nowait(candle(replay_start, "BTCUSDT", 5, final=False))
-        btc = [json.loads(await stream.recv())["candle"] for _ in range(10)]
-        assert monotonic() - source_close < 5
+        btc = []
+        final_received_at = None
+        final_latency = None
+        final_open_time = (replay_start + timedelta(minutes=4)).isoformat()
+        for _ in range(10):
+            item = json.loads(await stream.recv())["candle"]
+            btc.append(item)
+            if (
+                item["timeframe"] == "1m"
+                and item["open_time"] == final_open_time
+                and item["is_final"]
+            ):
+                final_received_at = datetime.now(UTC)
+                final_latency = monotonic() - source_close
+        assert final_received_at is not None
+        assert final_latency is not None and final_latency < 5
+        record_property("recorded_source_close_utc", source_close_at.isoformat())
+        record_property("final_candle_client_receipt_utc", final_received_at.isoformat())
+        record_property("final_candle_client_latency_seconds", f"{final_latency:.6f}")
         assert [(row["timeframe"], row["is_final"]) for row in btc[6:10]] == [
             ("1m", True),
             ("5m", True),

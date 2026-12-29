@@ -133,6 +133,16 @@ async def test_experiment_api_replays_persisted_strategy_and_candles() -> None:
         "slippage_bps": 1,
         "seed": 13,
     }
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
+        source = await connection.execute(
+            """
+            SELECT source_revision FROM context_revisions
+            WHERE symbol = %s AND timeframe = %s AND dataset_start = %s AND dataset_end = %s
+            """,
+            ("BTCUSDT", "1m", history[0].open_time, history[-1].open_time),
+        )
+        previous = await source.fetchone()
+        before = previous[0] if previous else 0
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         first = await client.post("/api/experiments", json=payload)
@@ -154,6 +164,15 @@ async def test_experiment_api_replays_persisted_strategy_and_candles() -> None:
     assert trades.status_code == 200
     assert len(trades.json()) > 0
     assert missing.status_code == 400
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
+        revision = await connection.execute(
+            """
+            SELECT source_revision FROM context_revisions
+            WHERE symbol = %s AND timeframe = %s AND dataset_start = %s AND dataset_end = %s
+            """,
+            ("BTCUSDT", "1m", history[0].open_time, history[-1].open_time),
+        )
+        assert (await revision.fetchone())[0] == before + 2
     with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
         assert (
             connection.execute(

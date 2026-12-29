@@ -1,10 +1,10 @@
 # Crypto Strategy Lab
 
-Crypto Strategy Lab is a proposed single-user research dashboard for live crypto charts, strategy composition, historical backtests, search, rankings, and news sentiment. The project evaluates software architecture; it does not execute real trades.
+Crypto Strategy Lab is a single-user research dashboard for live crypto charts, strategy composition, historical backtests, search, rankings, and news sentiment. The project evaluates software architecture; it does not execute real trades.
 
 Start with the [product and architecture documentation hub](docs/README.md). It links the diagrams, approved UI, OpenSpec requirements, and architectural decisions in reading order.
 
-**Status:** The core MVP (`bootstrap-crypto-strategy-lab`) is implemented and archived: Python/FastAPI API and worker, PostgreSQL with Alembic migrations and least-privilege roles, seven CI quality gates, live Binance ingestion, backtesting, bounded random search, leaderboard, stored news/sentiment, and the Coinbase-styled Light/Dark UI (Realtime four-chart view, Discovery Build & run workbench, leaderboard, runs in range, standalone Backtest view, and News, built with Tailwind CSS v4, shadcn/ui, and Lucide icons). Remaining work focuses on live Azure AKS deployment verification and approved deferrals (runtime FinBERT inference packaging).
+**Status:** The core MVP (`bootstrap-crypto-strategy-lab`) is implemented and archived: Python/FastAPI API and worker, PostgreSQL with Alembic migrations and least-privilege roles, seven CI quality gates, live Binance ingestion, backtesting, bounded random search, leaderboard, stored news/sentiment, and the Coinbase-styled Light/Dark UI (Realtime four-chart view, Discovery Build & run workbench, leaderboard, runs in range, standalone Backtest view, and News, built with Tailwind CSS v4, shadcn/ui, and Lucide icons). Local recorded-source [verification and limits](docs/operations/pre-v2-benchmark.md) are not a production capacity or exchange-close latency claim. See the [eight-question evidence map](docs/architecture/defense-evidence.md) for observed, simulated, and deferred claims. Azure deployment verification, accepted real local-model inference, and the independent full-defense rehearsal remain outstanding; the [V2 architecture](docs/architecture/refinement-proposal.md) is proposed, not deployed.
 
 ## Developer setup
 

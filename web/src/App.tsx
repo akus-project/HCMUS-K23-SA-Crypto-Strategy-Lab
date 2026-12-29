@@ -18,6 +18,7 @@ import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { Separator } from "./components/ui/separator";
 import { useTheme } from "./lib/theme";
+import { researchFetch as fetch } from "./syntheticAuth";
 import {
   DEFAULT_CHART_CONTEXTS,
   isSupportedSymbol,

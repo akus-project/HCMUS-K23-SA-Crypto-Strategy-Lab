@@ -41,3 +41,15 @@ flowchart LR
 </details>
 
 The dashboard also sends REST commands through the API (see [logical view](logical-view.md)); arrows to the dashboard here focus on result delivery. The worker writes to PostgreSQL through context-owned adapters. `NOTIFY` is not the authoritative record. Inference must have a separate capacity bound from backtests. Dataset hashes, strategy versions, parameters, fees, seed, engine version and code revision make experiment inputs traceable. The missing point-in-time sentiment identity is an open design issue. [Market](../../openspec/specs/market-data/spec.md), [backtest](../../openspec/specs/backtesting/spec.md), [news](../../openspec/specs/news-sentiment/spec.md).
+
+**Target V2.8 flow; original diagram remains the local-demo flow:**
+
+```text
+OIDC issuer → browser PKCE → JWT access token (memory only) → API validation → internal principal
+principal + canonical command + idempotency key → PG admission/receipt + run/job (one transaction)
+PG fenced job → worker (persisted owner, no user JWT) → experiment/trades/progress/outbox (one transaction)
+committed experiment owner → owner/context revision → shadow or #80 projector → private rank
+private rank / job change → owner-filtered WS hint → authorized REST refetch
+```
+
+No identity, email, article body, token or user result is sent in a public candle event or Redis stream pointer. Failed admission emits no job; duplicate deliveries cannot create a new owner or reassign a result. Existing synchronous visible ranking is still authoritative until a separate tested single-writer cutover. [Security target](security-v2-8.md), [#79 evidence](refinement-verification.md).

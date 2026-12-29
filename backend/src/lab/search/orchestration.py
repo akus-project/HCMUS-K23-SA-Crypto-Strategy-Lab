@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Mapping
 from concurrent.futures import Executor
 from dataclasses import asdict
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from math import isfinite
 from typing import cast
 from uuid import NAMESPACE_URL, UUID, uuid5
@@ -15,7 +16,7 @@ import psycopg
 from psycopg import AsyncConnection
 from starlette.concurrency import run_in_threadpool
 
-from lab.backtest.engine import Simulation, simulate
+from lab.backtest.engine import Simulation, Trade, simulate
 from lab.backtest.evaluation import Metrics, evaluate
 from lab.backtest.experiments import (
     ENGINE_VERSION,
@@ -30,7 +31,9 @@ from lab.market.models import Candle
 from lab.market.persistence import CandleRepository
 from lab.search.bounds import SearchLimits, SearchProgress
 from lab.search.queue import Job, PostgresJobQueue
-from lab.search.random import Candidate, RandomCandidateGenerator
+from lab.search.random import Candidate
+from lab.search.registry import CandidateSourceRegistry, create_default_candidate_registry
+from lab.search.result_events import ResultEventRepository
 from lab.strategy.composite import CompositeStrategy, MajorityPolicy
 from lab.strategy.definitions import StrategyDefinition
 from lab.strategy.domain import Strategy
@@ -51,7 +54,29 @@ def candidate_at(
 ) -> Candidate | None:
     if index < 0:
         raise ValueError("candidate index must be nonnegative")
-    return RandomCandidateGenerator(definitions, registry, seed=seed).at(index)
+    return (
+        create_default_candidate_registry()
+        .resolve("random_composite", "1", definitions, registry, seed=seed)
+        .at(index)
+    )
+
+
+def _resolve_run_source_identity(inputs: Mapping[str, object]) -> tuple[str, str, str | None, bool]:
+    has_algo = "algorithm_id" in inputs or "algorithm_version" in inputs
+    if not has_algo:
+        return "random_composite", "1", None, False
+    algorithm_id = inputs.get("algorithm_id")
+    algorithm_version = inputs.get("algorithm_version")
+    cursor_format = inputs.get("cursor_format")
+    if not isinstance(algorithm_id, str) or not algorithm_id.strip():
+        raise ValueError("versioned search run requires algorithm_id")
+    if not isinstance(algorithm_version, str) or not algorithm_version.strip():
+        raise ValueError("versioned search run requires algorithm_version")
+    if cursor_format is not None and (
+        not isinstance(cursor_format, str) or not cursor_format.strip()
+    ):
+        raise ValueError("cursor_format must be a non-empty string")
+    return algorithm_id, algorithm_version, cursor_format, True
 
 
 class SearchOrchestrator:
@@ -62,6 +87,7 @@ class SearchOrchestrator:
         *,
         backtest_executor: Executor | None = None,
         health: WorkerHealth | None = None,
+        candidate_registry: CandidateSourceRegistry | None = None,
     ) -> None:
         self._connection = connection
         self._queue = PostgresJobQueue(connection)
@@ -69,6 +95,7 @@ class SearchOrchestrator:
         self._backtest_executor = backtest_executor
         self._health = health
         self._code_revision = source_revision()
+        self._candidate_registry = candidate_registry or create_default_candidate_registry()
 
     async def handle_step(self, job: Job, *, worker_id: str, now: datetime | None = None) -> bool:
         if job.job_class != "search_step":
@@ -87,6 +114,11 @@ class SearchOrchestrator:
                 return await self._acknowledge_step(job, worker_id)
 
             run = await self._queue.get_run(job.run_id)
+            if run.get("parallel_window") is not None:
+                await self._accept_parallel(job.run_id, now)
+                run = await self._queue.get_run(job.run_id)
+                if run["state"] not in ("queued", "running"):
+                    return await self._acknowledge_step(job, worker_id)
             limits = cast(dict[str, object], run["limits"])
             progress = SearchProgress(
                 SearchLimits(
@@ -113,14 +145,98 @@ class SearchOrchestrator:
             inputs = cast(dict[str, object], run["inputs"])
             versions = cast(list[dict[str, object]], inputs["strategy_versions"])
             repository = StrategyDefinitionRepository(self._connection)
-            definitions = [
-                await repository.get(UUID(str(ref["strategy_id"])), cast(int, ref["version"]))
-                for ref in versions
-            ]
             index = cast(int, run["next_candidate_index"])
-            candidate = candidate_at(
-                definitions, self._registry, seed=cast(int, run["seed"]), index=index
-            )
+            try:
+                algorithm_id, algorithm_version, cursor_format, _ = _resolve_run_source_identity(
+                    inputs
+                )
+                definitions = [
+                    await repository.get(UUID(str(ref["strategy_id"])), cast(int, ref["version"]))
+                    for ref in versions
+                ]
+                source = self._candidate_registry.resolve(
+                    algorithm_id,
+                    algorithm_version,
+                    definitions,
+                    self._registry,
+                    seed=cast(int, run["seed"]),
+                    cursor_format=cursor_format,
+                )
+                if run["parallel_window"] is not None:
+                    reserved = cast(int, run["next_reserved_index"])
+                    window = cast(int, run["parallel_window"])
+                    max_candidates = cast(int | None, limits.get("max_candidates"))
+                    exhausted = False
+                    while reserved - index < window and (
+                        max_candidates is None or reserved < max_candidates
+                    ):
+                        candidate = source.at(reserved)
+                        if candidate is None:
+                            exhausted = True
+                            break
+                        await self._queue.enqueue(
+                            job.run_id,
+                            "candidate_evaluation",
+                            {
+                                "members": [
+                                    {"strategy_id": str(strategy_id), "version": version}
+                                    for strategy_id, version in candidate.members
+                                ]
+                            },
+                            candidate_index=reserved,
+                            run_after=now,
+                        )
+                        reserved += 1
+                    if exhausted and reserved == index:
+                        await self._connection.execute(
+                            """
+                            UPDATE search_runs SET state = 'completed',
+                                stop_reason = 'space_exhausted',
+                                stop_before_index = %s, completed_at = %s,
+                                current_candidate_index = NULL, active_since = NULL
+                            WHERE id = %s
+                            """,
+                            (index, now, job.run_id),
+                        )
+                        return await self._acknowledge_step(job, worker_id)
+                    await self._connection.execute(
+                        """
+                        UPDATE search_runs SET state = 'running',
+                            started_at = COALESCE(started_at, %s),
+                            active_since = COALESCE(active_since, %s),
+                            next_reserved_index = %s,
+                            current_candidate_index = %s
+                        WHERE id = %s
+                        """,
+                        (
+                            now,
+                            now,
+                            reserved,
+                            index if reserved > index else None,
+                            job.run_id,
+                        ),
+                    )
+                    return await self._acknowledge_step(job, worker_id)
+                candidate = source.at(index)
+            except ValueError as error:
+                reason = str(error)[:2000]
+                await self._connection.execute(
+                    """
+                    UPDATE search_runs SET state = 'failed', stop_reason = 'incompatible_identity',
+                        completed_at = %s, current_candidate_index = NULL, active_since = NULL
+                    WHERE id = %s AND state NOT IN ('completed', 'failed')
+                    """,
+                    (now, job.run_id),
+                )
+                await self._connection.execute(
+                    """
+                    UPDATE jobs SET state = 'failed', lock_owner = NULL, lease_expires_at = NULL,
+                        last_error = %s, completed_at = %s
+                    WHERE id = %s
+                    """,
+                    (reason, now, job.id),
+                )
+                return True
             if candidate is None:
                 await self._connection.execute(
                     """
@@ -183,6 +299,7 @@ class SearchOrchestrator:
         members = cast(list[dict[str, object]], job.payload["members"])
         timeout = asyncio.timeout_at(deadline)
         evaluation: asyncio.Future[tuple[Simulation, Metrics]] | None = None
+        compute_started: float | None = None
         try:
             async with timeout:
                 async with self._connection.transaction():
@@ -201,6 +318,7 @@ class SearchOrchestrator:
                     return await self._queue.fail_owned_job(
                         job.id, worker_id=worker_id, reason="dataset_changed"
                     )
+                compute_started = loop.time()
                 evaluation = loop.run_in_executor(
                     self._backtest_executor,
                     _evaluate_candidate,
@@ -239,50 +357,36 @@ class SearchOrchestrator:
         else:
             failure = None
 
+        if run["parallel_window"] is not None:
+            completed_at = now or datetime.now(UTC)
+            outcome: dict[str, object] = {"failure": failure}
+            if simulation is not None and metrics is not None:
+                outcome["metrics"] = asdict(metrics)
+                outcome["trades"] = [
+                    {
+                        **asdict(trade),
+                        "entry_time": trade.entry_time.isoformat(),
+                        "exit_time": trade.exit_time.isoformat(),
+                    }
+                    for trade in simulation.trades
+                ]
+            async with self._connection.transaction():
+                if not await self._queue.stage_parallel_candidate(
+                    job, worker_id=worker_id, outcome=outcome, now=completed_at
+                ):
+                    self._log_stale_compute(job, compute_started, loop.time())
+                    return False
+            async with self._connection.transaction():
+                await self._accept_parallel(job.run_id, completed_at)
+            return True
+
         async with self._connection.transaction():
             if not await self._queue.owns_lease(job.id, worker_id=worker_id, now=now):
                 return False
             experiment_id: UUID | None = None
             if metrics is not None and simulation is not None:
-                candidate_id = uuid5(
-                    NAMESPACE_URL, f"csl-search:{job.run_id}:{job.candidate_index}"
-                )
-                parameters = {"children": members, "policy": "majority"}
-                await StrategyDefinitionRepository(self._connection).add(
-                    StrategyDefinition(
-                        candidate_id,
-                        1,
-                        "composite",
-                        f"search-{job.run_id}-{job.candidate_index}",
-                        "search",
-                        parameters,
-                        {"type": "object"},
-                    )
-                )
-                experiment_input = ExperimentInput(
-                    symbol=str(inputs["symbol"]),
-                    timeframe=str(inputs["timeframe"]),
-                    dataset_start=_datetime(inputs["start"]),
-                    dataset_end=_datetime(inputs["end"]),
-                    dataset_hash=str(inputs["dataset_hash"]),
-                    strategy_definition_id=candidate_id,
-                    strategy_version=1,
-                    parameters=parameters,
-                    initial_equity=cast(float, inputs["initial_equity"]),
-                    fees_bps=cast(float, inputs["fees_bps"]),
-                    slippage_bps=cast(float, inputs["slippage_bps"]),
-                    seed=cast(int, run["seed"]),
-                    engine_version=ENGINE_VERSION,
-                    code_revision=self._code_revision,
-                )
-                experiment_id = await ExperimentRepository(self._connection).add(
-                    experiment_input, simulation, metrics
-                )
-                await LeaderboardRepository(self._connection).refresh_context(
-                    experiment_input.symbol,
-                    experiment_input.timeframe,
-                    experiment_input.dataset_start,
-                    experiment_input.dataset_end,
+                experiment_id = await self._persist_accepted_candidate(
+                    job.run_id, job.candidate_index, members, run, simulation, metrics
                 )
             completed = await self._queue.complete_candidate(
                 job.id,
@@ -307,9 +411,303 @@ class SearchOrchestrator:
             )
         return True
 
+    @staticmethod
+    def _log_stale_compute(job: Job, started: float | None, finished: float) -> None:
+        if started is not None:
+            logger.info(
+                "parallel_candidate_stale_compute",
+                extra={
+                    "job_id": str(job.id),
+                    "run_id": str(job.run_id),
+                    "stale_compute_seconds": max(0.0, finished - started),
+                },
+            )
+
+    async def _accept_parallel(self, run_id: UUID, now: datetime) -> None:
+        cursor = await self._connection.execute(
+            "SELECT id FROM search_runs WHERE id = %s FOR UPDATE", (run_id,)
+        )
+        if await cursor.fetchone() is None:
+            return
+        run = await self._queue.get_run(run_id)
+        if run["state"] not in ("running", "pause_requested"):
+            return
+        limits = cast(dict[str, object], run["limits"])
+        progress = SearchProgress(
+            SearchLimits(
+                max_candidates=cast(int | None, limits.get("max_candidates")),
+                max_duration_seconds=cast(float | None, limits.get("max_duration_seconds")),
+                max_no_improvement=cast(int | None, limits.get("max_no_improvement")),
+            )
+        )
+        progress.tested = cast(int, run["tested"])
+        progress.best = cast(float | None, run["best_score"])
+        progress.no_improvement = cast(int, run["no_improvement"])
+        index = cast(int, run["next_candidate_index"])
+        failures = cast(int, run["failure_count"])
+        duration = progress.limits.max_duration_seconds
+        active_since = cast(datetime | None, run["active_since"])
+        cutoff = cast(datetime | None, run["duration_cutoff_at"])
+        if cutoff is None and duration is not None and active_since is not None:
+            cutoff = active_since + timedelta(
+                seconds=max(0.0, duration - cast(float, run["active_seconds"]))
+            )
+        while True:
+            cursor = await self._connection.execute(
+                """
+                SELECT id, payload, outcome, evaluated_at FROM jobs
+                WHERE run_id = %s AND job_class = 'candidate_evaluation'
+                  AND candidate_index = %s AND state = 'succeeded' AND outcome IS NOT NULL
+                FOR UPDATE
+                """,
+                (run_id, index),
+            )
+            row = await cursor.fetchone()
+            if row is None:
+                break
+            job_id, payload, outcome, evaluated_at = row
+            if cutoff is not None and evaluated_at > cutoff:
+                break
+            metric_data = outcome.get("metrics")
+            experiment_id: UUID | None = None
+            score: float | None = None
+            if metric_data is not None:
+                metrics = Metrics(**metric_data)
+                score = metrics.total_return
+                trades = tuple(
+                    Trade(
+                        side=trade["side"],
+                        entry_time=_datetime(trade["entry_time"]),
+                        entry_price=trade["entry_price"],
+                        exit_time=_datetime(trade["exit_time"]),
+                        exit_price=trade["exit_price"],
+                        quantity=trade["quantity"],
+                        pnl=trade["pnl"],
+                        fees=trade["fees"],
+                        exit_reason=trade["exit_reason"],
+                    )
+                    for trade in outcome["trades"]
+                )
+                inputs = cast(dict[str, object], run["inputs"])
+                experiment_id = await self._persist_accepted_candidate(
+                    run_id,
+                    index,
+                    payload["members"],
+                    run,
+                    Simulation(trades, (), cast(float, inputs["initial_equity"])),
+                    metrics,
+                )
+            await self._connection.execute(
+                """
+                UPDATE jobs SET payload = (payload::jsonb || %s::jsonb)::json WHERE id = %s
+                """,
+                (
+                    psycopg.types.json.Json(
+                        {
+                            "outcome": {
+                                "score": score,
+                                "failure": outcome.get("failure"),
+                                "experiment_id": str(experiment_id) if experiment_id else None,
+                            }
+                        }
+                    ),
+                    job_id,
+                ),
+            )
+            if outcome.get("failure") is not None:
+                failures += 1
+            index += 1
+            reason = progress.observe(score, elapsed_seconds=_elapsed_seconds(run, evaluated_at))
+            if reason is not None:
+                break
+        reason = progress.stop_reason
+        if reason is None and cutoff is not None and now >= cutoff:
+            reason = "max_duration"
+        if reason is not None:
+            await self._connection.execute(
+                """
+                UPDATE search_runs SET state = 'completed', stop_reason = %s,
+                    stop_before_index = %s, duration_cutoff_at = %s,
+                    completed_at = %s, active_since = NULL
+                WHERE id = %s
+                """,
+                (reason, index, cutoff if reason == "max_duration" else None, now, run_id),
+            )
+            await self._connection.execute(
+                """
+                UPDATE jobs SET state = 'discarded', lock_owner = NULL,
+                    lease_expires_at = NULL, completed_at = %s
+                WHERE run_id = %s AND job_class = 'candidate_evaluation'
+                  AND candidate_index >= %s AND state IN ('queued', 'running', 'succeeded')
+                """,
+                (now, run_id, index),
+            )
+            await self._connection.execute(
+                """
+                UPDATE jobs SET state = 'succeeded', completed_at = %s
+                WHERE run_id = %s AND job_class = 'search_step' AND state = 'queued'
+                """,
+                (now, run_id),
+            )
+        await self._connection.execute(
+            """
+            UPDATE search_runs SET tested = %s, best_score = %s,
+                no_improvement = %s, failure_count = %s, next_candidate_index = %s,
+                current_candidate_index = CASE WHEN state = 'running' THEN %s ELSE NULL END
+            WHERE id = %s
+            """,
+            (
+                progress.tested,
+                progress.best,
+                progress.no_improvement,
+                failures,
+                index,
+                index,
+                run_id,
+            ),
+        )
+        if run["state"] == "pause_requested" and reason is None:
+            await self._queue._acknowledge_pause_if_idle(run_id, now)
+        if run["state"] == "running" and reason is None:
+            await self._queue._enqueue_step_if_absent(run_id, now)
+
+    async def _persist_accepted_candidate(
+        self,
+        run_id: UUID,
+        candidate_index: int,
+        members: list[dict[str, object]],
+        run: dict[str, object],
+        simulation: Simulation,
+        metrics: Metrics,
+    ) -> UUID:
+        inputs = cast(dict[str, object], run["inputs"])
+        candidate_id = uuid5(NAMESPACE_URL, f"csl-search:{run_id}:{candidate_index}")
+        parameters = {"children": members, "policy": "majority"}
+        await StrategyDefinitionRepository(self._connection).add(
+            StrategyDefinition(
+                candidate_id,
+                1,
+                "composite",
+                f"search-{run_id}-{candidate_index}",
+                "search",
+                parameters,
+                {"type": "object"},
+            )
+        )
+        algorithm_id, algorithm_version, cursor_format, is_versioned = _resolve_run_source_identity(
+            inputs
+        )
+        provenance: dict[str, object] | None = None
+        if is_versioned:
+            provenance = {
+                "children": members,
+                "dataset_start": _datetime(inputs["start"]).astimezone(UTC).isoformat(),
+                "dataset_end": _datetime(inputs["end"]).astimezone(UTC).isoformat(),
+                "dataset_hash": str(inputs["dataset_hash"]),
+                "combination_policy": "majority",
+                "algorithm_id": algorithm_id,
+                "algorithm_version": algorithm_version,
+                "seed": cast(int, run["seed"]),
+                "cursor_format": cursor_format or "index:v1",
+                "candidate_index": candidate_index,
+                "initial_equity": cast(float, inputs["initial_equity"]),
+                "fees_bps": cast(float, inputs["fees_bps"]),
+                "slippage_bps": cast(float, inputs["slippage_bps"]),
+                "engine_version": ENGINE_VERSION,
+                "source_digest": self._code_revision,
+            }
+        experiment_input = ExperimentInput(
+            symbol=str(inputs["symbol"]),
+            timeframe=str(inputs["timeframe"]),
+            dataset_start=_datetime(inputs["start"]),
+            dataset_end=_datetime(inputs["end"]),
+            dataset_hash=str(inputs["dataset_hash"]),
+            strategy_definition_id=candidate_id,
+            strategy_version=1,
+            parameters=parameters,
+            initial_equity=cast(float, inputs["initial_equity"]),
+            fees_bps=cast(float, inputs["fees_bps"]),
+            slippage_bps=cast(float, inputs["slippage_bps"]),
+            seed=cast(int, run["seed"]),
+            engine_version=ENGINE_VERSION,
+            code_revision=self._code_revision,
+            provenance=provenance,
+        )
+        experiment_id = await ExperimentRepository(self._connection).add(
+            experiment_input, simulation, metrics
+        )
+        await ResultEventRepository(self._connection).commit(
+            run_id,
+            candidate_index,
+            experiment_id,
+            (
+                experiment_input.symbol,
+                experiment_input.timeframe,
+                experiment_input.dataset_start,
+                experiment_input.dataset_end,
+            ),
+        )
+        await LeaderboardRepository(self._connection).refresh_context(
+            experiment_input.symbol,
+            experiment_input.timeframe,
+            experiment_input.dataset_start,
+            experiment_input.dataset_end,
+        )
+        return experiment_id
+
     async def _stop_at_deadline(self, job: Job, *, worker_id: str, now: datetime | None) -> bool:
         completed_at = now or datetime.now(UTC)
         async with self._connection.transaction():
+            cursor = await self._connection.execute(
+                """
+                SELECT parallel_window, active_since, active_seconds, limits,
+                       next_candidate_index, state
+                FROM search_runs WHERE id = %s FOR UPDATE
+                """,
+                (job.run_id,),
+            )
+            run = await cursor.fetchone()
+            if run is None or run[5] not in ("running", "pause_requested"):
+                return False
+            if run[0] is not None:
+                if not await self._queue.owns_lease(job.id, worker_id=worker_id, now=completed_at):
+                    return False
+                duration = cast(float, run[3]["max_duration_seconds"])
+                active_since = cast(datetime, run[1])
+                cutoff = active_since + timedelta(seconds=max(0.0, duration - run[2]))
+                await self._accept_parallel(job.run_id, cutoff)
+                latest = await self._queue.get_run(job.run_id)
+                if latest["state"] == "completed":
+                    return True
+                boundary = cast(int, latest["next_candidate_index"])
+                await self._connection.execute(
+                    """
+                    UPDATE search_runs SET state = 'completed', stop_reason = 'max_duration',
+                        duration_cutoff_at = %s, stop_before_index = %s,
+                        completed_at = %s, active_since = NULL, current_candidate_index = NULL
+                    WHERE id = %s
+                    """,
+                    (cutoff, boundary, completed_at, job.run_id),
+                )
+                await self._connection.execute(
+                    """
+                    UPDATE jobs SET state = 'discarded', lock_owner = NULL,
+                        lease_expires_at = NULL, completed_at = %s
+                    WHERE run_id = %s AND job_class = 'candidate_evaluation'
+                      AND candidate_index >= %s AND state IN ('queued', 'running', 'succeeded')
+                    """,
+                    (completed_at, job.run_id, boundary),
+                )
+                await self._connection.execute(
+                    """
+                    UPDATE jobs SET state = 'succeeded', lock_owner = NULL,
+                        lease_expires_at = NULL, completed_at = %s
+                    WHERE run_id = %s AND job_class = 'search_step'
+                      AND state IN ('queued', 'running')
+                    """,
+                    (completed_at, job.run_id),
+                )
+                return True
             if not await self._queue.acknowledge(job.id, worker_id=worker_id, now=completed_at):
                 return False
             await self._connection.execute(

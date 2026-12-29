@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
 
 import { readJson } from "../api";
+import { researchFetch as fetch } from "../syntheticAuth";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 

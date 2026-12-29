@@ -13,6 +13,7 @@ from psycopg import AsyncConnection
 from lab.api import app
 from lab.market import Candle
 from lab.market.persistence import CandleRepository
+from lab.search.queue import PostgresJobQueue
 from lab.strategy import StrategyDefinition, create_default_registry
 from lab.strategy.persistence import StrategyDefinitionRepository
 
@@ -117,3 +118,66 @@ async def assert_search_controls(
                 "AND open_time >= %s AND open_time <= %s",
                 (start, candles[-1].open_time),
             )
+
+
+@pytest.mark.asyncio
+async def test_parallel_status_separates_reservation_evaluation_and_acceptance() -> None:
+    run_id = uuid4()
+    now = datetime.now(UTC)
+    try:
+        async with await AsyncConnection.connect(
+            os.environ["DATABASE_URL"], autocommit=True
+        ) as connection:
+            queue = PostgresJobQueue(connection)
+            await queue.create_run(
+                run_id=run_id,
+                seed=17,
+                inputs={},
+                limits={"max_candidates": 2},
+                parallel_window=2,
+            )
+            await connection.execute(
+                """
+                UPDATE search_runs SET state = 'running', next_reserved_index = 2,
+                    active_since = %s WHERE id = %s
+                """,
+                (now, run_id),
+            )
+            for index in range(2):
+                await queue.enqueue(
+                    run_id,
+                    "candidate_evaluation",
+                    {"members": []},
+                    candidate_index=index,
+                    run_after=now,
+                )
+            first = await queue.claim_next("counter-0", now=now, run_id=run_id)
+            second = await queue.claim_next("counter-1", now=now, run_id=run_id)
+            assert first is not None and second is not None
+            assert second.candidate_index == 1
+            assert await queue.stage_parallel_candidate(
+                second,
+                worker_id="counter-1",
+                outcome={"failure": "candidate error"},
+                now=now + timedelta(seconds=1),
+            )
+            transport = httpx.ASGITransport(app=app)
+            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+                response = await client.get(f"/api/search-runs/{run_id}")
+            assert response.status_code == 200
+            status = response.json()
+            assert {
+                key: status[key]
+                for key in ("reserved", "evaluated", "accepted", "discarded", "failed")
+            } == {
+                "reserved": 2,
+                "evaluated": 1,
+                "accepted": 0,
+                "discarded": 0,
+                "failed": 0,
+            }
+            assert status["tested"] == 0
+            assert status["failure_count"] == 0
+    finally:
+        async with await AsyncConnection.connect(os.environ["MIGRATION_DATABASE_URL"]) as admin:
+            await admin.execute("DELETE FROM search_runs WHERE id = %s", (run_id,))

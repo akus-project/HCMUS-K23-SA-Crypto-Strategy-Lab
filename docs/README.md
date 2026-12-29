@@ -1,12 +1,14 @@
 # Crypto Strategy Lab: product and architecture
 
+For a release-facing crosswalk of the eight course questions, including observed, recorded-fixture and deferred claims, see [defense evidence](architecture/defense-evidence.md).
+
 This hub is the entry point for reviewing the proposed product and system. Read the diagram first, then follow the view for the behavior or decision you need. The [course brief](proposal/Crypto%20Strategy%20Lab%20%E2%80%93%20Reference.pdf), [archived OpenSpec change](../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/), [living capability specs](../openspec/specs/), and [UI approval record](design/approvals.md) provide the underlying requirements and decisions.
 
 **Status:** OpenSpec task 3.15's local operational acceptance is complete, including health/readiness, structured logs, measured queue metrics, and reproducible startup/rollback evidence. PR #51 is merged, and post-merge Actions run 50500979429 passed all required checks. Azure deployment topology remains approval-gated; sentiment inference packaging and non-queue telemetry remain approved deferrals. UI mockup v0.2 is the current implementation target (v0.1 is historical).
 
 ## System at a glance
 
-The researcher uses a React dashboard for four independent charts, strategy discovery, backtest inspection, and news. A FastAPI role serves REST and WebSocket traffic and owns the single live Binance ingester. A worker role from the same Python package performs bounded search, backtests, ranking, and news collection. Runtime sentiment inference is deferred: no production caller invokes the sentiment service or analyzer. PostgreSQL stores domain state and durable jobs.
+The researcher uses a React dashboard for four independent charts, strategy discovery, backtest inspection, and news. A FastAPI role serves REST and WebSocket traffic and owns the single live Binance ingester. A worker role from the same Python package performs bounded search, backtests, synchronous visible ranking, and news collection. The #79 PostgreSQL projector writes *shadow-only* ranking; real packaged local-model inference/readback still requires #63 acceptance. PostgreSQL stores domain state and durable jobs. The existing trusted demo has no accounts or row ownership; [V2.8 security](architecture/security-v2-8.md) is a proposed design only.
 
 ![Proposed dashboard, API, worker, PostgreSQL, and external providers](artifacts/archify/structure/logical-view.png)
 
@@ -29,7 +31,7 @@ The API normalizes Binance data before it reaches the browser. Workers claim job
 | Product and UI | [Design guide](design/README.md), [use cases](design/use-case-diagram.md), [user flows](design/user-flows.md), [approval](design/approvals.md) |
 | System structure | [Architecture overview](architecture/README.md), [context](architecture/context-view.md), [containers](architecture/logical-view.md), [components](architecture/component-view.md), [development](architecture/development-view.md) |
 | Behavior and data | [Process](architecture/process-view.md), [states](architecture/state-machines.md), [data flow](architecture/data-flow.md), [domain](architecture/domain-model.md), [storage](architecture/storage-view.md) |
-| Operations and quality | [Deployment](architecture/deployment-view.md), [security](architecture/security-view.md), [scalability](architecture/scalability-view.md), [observability](architecture/observability-view.md), [quality attributes](architecture/quality-attributes.md), [evolution roadmap](architecture/evolution-roadmap.md) |
+| Operations and quality | [Deployment](architecture/deployment-view.md), [present-demo security](architecture/security-view.md), [proposed V2.8 threat model](architecture/security-v2-8.md), [scalability](architecture/scalability-view.md), [observability](architecture/observability-view.md), [quality attributes](architecture/quality-attributes.md), [evolution roadmap](architecture/evolution-roadmap.md) |
 | Decisions and proposal | [ADRs](architecture/adr/README.md), [architecture summary](proposal/proposal_overview_architecture_summary.md), [planned libraries](proposal/frameworks_libraries_suggestion.md) |
 | Editable diagrams | [Archify artifact guide](artifacts/archify/README.md) |
 

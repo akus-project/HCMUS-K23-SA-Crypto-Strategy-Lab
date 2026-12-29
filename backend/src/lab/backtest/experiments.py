@@ -73,9 +73,12 @@ class ExperimentInput:
     seed: int | None
     engine_version: str
     code_revision: str
+    provenance: Mapping[str, object] | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "parameters", _freeze(self.parameters))
+        if self.provenance is not None:
+            object.__setattr__(self, "provenance", _freeze(self.provenance))
 
 
 class ExperimentRepository:
@@ -86,6 +89,12 @@ class ExperimentRepository:
         if inputs.initial_equity != result.initial_equity:
             raise ValueError("experiment capital does not match simulation")
         experiment_id = uuid4()
+        combination_payload: dict[str, object] = {
+            "parameters": thaw(inputs.parameters),
+            "initial_equity": inputs.initial_equity,
+        }
+        if inputs.provenance is not None:
+            combination_payload["provenance"] = thaw(inputs.provenance)
         async with self._connection.transaction():
             await self._connection.execute(
                 """
@@ -106,12 +115,7 @@ class ExperimentRepository:
                     inputs.dataset_hash,
                     inputs.strategy_definition_id,
                     inputs.strategy_version,
-                    Json(
-                        {
-                            "parameters": thaw(inputs.parameters),
-                            "initial_equity": inputs.initial_equity,
-                        }
-                    ),
+                    Json(combination_payload),
                     inputs.fees_bps,
                     inputs.slippage_bps,
                     inputs.seed,
@@ -174,6 +178,7 @@ class ExperimentRepository:
             seed=row[10],
             engine_version=row[11],
             code_revision=row[12],
+            provenance=config.get("provenance"),
         )
         metrics = Metrics(**row[13])
         trades_cursor = await self._connection.execute(

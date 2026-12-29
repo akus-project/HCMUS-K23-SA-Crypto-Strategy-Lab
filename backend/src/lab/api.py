@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import logging
+import os
 import re
 import time
 from collections.abc import AsyncIterator
@@ -36,9 +38,18 @@ from lab.backtest.experiments import (
     dataset_hash,
     source_revision,
 )
-from lab.config import ConfigurationError, active_sentiment_model_version, database_url
+from lab.config import (
+    ConfigurationError,
+    active_sentiment_model_version,
+    database_url,
+    identity_mode,
+    oidc_settings,
+    search_candidate_window,
+)
+from lab.identity import IdentityRejected, OIDCVerifier
 from lab.leaderboard.persistence import LEADERBOARD_UPDATED_CHANNEL, LeaderboardRepository
 from lab.leaderboard.ranking import SortMetric
+from lab.leaderboard.shadow import ShadowReader
 from lab.market.binance import BinanceMarketSource
 from lab.market.models import Candle
 from lab.market.persistence import CandleRepository
@@ -56,6 +67,7 @@ from lab.platform.market_websocket import MarketHub
 from lab.search.bounds import SearchLimits
 from lab.search.queue import PostgresJobQueue
 from lab.search.random import RandomCandidateGenerator
+from lab.search.result_events import advance_context
 from lab.strategy.definitions import StrategyDefinition, thaw
 from lab.strategy.persistence import StrategyDefinitionRepository
 from lab.strategy.registry import create_default_registry
@@ -90,7 +102,21 @@ async def _listen_for_leaderboard_updates() -> None:
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    mode = identity_mode()
+    if mode == "trusted-demo" and (
+        not getattr(_app.state, "trusted_demo_launcher", False) or os.environ.get("LAB_DEPLOYED")
+    ):
+        raise ConfigurationError("trusted demo requires a verified loopback launcher")
+    settings = oidc_settings() if mode == "oidc" else None
     async with httpx.AsyncClient(timeout=5) as client:
+        if settings is not None:
+            _app.state.verifier = OIDCVerifier(
+                issuer=settings.issuer,
+                audience=settings.audience,
+                jwks_url=settings.jwks_url,
+                required_scope=settings.required_scope,
+                client=client,
+            )
         feed = asyncio.create_task(
             ingest_market(
                 BinanceMarketSource(client), market_hub.publish, market_hub.report_failure
@@ -358,10 +384,14 @@ async def create_experiment(request: ExperimentRequest) -> dict[str, object]:
                 ENGINE_VERSION,
                 source_revision(),
             )
-            experiment_id = await ExperimentRepository(connection).add(inputs, result, metrics)
-            await LeaderboardRepository(connection).refresh_context(
-                request.symbol, request.timeframe, request.start, request.end
-            )
+            async with connection.transaction():
+                experiment_id = await ExperimentRepository(connection).add(inputs, result, metrics)
+                await advance_context(
+                    connection, (request.symbol, request.timeframe, request.start, request.end)
+                )
+                await LeaderboardRepository(connection).refresh_context(
+                    request.symbol, request.timeframe, request.start, request.end
+                )
         return {
             "id": str(experiment_id),
             "metrics": asdict(metrics),
@@ -417,6 +447,48 @@ async def leaderboard(
         raise HTTPException(status_code=400, detail=str(error)) from error
     except (ConfigurationError, PsycopgError, OSError) as error:
         raise HTTPException(status_code=503, detail="leaderboard unavailable") from error
+
+
+@app.get("/api/leaderboard/shadow")
+async def shadow_leaderboard(
+    symbol: str, timeframe: str, start: datetime, end: datetime
+) -> dict[str, object]:
+    try:
+        validate_market_request(symbol, timeframe, start, end)
+        context = (symbol, timeframe, start, end)
+        async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            async with connection.transaction():
+                await connection.execute(
+                    "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
+                )
+                source, projected, error, rows = await ShadowReader(connection).status(context)
+                comparison: dict[str, object] = {"matches_visible": None}
+                if projected == source and error is None:
+                    visible = await LeaderboardRepository(connection).entries(*context, limit=1000)
+                    comparison["matches_visible"] = [(row[0], row[1], row[2]) for row in rows] == [
+                        (entry.experiment_id, rank, entry.score)
+                        for rank, entry in enumerate(visible, start=1)
+                    ]
+        return {
+            "source_revision": source,
+            "projected_revision": projected,
+            "stale": projected < source or error is not None,
+            "error": error,
+            "rows": [
+                {
+                    "experiment_id": str(experiment_id),
+                    "rank": rank,
+                    "score": score,
+                    "completed_at": completed_at,
+                }
+                for experiment_id, rank, score, completed_at in rows[:10]
+            ],
+            "comparison": comparison,
+        }
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(status_code=503, detail="shadow leaderboard unavailable") from error
 
 
 @app.get("/api/experiments/{experiment_id}")
@@ -559,6 +631,7 @@ async def create_search_run(request: SearchRunRequest) -> dict[str, object]:
                     seed=request.seed,
                     inputs=inputs,
                     limits=stored_limits,
+                    parallel_window=search_candidate_window(),
                 )
                 await queue.enqueue(run_id, "search_step", {})
                 run = await queue.get_run(run_id)
@@ -616,6 +689,11 @@ def _search_run_response(run: dict[str, object]) -> dict[str, object]:
         "tested": run["tested"],
         "current_candidate": run["current_candidate_index"],
         "failure_count": run["failure_count"],
+        "reserved": run["reserved"],
+        "evaluated": run["evaluated"],
+        "accepted": run["accepted"],
+        "discarded": run["discarded"],
+        "failed": run["failed"],
         "best_score": run["best_score"],
         "stop_reason": run["stop_reason"],
         "created_at": run["created_at"],
@@ -724,6 +802,35 @@ async def create_strategy_definition(
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
+def _trusted_demo_request(request: Request) -> bool:
+    if not getattr(request.app.state, "trusted_demo_launcher", False):
+        return False
+    if os.environ.get("LAB_DEPLOYED") or request.headers.get("authorization"):
+        return False
+    if any(
+        name in request.headers
+        for name in (
+            "forwarded",
+            "x-forwarded-for",
+            "x-forwarded-host",
+            "x-forwarded-proto",
+            "x-real-ip",
+            "x-original-host",
+        )
+    ):
+        return False
+    try:
+        server = request.scope["server"]
+        client = request.scope["client"]
+        return (
+            ipaddress.ip_address(server[0]).is_loopback
+            and ipaddress.ip_address(client[0]).is_loopback
+            and ipaddress.ip_address(request.url.hostname or "").is_loopback
+        )
+    except (KeyError, TypeError, ValueError, IndexError):
+        return False
+
+
 @app.middleware("http")
 async def request_logging(request: Request, call_next: RequestResponseEndpoint) -> Response:
     """Add a safe request correlation ID and emit a query-free completion log."""
@@ -732,7 +839,56 @@ async def request_logging(request: Request, call_next: RequestResponseEndpoint) 
     started = time.perf_counter()
     with correlation_context(request_id=request_id):
         try:
-            response = await call_next(request)
+            response: Response
+            if request.url.path.startswith("/api/"):
+                try:
+                    mode = identity_mode()
+                    if mode == "oidc":
+                        oidc_settings()
+                except ConfigurationError:
+                    response = JSONResponse(
+                        status_code=503, content={"detail": "identity service unavailable"}
+                    )
+                else:
+                    if mode == "trusted-demo" and _trusted_demo_request(request):
+                        request.state.principal = "demo:local-only"
+                        response = await call_next(request)
+                    elif mode == "trusted-demo":
+                        response = JSONResponse(
+                            status_code=503, content={"detail": "identity service unavailable"}
+                        )
+                    else:
+                        authorization = request.headers.getlist("authorization")
+                        if (
+                            len(authorization) != 1
+                            or not authorization[0].startswith("Bearer ")
+                            or authorization[0].count(" ") != 1
+                        ):
+                            response = JSONResponse(
+                                status_code=401, content={"detail": "invalid access token"}
+                            )
+                        else:
+                            verifier: OIDCVerifier | None = getattr(
+                                request.app.state, "verifier", None
+                            )
+                            if verifier is None:
+                                response = JSONResponse(
+                                    status_code=503,
+                                    content={"detail": "identity service unavailable"},
+                                )
+                            else:
+                                try:
+                                    request.state.principal = await verifier.verify(
+                                        authorization[0].removeprefix("Bearer ")
+                                    )
+                                except IdentityRejected:
+                                    response = JSONResponse(
+                                        status_code=401, content={"detail": "invalid access token"}
+                                    )
+                                else:
+                                    response = await call_next(request)
+            else:
+                response = await call_next(request)
         except Exception:
             route = request.scope.get("route")
             logger.exception(

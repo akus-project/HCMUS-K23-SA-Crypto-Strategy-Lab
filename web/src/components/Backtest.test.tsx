@@ -507,6 +507,15 @@ describe("Backtest workspace", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
     await screen.findByRole("button", { name: "Resume" });
+    await waitFor(() => {
+      const pollCalls = fetchMock.mock.calls.filter(
+        ([input]) => String(input) === "/api/search-runs/run-1",
+      );
+      expect(pollCalls.length).toBeGreaterThan(0);
+      for (const [, init] of pollCalls) {
+        expect(init?.signal?.aborted).toBe(true);
+      }
+    });
     await act(async () => {
       finishPoll();
     });
@@ -703,6 +712,7 @@ describe("Backtest workspace", () => {
     const trigger = await screen.findByRole("button", {
       name: /Strategy definition/i,
     });
+    await waitFor(() => expect(trigger).toBeEnabled());
     fireEvent.click(trigger);
 
     const listbox = screen.getByRole("listbox", {
