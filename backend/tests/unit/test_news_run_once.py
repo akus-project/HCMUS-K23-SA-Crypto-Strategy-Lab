@@ -477,6 +477,35 @@ async def test_missing_model_keeps_articles_unclassified_and_retry_classifies_on
     assert len(sentiment_store.classifications) == 1
 
 
+class RejectingSentimentStore(InMemorySentimentStore):
+    """Test double for a concurrent pass that already stored the classification."""
+
+    async def save_classification(self, classification: SentimentClassification) -> bool:
+        return False
+
+
+@pytest.mark.asyncio
+async def test_counts_do_not_overstate_a_rejected_duplicate_save() -> None:
+    crawl_time = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
+    news_store = InMemoryNewsStore()
+    sentiment_store = RejectingSentimentStore(news_store)
+
+    result = await run_pass(
+        providers=[CountingProvider(items=[_make_item("raced", crawl_time=crawl_time)])],
+        news_store=news_store,
+        analyzer=FixedSentimentAnalyzer(),
+        sentiment_store=sentiment_store,
+        crawl_time=crawl_time,
+    )
+
+    report = result.to_report()
+    assert report["attempted"] == 1
+    assert report["classified"] == 0
+    assert report["unclassified"] == 0
+    assert result.sentiment.failed == 0
+    assert sentiment_store.classifications == {}
+
+
 @pytest.mark.parametrize("limit", [0, MAX_PENDING_BATCH + 1])
 @pytest.mark.asyncio
 async def test_pending_batch_limit_is_bounded(limit: int) -> None:

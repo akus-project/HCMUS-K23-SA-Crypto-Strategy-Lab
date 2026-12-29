@@ -7,6 +7,7 @@ import json
 import os
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from pathlib import Path
 from uuid import uuid4
 
 import httpx
@@ -19,6 +20,7 @@ from lab.news import (
     FINBERT_MODEL_VERSION,
     SCORE_MAPPING_VERSION,
     SEC_PRESS_RELEASES_URL,
+    FinBertSentimentAnalyzer,
     FixedSentimentAnalyzer,
     NewsCollectionResult,
     NewsCollectionService,
@@ -26,7 +28,7 @@ from lab.news import (
     SecRssNewsProvider,
     SentimentProbabilities,
 )
-from lab.news.run_once import MAX_PENDING_BATCH, execute_pass
+from lab.news.run_once import MAX_PENDING_BATCH, create_operator_analyzer, execute_pass
 
 SYNTHETIC_RSS = b"""<?xml version="1.0" encoding="UTF-8" ?>
 <rss version="2.0">
@@ -423,3 +425,54 @@ async def test_runtime_pass_commits_collection_before_model_failure_and_retries_
         assert row[3] == FINBERT_MODEL_VERSION
         assert row[4] == SCORE_MAPPING_VERSION
         assert row[5] == crawl_two
+
+
+@pytest.mark.asyncio
+async def test_operator_analyzer_wiring_stores_nothing_without_model_assets(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("HF_HOME", str(tmp_path))
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path / "hub"))
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    prefix = f"https://example.invalid/runtime-pass/{uuid4()}"
+    feed = _runtime_rss(prefix)
+    crawl_one = datetime(2030, 1, 4, 10, 0, tzinfo=UTC)
+    crawl_two = datetime(2030, 1, 4, 10, 5, tzinfo=UTC)
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(200, stream=httpx.ByteStream(feed), request=request)
+    )
+    analyzer = create_operator_analyzer()
+    assert isinstance(analyzer, FinBertSentimentAnalyzer)
+    try:
+        async with httpx.AsyncClient(transport=transport) as client:
+            provider = SecRssNewsProvider(user_agent="csl-it/1.0", client=client)
+            blocked = await execute_pass(
+                dsn=os.environ["DATABASE_URL"],
+                providers=[provider],
+                analyzer=analyzer,
+                crawl_time=crawl_one,
+            )
+            repeated = await execute_pass(
+                dsn=os.environ["DATABASE_URL"],
+                providers=[provider],
+                analyzer=analyzer,
+                crawl_time=crawl_two,
+            )
+
+        assert blocked.status == "collected"
+        assert blocked.stored == 2
+        assert blocked.sentiment.attempted <= MAX_PENDING_BATCH
+        assert blocked.classified == 0
+        assert blocked.unclassified == blocked.sentiment.attempted > 0
+        assert set(blocked.sentiment.failure_categories) <= {
+            "model_runtime_missing",
+            "model_assets_unavailable",
+        }
+        assert blocked.succeeded is False
+        assert repeated.stored == 0
+        assert repeated.classified == 0
+        async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
+            assert await _classification_rows(connection, prefix) == []
+    finally:
+        await _delete_classifications((crawl_one, crawl_two))
+        await _delete_fixture(prefix)
