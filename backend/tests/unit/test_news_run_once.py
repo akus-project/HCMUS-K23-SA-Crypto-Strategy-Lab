@@ -10,6 +10,7 @@ import httpx
 import pytest
 
 from lab.news import (
+    FinBertSentimentAnalyzer,
     FixedSentimentAnalyzer,
     NormalizedNewsItem,
     SecRssNewsProvider,
@@ -154,6 +155,7 @@ async def test_run_once_distinguishes_empty_feed_from_timeout_without_erasing_re
     assert empty.status == "empty"
     assert empty.collection[0].error is None
     assert empty.collection[0].fetched == 0
+    assert empty.collection[0].failure_category is None
 
     async def timeout(request: httpx.Request) -> httpx.Response:
         raise httpx.ReadTimeout("sensitive URL", request=request)
@@ -168,6 +170,16 @@ async def test_run_once_distinguishes_empty_feed_from_timeout_without_erasing_re
         )
     assert failed.status == "failed"
     assert failed.collection[0].error is not None
+    assert failed.collection[0].failure_category == "provider_timeout"
+    assert failed.as_dict()["collection"] == [
+        {
+            "provider": "sec_rss",
+            "fetched": 0,
+            "stored": 0,
+            "status": "error",
+            "failure_category": "provider_timeout",
+        }
+    ]
     assert "sensitive URL" not in repr(failed.as_dict())
     assert empty.classification.attempted == failed.classification.attempted == 0
     assert len(store.items) == len(store.classifications) == 1
@@ -198,3 +210,36 @@ async def test_run_once_limits_pending_to_one_hundred_even_when_feed_is_larger()
     assert (result.classification.attempted, result.classification.classified) == (100, 100)
     assert len(store.classifications) == 100
     assert len(store.items) == 101
+
+
+@pytest.mark.asyncio
+async def test_missing_local_model_assets_cannot_yield_a_prediction() -> None:
+    store = MemoryStore()
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(200, stream=httpx.ByteStream(FEED), request=request)
+    )
+    analyzer = FinBertSentimentAnalyzer(model_id="invalid/missing", revision="0" * 40)
+    async with httpx.AsyncClient(transport=transport) as client:
+        blocked = await run_once(
+            providers=[SecRssNewsProvider(user_agent="fixture-test/1", client=client)],
+            news_store=store,
+            sentiment_store=store,
+            analyzer=analyzer,
+            now=NOW,
+        )
+    assert blocked.collection[0].stored == 1
+    assert (blocked.classification.attempted, blocked.classification.classified) == (1, 0)
+    assert blocked.unclassified == 1
+    assert blocked.status == "partial"
+    assert blocked.classification.failure_categories in {
+        ("model_runtime_missing",),
+        ("model_assets_unavailable",),
+    }
+    assert blocked.as_dict()["classification"] == {
+        "attempted": 1,
+        "classified": 0,
+        "unclassified": 1,
+        "failed": 1,
+        "failure_categories": [blocked.classification.failure_categories[0]],
+    }
+    assert store.classifications == {}

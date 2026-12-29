@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import os
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import httpx
 import pytest
 from psycopg import AsyncConnection
 
 from lab.news import (
+    FINBERT_MODEL_VERSION,
+    FinBertSentimentAnalyzer,
     FixedSentimentAnalyzer,
     NewsRepository,
     SecRssNewsProvider,
@@ -85,4 +88,46 @@ async def test_one_pass_stores_canonical_item_and_recovers_without_duplicate_pre
         assert await rows.fetchall() == [
             ("POSITIVE", 0.9, pytest.approx(0.85), analyzer.model_version, "v1")
         ]
+        await connection.rollback()
+
+
+@pytest.mark.asyncio
+async def test_operator_analyzer_without_local_assets_stores_no_classification(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("HF_HOME", str(tmp_path))
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path / "hub"))
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(200, stream=httpx.ByteStream(FEED), request=request)
+    )
+    analyzer = FinBertSentimentAnalyzer(local_files_only=True)
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
+        news = NewsRepository(connection)
+        sentiment = SentimentRepository(connection)
+        async with httpx.AsyncClient(transport=transport) as client:
+            provider = SecRssNewsProvider(user_agent="fixture-test/1", client=client)
+            blocked = await run_once(
+                providers=[provider],
+                news_store=news,
+                sentiment_store=sentiment,
+                analyzer=analyzer,
+                now=T,
+            )
+        assert analyzer.model_version == FINBERT_MODEL_VERSION
+        assert blocked.collection[0].stored == 1
+        assert blocked.classification.classified == 0
+        assert blocked.classification.failed == blocked.classification.attempted >= 1
+        assert set(blocked.classification.failure_categories) <= {
+            "model_runtime_missing",
+            "model_assets_unavailable",
+        }
+        assert blocked.status == "partial"
+        cursor = await connection.execute(
+            """SELECT count(*) FROM sentiment_results sr
+               JOIN news_items ni ON ni.id = sr.news_id
+               WHERE ni.url = %s""",
+            ("https://example.invalid/issue63/one",),
+        )
+        assert await cursor.fetchone() == (0,)
         await connection.rollback()

@@ -49,6 +49,7 @@ class OnePassResult:
                     "status": "error"
                     if item.error is not None
                     else ("empty" if item.fetched == 0 else "completed"),
+                    "failure_category": item.failure_category,
                 }
                 for item in self.collection
             ],
@@ -57,6 +58,7 @@ class OnePassResult:
                 "classified": self.classification.classified,
                 "unclassified": self.unclassified,
                 "failed": self.classification.failed,
+                "failure_categories": sorted(set(self.classification.failure_categories)),
             },
         }
 
