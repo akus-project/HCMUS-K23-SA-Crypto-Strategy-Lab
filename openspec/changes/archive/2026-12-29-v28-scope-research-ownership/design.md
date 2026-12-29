@@ -2,7 +2,7 @@
 
 ## Context and reuse inventory
 
-`backend/src/lab/api.py`, `backend/src/lab/backtest/experiments.py`, `backend/src/lab/backtest/trace.py`, `backend/src/lab/search/queue.py`, `backend/src/lab/search/orchestration.py`, `backend/src/lab/leaderboard/persistence.py`, `migrations/versions/0004_experiments.py` through `0012_result_outbox_shadow.py`, `backend/tests/integration/test_search_api.py`, `test_trace_api.py` and `test_leaderboard.py` define today's ownerless graph. Use `v28-validate-research-identity` for the principal. The [graph inventory](../../../docs/architecture/v2-8-security-plan.md) maps descendants and shared sources.
+`backend/src/lab/api.py`, `backend/src/lab/backtest/experiments.py`, `backend/src/lab/backtest/trace.py`, `backend/src/lab/search/queue.py`, `backend/src/lab/search/orchestration.py`, `backend/src/lab/leaderboard/persistence.py`, `migrations/versions/0004_experiments.py` through `0012_result_outbox_shadow.py`, `backend/tests/integration/test_search_api.py`, `test_trace_api.py` and `test_leaderboard.py` define today's ownerless graph. Use `v28-validate-research-identity` for the principal. The [graph inventory](../../../../docs/architecture/v2-8-security-plan.md) maps descendants and shared sources.
 
 ## Goals / Non-Goals
 
