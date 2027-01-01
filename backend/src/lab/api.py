@@ -12,7 +12,7 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict, fields
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
@@ -46,6 +46,7 @@ from lab.config import (
     identity_mode,
     oidc_settings,
     search_candidate_window,
+    sentiment_search_approval,
 )
 from lab.identity import IdentityRejected, OIDCVerifier
 from lab.leaderboard.persistence import LEADERBOARD_UPDATED_CHANNEL, LeaderboardRepository
@@ -54,7 +55,12 @@ from lab.leaderboard.shadow import ShadowReader
 from lab.market.binance import BinanceMarketSource
 from lab.market.models import Candle
 from lab.market.persistence import CandleRepository
-from lab.market.scope import SUPPORTED_SYMBOLS, SUPPORTED_TIMEFRAMES, validate_market_request
+from lab.market.scope import (
+    SUPPORTED_SYMBOLS,
+    SUPPORTED_TIMEFRAMES,
+    TIMEFRAME_MINUTES,
+    validate_market_request,
+)
 from lab.market.service import ingest_market
 from lab.metrics import render_classification_metrics, render_queue_metrics
 from lab.news.classification import PostgresClassificationJobQueue
@@ -350,6 +356,7 @@ class SearchRunRequest(BaseModel):
     max_candidates: int | None = Field(default=None, ge=1)
     max_duration_seconds: float | None = Field(default=None, gt=0)
     max_no_improvement: int | None = Field(default=None, ge=1)
+    sentiment_window_seconds: int = Field(default=3600, gt=0)
 
 
 def _load_history(symbol: str, timeframe: str, start: datetime, end: datetime) -> list[Candle]:
@@ -400,6 +407,25 @@ async def _load_sentiment_source(
         model_version=model_version,
         score_mapping_version=score_mapping_version,
     )
+
+
+def _decision_times(candles: list[Candle]) -> list[datetime]:
+    return [
+        candle.open_time + timedelta(minutes=TIMEFRAME_MINUTES[candle.timeframe])
+        for candle in candles[:-1]
+    ]
+
+
+async def _definitions_use_sentiment(
+    definitions: list[StrategyDefinition],
+    repository: StrategyDefinitionRepository,
+) -> bool:
+    resolver = StrategyDefinitionResolver(repository, strategy_registry)
+    for definition in definitions:
+        strategy = await resolver.resolve(definition.strategy_id, definition.version)
+        if strategy_uses_sentiment(strategy):
+            return True
+    return False
 
 
 @app.get("/api/experiments")
@@ -873,9 +899,6 @@ async def create_search_run(request: SearchRunRequest, http_request: Request) ->
             "max_duration_seconds": limits.max_duration_seconds,
             "max_no_improvement": limits.max_no_improvement,
         }
-        request_digest = canonical_request_digest(
-            {"seed": request.seed, "inputs": inputs, "limits": stored_limits}
-        )
         async with await AsyncConnection.connect(
             database_url(), connect_timeout=2, autocommit=True
         ) as connection:
@@ -892,6 +915,41 @@ async def create_search_run(request: SearchRunRequest, http_request: Request) ->
                     status_code=404, detail="strategy definition not found"
                 ) from error
             RandomCandidateGenerator(definitions, strategy_registry, seed=request.seed)
+            if await _definitions_use_sentiment(definitions, repository):
+                approval = sentiment_search_approval()
+                if not approval.approved:
+                    raise ValueError(
+                        "sentiment_search_not_approved: optional sentiment search requires "
+                        "explicit eligibility approval"
+                    )
+                if (
+                    request.max_candidates is None
+                    or request.max_candidates > approval.max_candidates
+                ):
+                    raise ValueError(
+                        "sentiment_search_resource_limit: max_candidates must be within the "
+                        f"approved sentiment search budget of {approval.max_candidates}"
+                    )
+                sentiment_config = _sentiment_config(request.sentiment_window_seconds)
+                sentiment_source = await _load_sentiment_source(
+                    connection,
+                    coin=request.symbol,
+                    start=request.start,
+                    end=request.end,
+                    config=sentiment_config,
+                )
+                if not any(
+                    sentiment_source.resolve(decision_time).available
+                    for decision_time in _decision_times(history)
+                ):
+                    raise ValueError(
+                        "sentiment_input_unavailable: no eligible versioned classifications "
+                        "for the pinned model and mapping"
+                    )
+                inputs["sentiment"] = sentiment_config
+            request_digest = canonical_request_digest(
+                {"seed": request.seed, "inputs": inputs, "limits": stored_limits}
+            )
             queue = PostgresJobQueue(connection)
             admission = AdmissionRepository(connection)
             async with connection.transaction():
@@ -1270,4 +1328,3 @@ async def metrics() -> Response:
         + render_classification_metrics(classification_backlog),
         media_type="text/plain; version=0.0.4",
     )
-
