@@ -4,6 +4,10 @@ This runbook covers the local Docker Compose scaffold. It does not define Azure 
 
 For the Azure deployment workflow, see [Azure deployment](azure-deployment.md).
 
+## Multi-user security gate
+
+Public multi-user ingress remains disabled. The [multi-user security verification report](multi-user-security-verification.md) records the negative-path matrix, omitted workload-role/TLS trials, and the fail-closed gate decision until #103, exact-head CI, an independent negative-path review, and #48 are evidenced. The loopback trusted demo remains separate.
+
 ## Start and inspect
 
 From Ubuntu/WSL at the repository root:
