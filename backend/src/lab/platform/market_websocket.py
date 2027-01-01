@@ -14,6 +14,8 @@ from lab.market.models import Candle
 from lab.market.scope import SUPPORTED_SYMBOLS, SUPPORTED_TIMEFRAMES, validate_market_request
 
 LeaderboardContext = tuple[str, str, datetime, datetime]
+MAX_WS_CONNECTIONS_PER_OWNER = 4
+MAX_GLOBAL_WS_CONNECTIONS = 64
 
 
 @dataclass(eq=False)
@@ -85,6 +87,15 @@ class MarketHub:
         owner_id: str | None = None,
         subprotocol: str | None = None,
     ) -> None:
+        if len(self._subscribers) >= MAX_GLOBAL_WS_CONNECTIONS:
+            await socket.close(code=1013, reason="WebSocket capacity exhausted")
+            return
+        if owner_id is not None and (
+            sum(1 for sub in self._subscribers if sub.owner_id == owner_id)
+            >= MAX_WS_CONNECTIONS_PER_OWNER
+        ):
+            await socket.close(code=1013, reason="Owner WebSocket connection limit reached")
+            return
         await socket.accept(subprotocol=subprotocol)
         subscriber = _Subscriber(owner_id=owner_id)
         self._subscribers.add(subscriber)

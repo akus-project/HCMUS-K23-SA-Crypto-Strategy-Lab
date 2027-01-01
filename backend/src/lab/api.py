@@ -66,6 +66,15 @@ from lab.news.sentiment import (
 from lab.observability import configure_logging, correlation_context
 from lab.platform.market_websocket import MarketHub
 from lab.platform.ws_tickets import consume_ticket, extract_protocol_ticket, mint_ticket
+from lab.search.admission import (
+    AdmissionRepository,
+    IdempotencyConflict,
+    IdempotencyExpired,
+    IdempotencyKeyInvalid,
+    QuotaExceeded,
+    canonical_request_digest,
+    validate_idempotency_key,
+)
 from lab.search.bounds import SearchLimits
 from lab.search.queue import PostgresJobQueue
 from lab.search.random import RandomCandidateGenerator
@@ -706,14 +715,23 @@ def market_scope() -> dict[str, list[str]]:
 
 
 @app.get("/api/candles")
-def historical_candles(
-    symbol: str, timeframe: str, start: datetime, end: datetime
+async def historical_candles(
+    request: Request, symbol: str, timeframe: str, start: datetime, end: datetime
 ) -> list[dict[str, object]]:
     try:
         validate_market_request(symbol, timeframe, start, end)
-        with connect(database_url(), connect_timeout=2) as connection:
-            candles = CandleRepository(connection).history(symbol, timeframe, start, end)
+        async with await AsyncConnection.connect(
+            database_url(), connect_timeout=2, autocommit=True
+        ) as connection:
+            await AdmissionRepository(connection).enforce_history_rate(request.state.principal)
+        candles = await run_in_threadpool(_load_history, symbol, timeframe, start, end)
         return [asdict(candle) for candle in candles]
+    except QuotaExceeded as error:
+        raise HTTPException(
+            status_code=429,
+            detail=error.detail,
+            headers={"Retry-After": str(error.retry_after)},
+        ) from error
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     except (ConfigurationError, PsycopgError, OSError) as error:
@@ -723,6 +741,7 @@ def historical_candles(
 @app.post("/api/search-runs", status_code=202)
 async def create_search_run(request: SearchRunRequest, http_request: Request) -> dict[str, object]:
     try:
+        idempotency_key = validate_idempotency_key(http_request.headers.get("idempotency-key"))
         validate_market_request(request.symbol, request.timeframe, request.start, request.end)
         limits = SearchLimits(
             max_candidates=request.max_candidates,
@@ -733,6 +752,28 @@ async def create_search_run(request: SearchRunRequest, http_request: Request) ->
             _load_history, request.symbol, request.timeframe, request.start, request.end
         )
         history_hash = await run_in_threadpool(dataset_hash, history)
+        inputs: dict[str, object] = {
+            "strategy_versions": [
+                {"strategy_id": str(item.strategy_id), "version": item.version}
+                for item in request.strategy_versions
+            ],
+            "symbol": request.symbol,
+            "timeframe": request.timeframe,
+            "start": request.start.isoformat(),
+            "end": request.end.isoformat(),
+            "dataset_hash": history_hash,
+            "initial_equity": request.initial_equity,
+            "fees_bps": request.fees_bps,
+            "slippage_bps": request.slippage_bps,
+        }
+        stored_limits: dict[str, object] = {
+            "max_candidates": limits.max_candidates,
+            "max_duration_seconds": limits.max_duration_seconds,
+            "max_no_improvement": limits.max_no_improvement,
+        }
+        request_digest = canonical_request_digest(
+            {"seed": request.seed, "inputs": inputs, "limits": stored_limits}
+        )
         async with await AsyncConnection.connect(
             database_url(), connect_timeout=2, autocommit=True
         ) as connection:
@@ -749,28 +790,23 @@ async def create_search_run(request: SearchRunRequest, http_request: Request) ->
                     status_code=404, detail="strategy definition not found"
                 ) from error
             RandomCandidateGenerator(definitions, strategy_registry, seed=request.seed)
-            run_id = uuid4()
-            inputs: dict[str, object] = {
-                "strategy_versions": [
-                    {"strategy_id": str(item.strategy_id), "version": item.version}
-                    for item in request.strategy_versions
-                ],
-                "symbol": request.symbol,
-                "timeframe": request.timeframe,
-                "start": request.start.isoformat(),
-                "end": request.end.isoformat(),
-                "dataset_hash": history_hash,
-                "initial_equity": request.initial_equity,
-                "fees_bps": request.fees_bps,
-                "slippage_bps": request.slippage_bps,
-            }
-            stored_limits: dict[str, object] = {
-                "max_candidates": limits.max_candidates,
-                "max_duration_seconds": limits.max_duration_seconds,
-                "max_no_improvement": limits.max_no_improvement,
-            }
             queue = PostgresJobQueue(connection)
+            admission = AdmissionRepository(connection)
             async with connection.transaction():
+                if idempotency_key is not None:
+                    existing_run_id = await admission.check_or_lock_receipt(
+                        http_request.state.principal,
+                        "create_search_run",
+                        idempotency_key,
+                        request_digest,
+                    )
+                    if existing_run_id is not None:
+                        existing = await queue.get_run(
+                            existing_run_id, owner_id=http_request.state.principal
+                        )
+                        return _search_run_response(existing)
+                await admission.enforce_search_budgets(http_request.state.principal)
+                run_id = uuid4()
                 await queue.create_run(
                     run_id=run_id,
                     seed=request.seed,
@@ -780,8 +816,26 @@ async def create_search_run(request: SearchRunRequest, http_request: Request) ->
                     owner_id=http_request.state.principal,
                 )
                 await queue.enqueue(run_id, "search_step", {})
+                if idempotency_key is not None:
+                    await admission.record_receipt(
+                        http_request.state.principal,
+                        "create_search_run",
+                        idempotency_key,
+                        request_digest,
+                        run_id,
+                    )
                 run = await queue.get_run(run_id, owner_id=http_request.state.principal)
         return _search_run_response(run)
+    except IdempotencyKeyInvalid as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except (IdempotencyConflict, IdempotencyExpired) as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except QuotaExceeded as error:
+        raise HTTPException(
+            status_code=429,
+            detail=error.detail,
+            headers={"Retry-After": str(error.retry_after)},
+        ) from error
     except (ConfigurationError, PsycopgError, OSError) as error:
         raise HTTPException(status_code=503, detail="search service unavailable") from error
     except ValueError as error:
