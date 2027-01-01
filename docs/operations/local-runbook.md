@@ -62,10 +62,12 @@ reconnect and gap measurements, experiment duration, news/sentiment outcomes, an
 counts are deferred until ownership, labels, and a storage/exposition boundary are separately
 approved; do not interpret them as measured zeroes.
 
-Runtime sentiment inference is also deferred. No production caller invokes the sentiment service
-or analyzer. Reconsider packaging only with an approved production classification caller, model
-license, pinned runtime, and model artifact/footprint proposal. This local stack does not claim to
-classify news.
+Runtime sentiment inference is **not** wired into the periodic worker, the API or any scheduler: no
+production caller invokes the sentiment service or analyzer on its own. The pinned local model is
+reachable only through the separately invoked operator pass documented under
+[Run the pinned sentiment pass](#run-the-pinned-sentiment-pass-issue-63-tasks-1223) below, which uses
+the approved packaging and read-only asset cache described in
+[the sentiment runtime](sentiment-runtime.md).
 
 ## Prepare the pinned historical demo (issue #62, tasks 1.1–1.3)
 
@@ -151,6 +153,46 @@ hashes; it does not bypass creation via a repository. Without
 **skipped, not passed**. They do not prove packaged UI acceptance (tasks 2.x).
 Retain the project, local secret-file path and output for inspection. Do not run
 global Docker stop/prune/reset commands or remove any shared volume.
+
+## Run the pinned sentiment pass (issue #63, tasks 1.2–2.3)
+
+The operator pass is a **one-shot, separately invoked** command; it does not replace the worker's
+five-minute RSS/Gemini loop and does not run on a schedule. Each invocation fetches the approved SEC
+RSS feed once (10-second timeout, 2 MiB response ceiling), commits what it stored, then classifies at
+most 100 pending articles with `ProsusAI/finbert` pinned to
+`4556d13015211d73dccd3fdd39d39232506f3e43` and score mapping `v1`.
+
+Prerequisites: the approved packages and the prepared read-only asset cache from
+[the sentiment runtime](sentiment-runtime.md#local-asset-delivery). `make build` already builds the
+isolated `sentiment` image target, which is the only image that installs `torch` and `transformers`.
+
+```bash
+make build
+export SENTIMENT_MODEL_CACHE=/absolute/path/to/prepared-cache   # contains hub/models--ProsusAI--finbert/...
+docker compose --profile sentiment run --rm sentiment
+```
+
+The service mounts `SENTIMENT_MODEL_CACHE` at `/models` read-only, sets `HF_HOME=/models` and
+`HF_HUB_OFFLINE=1`, and connects to the project database through `DATABASE_URL`. It never downloads
+weights and never writes outside PostgreSQL and `/tmp`.
+
+The last stdout line is a bounded JSON report: `status` (`completed`, `empty`, `partial` or `failed`),
+per-provider `fetched`, `stored`, `status` and `failure_category`, and classification `attempted`,
+`classified`, `unclassified`, `failed` and `failure_categories`. No article text, feed URL or exception
+message appears in it. The exit code is 0 only for `completed` and `empty`; `partial` and `failed`
+return 1 so a feed or model outage is visible to the operator. Re-running the same command retries
+whatever stayed unclassified and never stores a duplicate prediction.
+
+| Outcome | Report evidence | Stored behaviour |
+|---|---|---|
+| Feed timeout, HTTP error or unreachable host | `status: partial/failed`, provider `failure_category` such as `provider_timeout`, `provider_http_status`, `provider_unreachable`, `invalid_feed` | Existing news rows and classifications are untouched; chart reads and technical backtests keep working |
+| Model runtime or assets unavailable | classification `failed` equals `attempted`, `failure_categories` `["model_runtime_missing"]` or `["model_assets_unavailable"]`, `classified` 0 | Articles stay unclassified; a later pass with restored assets classifies each one once |
+| Empty feed | `status: empty`, every provider `fetched` 0 with `failure_category` null | Reported honestly as zero collected items, not as an error |
+
+Recorded acceptance evidence for the real article through the stored API reads (task 2.2) and for
+feed and model outages during chart updates and a technical backtest (task 2.3) lives in
+[the issue #63 runtime acceptance record](../design/review/issue63-runtime-sentiment-acceptance.md).
+Run those trials only against a disposable database or the local stack, never a live deployment.
 
 ## Stop and recover
 
