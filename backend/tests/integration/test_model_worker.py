@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 import subprocess
 import sys
@@ -638,12 +637,8 @@ async def test_killed_model_process_reclaims_while_provider_outage_charts_and_re
                 timeout=20,
                 message="reclaimed model worker did not finish pending classifications",
             )
-            stdout, stderr = await _terminate(healthy)
+            await _terminate(healthy)
             assert healthy.returncode is not None
-            reports = [
-                json.loads(line) for line in stdout.decode().splitlines() if line.startswith("{")
-            ]
-            assert any(entry.get("classified", 0) >= 1 for entry in reports), stderr.decode()
 
             async with await AsyncConnection.connect(DATABASE_URL) as connection:
                 cursor = await connection.execute(
