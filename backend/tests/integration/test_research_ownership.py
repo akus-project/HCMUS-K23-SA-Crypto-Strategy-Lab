@@ -391,7 +391,7 @@ async def test_foreign_and_unknown_definition_version_references_match(
 
 
 @pytest.mark.asyncio
-async def test_global_rank_and_shadow_status_fail_closed_for_oidc() -> None:
+async def test_oidc_rank_and_shadow_status_are_owner_scoped() -> None:
     context = {
         "symbol": "BTCUSDT",
         "timeframe": "1m",
@@ -402,8 +402,10 @@ async def test_global_rank_and_shadow_status_fail_closed_for_oidc() -> None:
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
         visible = await client.get("/api/leaderboard", params=context)
         shadow = await client.get("/api/leaderboard/shadow", params=context)
-    assert visible.status_code == shadow.status_code == 503
-    assert visible.json() == shadow.json() == {"detail": "private ranking unavailable"}
+    assert visible.status_code == shadow.status_code == 200
+    assert visible.json() == []
+    assert shadow.json()["source_revision"] == 0
+    assert shadow.json()["rows"] == []
 
 
 @pytest.mark.no_auto_auth
