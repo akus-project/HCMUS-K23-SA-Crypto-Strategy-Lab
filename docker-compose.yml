@@ -219,6 +219,26 @@ services:
       - no-new-privileges:true
     restart: unless-stopped
 
+  redis:
+    image: redis:7.4-alpine
+    user: redis
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 3s
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
   validator:
     profiles: ["tools"]
     build:
@@ -229,6 +249,7 @@ services:
     environment:
       DATABASE_URL: postgresql://lab_app:${DB_PASSWORD}@db:5432/crypto_strategy_lab
       MIGRATION_DATABASE_URL: postgresql://lab_migrator:${DB_MIGRATION_PASSWORD}@db:5432/crypto_strategy_lab
+      REDIS_URL: redis://redis:6379/0
       API_BASE_URL: http://api:8000
       WEB_BASE_URL: http://web:4173
       PYTHONPATH: /workspace:/workspace/backend/src
@@ -248,6 +269,8 @@ services:
       - issuer-certs:/issuer:ro
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully

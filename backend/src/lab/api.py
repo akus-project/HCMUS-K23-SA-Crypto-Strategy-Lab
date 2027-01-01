@@ -533,6 +533,7 @@ async def _leaderboard_owner(
 @app.get("/api/leaderboard")
 async def leaderboard(
     request: Request,
+    response: Response,
     symbol: str,
     timeframe: str,
     start: datetime,
@@ -543,6 +544,7 @@ async def leaderboard(
 ) -> list[dict[str, object]]:
     try:
         validate_market_request(symbol, timeframe, start, end)
+        context = (symbol, timeframe, start, end)
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
             owner_id = await _leaderboard_owner(
                 connection, request.state.principal, symbol, timeframe, start, end
@@ -557,6 +559,14 @@ async def leaderboard(
                 descending=descending,
                 limit=limit,
             )
+            source_rev, projected_rev, proj_err, _ = await ShadowReader(connection).status(
+                context, owner_id=owner_id
+            )
+        response.headers["X-Leaderboard-Source-Revision"] = str(source_rev)
+        response.headers["X-Leaderboard-Projected-Revision"] = str(projected_rev)
+        response.headers["X-Leaderboard-Stale"] = (
+            "true" if projected_rev < source_rev or proj_err is not None else "false"
+        )
         return [
             {
                 "rank": rank,

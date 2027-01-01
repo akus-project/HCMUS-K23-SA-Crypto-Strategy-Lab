@@ -84,6 +84,12 @@ def database_url() -> str:
     return value
 
 
+def redis_url() -> str | None:
+    """Return the optional Redis Streams URL for non-authoritative projection relay."""
+    value = os.environ.get("REDIS_URL", "").strip()
+    return value or None
+
+
 def gemini_api_key() -> str | None:
     """Return GEMINI_API_KEY from the environment or backend/.env if configured."""
     direct = os.environ.get("GEMINI_API_KEY", "").strip()
