@@ -28,6 +28,7 @@ from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
+from starlette.requests import HTTPConnection
 
 from lab.backtest.engine import simulate
 from lab.backtest.evaluation import evaluate
@@ -65,6 +66,16 @@ from lab.news.sentiment import (
 )
 from lab.observability import configure_logging, correlation_context
 from lab.platform.market_websocket import MarketHub
+from lab.platform.ws_tickets import consume_ticket, extract_protocol_ticket, mint_ticket
+from lab.search.admission import (
+    AdmissionRepository,
+    IdempotencyConflict,
+    IdempotencyExpired,
+    IdempotencyKeyInvalid,
+    QuotaExceeded,
+    canonical_request_digest,
+    validate_idempotency_key,
+)
 from lab.search.bounds import SearchLimits
 from lab.search.queue import PostgresJobQueue
 from lab.search.random import RandomCandidateGenerator
@@ -138,9 +149,78 @@ app = FastAPI(title="Crypto Strategy Lab API", lifespan=_lifespan)
 strategy_registry = create_default_registry()
 
 
+def _valid_ws_origin(socket: WebSocket) -> bool:
+    origin = socket.headers.get("origin")
+    if not origin:
+        return True
+    try:
+        from urllib.parse import urlparse
+
+        parsed = urlparse(origin)
+        origin_host = parsed.hostname or ""
+        request_host = socket.url.hostname or ""
+        if not origin_host or not request_host:
+            return False
+        if origin_host == request_host:
+            return True
+        return (
+            ipaddress.ip_address(origin_host).is_loopback
+            and ipaddress.ip_address(request_host).is_loopback
+        )
+    except ValueError:
+        return False
+
+
+@app.post("/api/ws/ticket")
+async def issue_ws_ticket(request: Request) -> dict[str, str]:
+    try:
+        async with await AsyncConnection.connect(
+            database_url(), autocommit=True, connect_timeout=2
+        ) as connection:
+            ticket, expires_at = await mint_ticket(connection, request.state.principal)
+        return {"ticket": ticket, "expires_at": expires_at.isoformat()}
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(
+            status_code=503, detail="websocket ticket service unavailable"
+        ) from error
+
+
 @app.websocket("/ws")
 async def live_candles(socket: WebSocket) -> None:
-    await market_hub.serve(socket)
+    if any(param in socket.query_params for param in ("ticket", "token", "access_token")):
+        await socket.close(code=1008, reason="Credentials must not be passed in URL")
+        return
+    if not _valid_ws_origin(socket):
+        await socket.close(code=1008, reason="Invalid WebSocket origin")
+        return
+
+    raw_ticket, subprotocol = extract_protocol_ticket(socket.headers.get("sec-websocket-protocol"))
+    try:
+        mode = identity_mode()
+    except ConfigurationError:
+        await socket.close(code=1011, reason="Identity service unavailable")
+        return
+
+    owner_id: str | None = None
+    if raw_ticket is not None:
+        try:
+            async with await AsyncConnection.connect(
+                database_url(), autocommit=True, connect_timeout=2
+            ) as connection:
+                owner_id = await consume_ticket(connection, raw_ticket)
+        except (ConfigurationError, PsycopgError, OSError):
+            await socket.close(code=1011, reason="Ticket verification unavailable")
+            return
+        if owner_id is None:
+            await socket.close(code=4401, reason="Invalid or expired WebSocket ticket")
+            return
+    elif mode == "trusted-demo" and _trusted_demo_request(socket):
+        owner_id = "demo:local-only"
+    else:
+        await socket.close(code=4401, reason="Authenticated WebSocket ticket required")
+        return
+
+    await market_hub.serve(socket, owner_id=owner_id, subprotocol=subprotocol)
 
 
 class ExperimentRequest(BaseModel):
@@ -271,6 +351,7 @@ def _load_history(symbol: str, timeframe: str, start: datetime, end: datetime) -
 
 @app.get("/api/experiments")
 async def list_experiments(
+    request: Request,
     symbol: str | None = None,
     timeframe: str | None = None,
     start: datetime | None = None,
@@ -278,8 +359,11 @@ async def list_experiments(
     limit: int = Query(default=50, ge=1, le=200),
 ) -> list[dict[str, object]]:
     """List completed experiments inside the requested date bounds (unranked)."""
-    clauses = ["status = 'completed'"]
-    params: list[object] = []
+    clauses = [
+        "status = 'completed'",
+        "(owner_id = %s OR (%s = 'demo:local-only' AND owner_id = 'legacy:quarantine'))",
+    ]
+    params: list[object] = [request.state.principal, request.state.principal]
     if symbol is not None:
         clauses.append("symbol = %s")
         params.append(symbol)
@@ -327,7 +411,7 @@ async def list_experiments(
 
 
 @app.post("/api/experiments")
-async def create_experiment(request: ExperimentRequest) -> dict[str, object]:
+async def create_experiment(request: ExperimentRequest, http_request: Request) -> dict[str, object]:
     try:
         validate_market_request(request.symbol, request.timeframe, request.start, request.end)
         candles = await run_in_threadpool(
@@ -354,10 +438,17 @@ async def create_experiment(request: ExperimentRequest) -> dict[str, object]:
             raise ValueError("strategy_definition_id and strategy_version are required")
 
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
-            definitions = StrategyDefinitionRepository(connection)
-            definition = await definitions.get(
-                request.strategy_definition_id, request.strategy_version
+            definitions = StrategyDefinitionRepository(
+                connection, owner_id=http_request.state.principal
             )
+            try:
+                definition = await definitions.get(
+                    request.strategy_definition_id, request.strategy_version
+                )
+            except ValueError as error:
+                raise HTTPException(
+                    status_code=404, detail="strategy definition not found"
+                ) from error
             strategy = await StrategyDefinitionResolver(definitions, strategy_registry).resolve(
                 request.strategy_definition_id, request.strategy_version
             )
@@ -386,12 +477,20 @@ async def create_experiment(request: ExperimentRequest) -> dict[str, object]:
                 source_revision(),
             )
             async with connection.transaction():
-                experiment_id = await ExperimentRepository(connection).add(inputs, result, metrics)
+                experiment_id = await ExperimentRepository(connection).add(
+                    inputs, result, metrics, owner_id=http_request.state.principal
+                )
                 await advance_context(
-                    connection, (request.symbol, request.timeframe, request.start, request.end)
+                    connection,
+                    (request.symbol, request.timeframe, request.start, request.end),
+                    owner_id=http_request.state.principal,
                 )
                 await LeaderboardRepository(connection).refresh_context(
-                    request.symbol, request.timeframe, request.start, request.end
+                    request.symbol,
+                    request.timeframe,
+                    request.start,
+                    request.end,
+                    owner_id=http_request.state.principal,
                 )
         return {
             "id": str(experiment_id),
@@ -404,8 +503,37 @@ async def create_experiment(request: ExperimentRequest) -> dict[str, object]:
         raise HTTPException(status_code=503, detail="experiment service unavailable") from error
 
 
+async def _leaderboard_owner(
+    connection: AsyncConnection,
+    principal: str,
+    symbol: str,
+    timeframe: str,
+    start: datetime,
+    end: datetime,
+) -> str:
+    if principal != "demo:local-only":
+        return principal
+    cursor = await connection.execute(
+        """
+        SELECT EXISTS(
+            SELECT 1 FROM leaderboard_entries
+            WHERE owner_id = 'demo:local-only'
+              AND symbol = %s AND timeframe = %s AND dataset_start = %s AND dataset_end = %s
+        ) OR EXISTS(
+            SELECT 1 FROM context_revisions
+            WHERE owner_id = 'demo:local-only'
+              AND symbol = %s AND timeframe = %s AND dataset_start = %s AND dataset_end = %s
+        )
+        """,
+        (symbol, timeframe, start, end, symbol, timeframe, start, end),
+    )
+    row = await cursor.fetchone()
+    return "demo:local-only" if row and row[0] else "legacy:quarantine"
+
+
 @app.get("/api/leaderboard")
 async def leaderboard(
+    request: Request,
     symbol: str,
     timeframe: str,
     start: datetime,
@@ -417,11 +545,15 @@ async def leaderboard(
     try:
         validate_market_request(symbol, timeframe, start, end)
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            owner_id = await _leaderboard_owner(
+                connection, request.state.principal, symbol, timeframe, start, end
+            )
             entries = await LeaderboardRepository(connection).entries(
                 symbol,
                 timeframe,
                 start,
                 end,
+                owner_id=owner_id,
                 sort_by=sort_by,
                 descending=descending,
                 limit=limit,
@@ -452,7 +584,7 @@ async def leaderboard(
 
 @app.get("/api/leaderboard/shadow")
 async def shadow_leaderboard(
-    symbol: str, timeframe: str, start: datetime, end: datetime
+    request: Request, symbol: str, timeframe: str, start: datetime, end: datetime
 ) -> dict[str, object]:
     try:
         validate_market_request(symbol, timeframe, start, end)
@@ -462,10 +594,17 @@ async def shadow_leaderboard(
                 await connection.execute(
                     "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
                 )
-                source, projected, error, rows = await ShadowReader(connection).status(context)
+                owner_id = await _leaderboard_owner(
+                    connection, request.state.principal, symbol, timeframe, start, end
+                )
+                source, projected, error, rows = await ShadowReader(connection).status(
+                    context, owner_id=owner_id
+                )
                 comparison: dict[str, object] = {"matches_visible": None}
                 if projected == source and error is None:
-                    visible = await LeaderboardRepository(connection).entries(*context, limit=1000)
+                    visible = await LeaderboardRepository(connection).entries(
+                        *context, owner_id=owner_id, limit=1000
+                    )
                     comparison["matches_visible"] = [(row[0], row[1], row[2]) for row in rows] == [
                         (entry.experiment_id, rank, entry.score)
                         for rank, entry in enumerate(visible, start=1)
@@ -493,36 +632,42 @@ async def shadow_leaderboard(
 
 
 @app.get("/api/experiments/{experiment_id}")
-async def read_experiment(experiment_id: UUID) -> dict[str, object]:
+async def read_experiment(experiment_id: UUID, request: Request) -> dict[str, object]:
     try:
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
-            inputs, metrics, _ = await ExperimentRepository(connection).get(experiment_id)
+            inputs, metrics, _ = await ExperimentRepository(connection).get(
+                experiment_id, owner_id=request.state.principal
+            )
         input_data = {field.name: getattr(inputs, field.name) for field in fields(inputs)}
         input_data["parameters"] = thaw(inputs.parameters)
         return {"id": str(experiment_id), "inputs": input_data, "metrics": asdict(metrics)}
     except ValueError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
+        raise HTTPException(status_code=404, detail="experiment not found") from error
     except (ConfigurationError, PsycopgError, OSError) as error:
         raise HTTPException(status_code=503, detail="experiment service unavailable") from error
 
 
 @app.get("/api/experiments/{experiment_id}/trades")
-async def read_experiment_trades(experiment_id: UUID) -> list[dict[str, object]]:
+async def read_experiment_trades(experiment_id: UUID, request: Request) -> list[dict[str, object]]:
     try:
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
-            _, _, trades = await ExperimentRepository(connection).get(experiment_id)
+            _, _, trades = await ExperimentRepository(connection).get(
+                experiment_id, owner_id=request.state.principal
+            )
         return [asdict(trade) for trade in trades]
     except ValueError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
+        raise HTTPException(status_code=404, detail="experiment not found") from error
     except (ConfigurationError, PsycopgError, OSError) as error:
         raise HTTPException(status_code=503, detail="experiment service unavailable") from error
 
 
 @app.post("/api/experiments/{experiment_id}/trace", response_model=None)
-async def request_experiment_trace(experiment_id: UUID) -> JSONResponse:
+async def request_experiment_trace(experiment_id: UUID, request: Request) -> JSONResponse:
     try:
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
-            status_code, payload = await PostgresTraceRepository(connection).request(experiment_id)
+            status_code, payload = await PostgresTraceRepository(
+                connection, owner_id=request.state.principal
+            ).request(experiment_id)
         return JSONResponse(status_code=status_code, content=jsonable_encoder(payload))
     except KeyError as error:
         raise HTTPException(status_code=404, detail="experiment not found") from error
@@ -535,10 +680,12 @@ async def request_experiment_trace(experiment_id: UUID) -> JSONResponse:
 
 
 @app.get("/api/experiments/{experiment_id}/trace")
-async def read_experiment_trace(experiment_id: UUID) -> JSONResponse:
+async def read_experiment_trace(experiment_id: UUID, request: Request) -> JSONResponse:
     try:
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
-            payload = await PostgresTraceRepository(connection).get_status(experiment_id)
+            payload = await PostgresTraceRepository(
+                connection, owner_id=request.state.principal
+            ).get_status(experiment_id)
         status_code = 202 if payload["status"] == "pending" else 200
         return JSONResponse(status_code=status_code, content=jsonable_encoder(payload))
     except KeyError as error:
@@ -549,13 +696,13 @@ async def read_experiment_trace(experiment_id: UUID) -> JSONResponse:
 
 @app.get("/api/experiments/{experiment_id}/trace/pages/{page_index}", response_model=None)
 async def read_experiment_trace_page(
-    experiment_id: UUID, page_index: int = ApiPath(ge=0)
+    experiment_id: UUID, request: Request, page_index: int = ApiPath(ge=0)
 ) -> JSONResponse:
     try:
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
-            status_code, payload = await PostgresTraceRepository(connection).get_page(
-                experiment_id, page_index
-            )
+            status_code, payload = await PostgresTraceRepository(
+                connection, owner_id=request.state.principal
+            ).get_page(experiment_id, page_index)
         return JSONResponse(status_code=status_code, content=jsonable_encoder(payload))
     except KeyError as error:
         raise HTTPException(status_code=404, detail="experiment not found") from error
@@ -569,14 +716,23 @@ def market_scope() -> dict[str, list[str]]:
 
 
 @app.get("/api/candles")
-def historical_candles(
-    symbol: str, timeframe: str, start: datetime, end: datetime
+async def historical_candles(
+    request: Request, symbol: str, timeframe: str, start: datetime, end: datetime
 ) -> list[dict[str, object]]:
     try:
         validate_market_request(symbol, timeframe, start, end)
-        with connect(database_url(), connect_timeout=2) as connection:
-            candles = CandleRepository(connection).history(symbol, timeframe, start, end)
+        async with await AsyncConnection.connect(
+            database_url(), connect_timeout=2, autocommit=True
+        ) as connection:
+            await AdmissionRepository(connection).enforce_history_rate(request.state.principal)
+        candles = await run_in_threadpool(_load_history, symbol, timeframe, start, end)
         return [asdict(candle) for candle in candles]
+    except QuotaExceeded as error:
+        raise HTTPException(
+            status_code=429,
+            detail=error.detail,
+            headers={"Retry-After": str(error.retry_after)},
+        ) from error
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     except (ConfigurationError, PsycopgError, OSError) as error:
@@ -584,8 +740,9 @@ def historical_candles(
 
 
 @app.post("/api/search-runs", status_code=202)
-async def create_search_run(request: SearchRunRequest) -> dict[str, object]:
+async def create_search_run(request: SearchRunRequest, http_request: Request) -> dict[str, object]:
     try:
+        idempotency_key = validate_idempotency_key(http_request.headers.get("idempotency-key"))
         validate_market_request(request.symbol, request.timeframe, request.start, request.end)
         limits = SearchLimits(
             max_candidates=request.max_candidates,
@@ -596,47 +753,90 @@ async def create_search_run(request: SearchRunRequest) -> dict[str, object]:
             _load_history, request.symbol, request.timeframe, request.start, request.end
         )
         history_hash = await run_in_threadpool(dataset_hash, history)
+        inputs: dict[str, object] = {
+            "strategy_versions": [
+                {"strategy_id": str(item.strategy_id), "version": item.version}
+                for item in request.strategy_versions
+            ],
+            "symbol": request.symbol,
+            "timeframe": request.timeframe,
+            "start": request.start.isoformat(),
+            "end": request.end.isoformat(),
+            "dataset_hash": history_hash,
+            "initial_equity": request.initial_equity,
+            "fees_bps": request.fees_bps,
+            "slippage_bps": request.slippage_bps,
+        }
+        stored_limits: dict[str, object] = {
+            "max_candidates": limits.max_candidates,
+            "max_duration_seconds": limits.max_duration_seconds,
+            "max_no_improvement": limits.max_no_improvement,
+        }
+        request_digest = canonical_request_digest(
+            {"seed": request.seed, "inputs": inputs, "limits": stored_limits}
+        )
         async with await AsyncConnection.connect(
             database_url(), connect_timeout=2, autocommit=True
         ) as connection:
-            repository = StrategyDefinitionRepository(connection)
-            definitions = [
-                await repository.get(item.strategy_id, item.version)
-                for item in request.strategy_versions
-            ]
-            RandomCandidateGenerator(definitions, strategy_registry, seed=request.seed)
-            run_id = uuid4()
-            inputs: dict[str, object] = {
-                "strategy_versions": [
-                    {"strategy_id": str(item.strategy_id), "version": item.version}
+            repository = StrategyDefinitionRepository(
+                connection, owner_id=http_request.state.principal
+            )
+            try:
+                definitions = [
+                    await repository.get(item.strategy_id, item.version)
                     for item in request.strategy_versions
-                ],
-                "symbol": request.symbol,
-                "timeframe": request.timeframe,
-                "start": request.start.isoformat(),
-                "end": request.end.isoformat(),
-                "dataset_hash": history_hash,
-                "initial_equity": request.initial_equity,
-                "fees_bps": request.fees_bps,
-                "slippage_bps": request.slippage_bps,
-            }
-            stored_limits: dict[str, object] = {
-                "max_candidates": limits.max_candidates,
-                "max_duration_seconds": limits.max_duration_seconds,
-                "max_no_improvement": limits.max_no_improvement,
-            }
+                ]
+            except ValueError as error:
+                raise HTTPException(
+                    status_code=404, detail="strategy definition not found"
+                ) from error
+            RandomCandidateGenerator(definitions, strategy_registry, seed=request.seed)
             queue = PostgresJobQueue(connection)
+            admission = AdmissionRepository(connection)
             async with connection.transaction():
+                if idempotency_key is not None:
+                    existing_run_id = await admission.check_or_lock_receipt(
+                        http_request.state.principal,
+                        "create_search_run",
+                        idempotency_key,
+                        request_digest,
+                    )
+                    if existing_run_id is not None:
+                        existing = await queue.get_run(
+                            existing_run_id, owner_id=http_request.state.principal
+                        )
+                        return _search_run_response(existing)
+                await admission.enforce_search_budgets(http_request.state.principal)
+                run_id = uuid4()
                 await queue.create_run(
                     run_id=run_id,
                     seed=request.seed,
                     inputs=inputs,
                     limits=stored_limits,
                     parallel_window=search_candidate_window(),
+                    owner_id=http_request.state.principal,
                 )
                 await queue.enqueue(run_id, "search_step", {})
-                run = await queue.get_run(run_id)
+                if idempotency_key is not None:
+                    await admission.record_receipt(
+                        http_request.state.principal,
+                        "create_search_run",
+                        idempotency_key,
+                        request_digest,
+                        run_id,
+                    )
+                run = await queue.get_run(run_id, owner_id=http_request.state.principal)
         return _search_run_response(run)
+    except IdempotencyKeyInvalid as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except (IdempotencyConflict, IdempotencyExpired) as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+    except QuotaExceeded as error:
+        raise HTTPException(
+            status_code=429,
+            detail=error.detail,
+            headers={"Retry-After": str(error.retry_after)},
+        ) from error
     except (ConfigurationError, PsycopgError, OSError) as error:
         raise HTTPException(status_code=503, detail="search service unavailable") from error
     except ValueError as error:
@@ -644,41 +844,43 @@ async def create_search_run(request: SearchRunRequest) -> dict[str, object]:
 
 
 @app.get("/api/search-runs/{run_id}")
-async def read_search_run(run_id: UUID) -> dict[str, object]:
+async def read_search_run(run_id: UUID, request: Request) -> dict[str, object]:
     try:
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
-            run = await PostgresJobQueue(connection).get_run(run_id)
+            run = await PostgresJobQueue(connection).get_run(
+                run_id, owner_id=request.state.principal
+            )
         return _search_run_response(run)
     except KeyError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
+        raise HTTPException(status_code=404, detail="search run not found") from error
     except (ConfigurationError, PsycopgError, OSError) as error:
         raise HTTPException(status_code=503, detail="search service unavailable") from error
 
 
 @app.post("/api/search-runs/{run_id}/pause")
-async def pause_search_run(run_id: UUID) -> dict[str, object]:
+async def pause_search_run(run_id: UUID, request: Request) -> dict[str, object]:
     try:
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
             queue = PostgresJobQueue(connection)
-            await queue.request_pause(run_id)
-            run = await queue.get_run(run_id)
+            await queue.request_pause(run_id, owner_id=request.state.principal)
+            run = await queue.get_run(run_id, owner_id=request.state.principal)
         return _search_run_response(run)
     except KeyError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
+        raise HTTPException(status_code=404, detail="search run not found") from error
     except (ConfigurationError, PsycopgError, OSError) as error:
         raise HTTPException(status_code=503, detail="search service unavailable") from error
 
 
 @app.post("/api/search-runs/{run_id}/resume")
-async def resume_search_run(run_id: UUID) -> dict[str, object]:
+async def resume_search_run(run_id: UUID, request: Request) -> dict[str, object]:
     try:
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
             queue = PostgresJobQueue(connection)
-            await queue.resume(run_id)
-            run = await queue.get_run(run_id)
+            await queue.resume(run_id, owner_id=request.state.principal)
+            run = await queue.get_run(run_id, owner_id=request.state.principal)
         return _search_run_response(run)
     except KeyError as error:
-        raise HTTPException(status_code=404, detail=str(error)) from error
+        raise HTTPException(status_code=404, detail="search run not found") from error
     except (ConfigurationError, PsycopgError, OSError) as error:
         raise HTTPException(status_code=503, detail="search service unavailable") from error
 
@@ -739,12 +941,15 @@ async def list_strategies() -> dict[str, object]:
 
 @app.get("/api/strategy-definitions")
 async def list_strategy_definitions(
+    request: Request,
     limit: int = Query(default=200, ge=1, le=500),
 ) -> dict[str, object]:
     """List persisted immutable strategy definition versions."""
     try:
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
-            definitions = await StrategyDefinitionRepository(connection).list_all(limit=limit)
+            definitions = await StrategyDefinitionRepository(connection).list_all(
+                owner_id=request.state.principal, limit=limit
+            )
     except (ConfigurationError, PsycopgError, OSError) as error:
         raise HTTPException(status_code=503, detail="strategy service unavailable") from error
     return {"definitions": [_serialize_definition(definition) for definition in definitions]}
@@ -753,6 +958,7 @@ async def list_strategy_definitions(
 @app.post("/api/strategy-definitions", status_code=201)
 async def create_strategy_definition(
     request: StrategyDefinitionCreateRequest,
+    http_request: Request,
 ) -> dict[str, object]:
     """Validate against the startup registry and persist a versioned strategy definition."""
     if request.strategy_type not in strategy_registry.registered_ids:
@@ -776,19 +982,26 @@ async def create_strategy_definition(
         ) as connection:
             repository = StrategyDefinitionRepository(connection)
             strategy_id = request.strategy_id or uuid4()
-            version = (
-                await repository.next_version(strategy_id) if request.strategy_id is not None else 1
-            )
-            definition = StrategyDefinition(
-                strategy_id=strategy_id,
-                version=version,
-                strategy_type=request.strategy_type,
-                name=request.name.strip(),
-                category=category,
-                parameters=request.parameters,
-                params_schema=params_schema,
-            )
-            await repository.add(definition)
+            async with connection.transaction():
+                version = (
+                    await repository.next_version(
+                        strategy_id, owner_id=http_request.state.principal
+                    )
+                    if request.strategy_id is not None
+                    else 1
+                )
+                definition = StrategyDefinition(
+                    strategy_id=strategy_id,
+                    version=version,
+                    strategy_type=request.strategy_type,
+                    name=request.name.strip(),
+                    category=category,
+                    parameters=request.parameters,
+                    params_schema=params_schema,
+                )
+                await repository.add(definition, owner_id=http_request.state.principal)
+    except KeyError as error:
+        raise HTTPException(status_code=404, detail="strategy definition not found") from error
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
     except UniqueViolation as error:
@@ -803,7 +1016,7 @@ async def create_strategy_definition(
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
-def _trusted_demo_request(request: Request) -> bool:
+def _trusted_demo_request(request: HTTPConnection) -> bool:
     if not getattr(request.app.state, "trusted_demo_launcher", False):
         return False
     if os.environ.get("LAB_DEPLOYED") or request.headers.get("authorization"):

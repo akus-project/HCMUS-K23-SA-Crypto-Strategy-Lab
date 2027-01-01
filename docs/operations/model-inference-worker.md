@@ -7,7 +7,7 @@ loop. Stored pending articles are consumed by a separately restartable process r
 under issue #63 ([sentiment runtime](sentiment-runtime.md)).
 
 No new dependency, model asset, public HTTP route, or UI change is introduced. The additive
-`0013_classification_jobs` migration stores leased classification jobs and grants only
+`0016_classification_jobs` migration stores leased classification jobs and grants only
 `SELECT, INSERT, UPDATE` on `classification_jobs` to `lab_app`.
 
 ## Bounded work and storage contract
@@ -33,7 +33,7 @@ No new dependency, model asset, public HTTP route, or UI change is introduced. T
 
 Prerequisites: the prepared read-only model cache from
 [sentiment runtime](sentiment-runtime.md#local-asset-delivery) and the project database migrated
-to `0013_classification_jobs`.
+to `0016_classification_jobs`.
 
 ```bash
 make build
@@ -88,7 +88,7 @@ downloading or changing weights.
 
 **Host settings:** Ubuntu 24.04.4 LTS in WSL2, kernel `6.6.87.2-microsoft-standard-WSL2`,
 11th Gen Intel Core i5-11400H, 4 vCPU, 12,971 MiB visible memory, Docker 29.5.3. Database:
-disposable PostgreSQL 18.1 database `issue81_evidence` migrated to `0013_classification_jobs`.
+disposable PostgreSQL 18.1 database `issue81_evidence` migrated to `0016_classification_jobs`.
 Worker containers used `--memory 2g --cpus 1 --read-only --tmpfs /tmp --cap-drop ALL
 --security-opt no-new-privileges:true`, `HF_HOME=/models`, `HF_HUB_OFFLINE=1`, and read-only source
 and cache mounts. Durations use the host monotonic clock (WSL wall-clock jumps were observed, so

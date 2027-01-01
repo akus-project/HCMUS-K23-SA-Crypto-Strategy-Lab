@@ -11,6 +11,7 @@ import psycopg
 import pytest
 from psycopg import AsyncConnection
 
+from conftest import SYNTHETIC_OWNER
 from lab.api import app
 from lab.backtest.engine import simulate
 from lab.backtest.evaluation import evaluate
@@ -106,7 +107,7 @@ async def test_experiment_api_replays_persisted_strategy_and_candles() -> None:
     history = candles()
     strategy_id = uuid4()
     async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
-        await StrategyDefinitionRepository(connection).add(
+        await StrategyDefinitionRepository(connection, owner_id=SYNTHETIC_OWNER).add(
             StrategyDefinition(
                 strategy_id,
                 1,

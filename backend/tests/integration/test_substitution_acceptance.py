@@ -96,7 +96,12 @@ async def test_registered_macd_catalog_composite_evaluation_and_verified_trace(
             for candle in candles:
                 CandleRepository(connection).upsert(candle)
         async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
-            await StrategyDefinitionRepository(connection).add(composite)
+            cursor = await connection.execute(
+                "SELECT owner_id FROM strategy_definitions WHERE strategy_id = %s AND version = %s",
+                (UUID(children[0]["strategy_id"]), children[0]["version"]),
+            )
+            owner_id = (await cursor.fetchone())[0]
+            await StrategyDefinitionRepository(connection, owner_id=owner_id).add(composite)
         window = {
             "symbol": "BTCUSDT",
             "timeframe": "1m",
@@ -118,7 +123,7 @@ async def test_registered_macd_catalog_composite_evaluation_and_verified_trace(
         assert response.status_code == 200, response.text
         experiment_id = UUID(response.json()["id"])
         async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
-            definitions = StrategyDefinitionRepository(connection)
+            definitions = StrategyDefinitionRepository(connection, owner_id=owner_id)
             resolved = await StrategyDefinitionResolver(definitions, registry).resolve(
                 composite.strategy_id,
                 1,
@@ -129,7 +134,9 @@ async def test_registered_macd_catalog_composite_evaluation_and_verified_trace(
                 candles, resolved, initial_equity=1000, fees_bps=0, slippage_bps=0
             )
             assert simulation.trades
-            inputs, metrics, trades = await ExperimentRepository(connection).get(experiment_id)
+            inputs, metrics, trades = await ExperimentRepository(connection).get(
+                experiment_id, owner_id=owner_id
+            )
             assert metrics == evaluate(simulation, timeframe="1m")
             for stored, replayed in zip(trades, simulation.trades, strict=True):
                 assert (stored.side, stored.entry_time, stored.exit_time, stored.exit_reason) == (
@@ -162,8 +169,14 @@ async def test_registered_macd_catalog_composite_evaluation_and_verified_trace(
             assert all(point.signal.value == "HOLD" for point in trace.points[:2])
             assert any(point.signal.value == "BUY" for point in trace.points[3:])
         ranks = await client.get("/api/leaderboard", params=window)
-        ranks.raise_for_status()
-        assert any(x["experiment_id"] == str(experiment_id) for x in ranks.json())
+        assert ranks.status_code == 200
+        assert [UUID(row["experiment_id"]) for row in ranks.json()] == [experiment_id]
+        async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
+            stored = await connection.execute(
+                "SELECT experiment_id FROM leaderboard_entries WHERE experiment_id = %s",
+                (experiment_id,),
+            )
+            assert await stored.fetchone() == (experiment_id,)
         record_property("macd_experiment", str(experiment_id))
         record_property("macd_metrics", str(asdict(metrics)))
         record_property("dataset_hash", inputs.dataset_hash)

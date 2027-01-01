@@ -18,9 +18,18 @@ from lab.backtest.experiments import ExperimentInput, ExperimentRepository
 from lab.leaderboard.persistence import LeaderboardRepository
 from lab.leaderboard.ranking import LeaderboardScore
 from lab.leaderboard.shadow import ShadowProjector, ShadowReader
+from lab.search.queue import PostgresJobQueue
 from lab.search.result_events import advance_context
 from lab.strategy import StrategyDefinition, create_default_registry
 from lab.strategy.persistence import StrategyDefinitionRepository
+
+pytestmark = pytest.mark.no_auto_auth
+
+
+@pytest.fixture(autouse=True)
+def legacy_demo(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LAB_AUTH_MODE", "trusted-demo")
+    monkeypatch.setattr(app.state, "trusted_demo_launcher", True, raising=False)
 
 
 async def seed_context(*, refresh: bool = True) -> tuple[datetime, datetime, UUID, UUID]:
@@ -182,8 +191,8 @@ async def test_oversized_context_reports_error_without_starving_other_contexts()
             other,
         )
         assert await healthy.fetchone() == (1, None)
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 1234))
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         reported = await client.get(
             "/api/leaderboard/shadow",
             params={
@@ -203,7 +212,11 @@ async def test_unknown_event_version_preserves_visible_rows_until_rebuild() -> N
     start, end, first, second = await seed_context()
     context = ("BTCUSDT", "1m", start, end)
     event_id = uuid4()
+    run_id = uuid4()
     async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        await PostgresJobQueue(conn).create_run(
+            run_id=run_id, seed=17, inputs={}, limits={"max_candidates": 1}
+        )
         await advance_context(conn, context)
         await conn.execute(
             """
@@ -213,7 +226,7 @@ async def test_unknown_event_version_preserves_visible_rows_until_rebuild() -> N
                 source_revision, occurred_at
             ) VALUES (%s, 'ResultCommitted', 99, %s, 0, %s, %s, %s, %s, %s, 1, now())
             """,
-            (event_id, uuid4(), first, *context),
+            (event_id, run_id, first, *context),
         )
         projector = ShadowProjector(conn)
         for _ in range(30):
@@ -383,8 +396,8 @@ async def test_staged_api_reports_lag_and_rebuild_without_cutting_over_visible_r
     }
     async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
         await advance_context(conn, context)
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 1234))
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         stale = await client.get("/api/leaderboard/shadow", params=params)
         legacy = await client.get("/api/leaderboard", params=params)
     assert stale.status_code == 200
@@ -405,7 +418,7 @@ async def test_staged_api_reports_lag_and_rebuild_without_cutting_over_visible_r
                 break
         else:
             pytest.fail("staged API context not projected")
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         caught_up = await client.get("/api/leaderboard/shadow", params=params)
         readable = await client.get(f"/api/experiments/{first}")
     assert caught_up.status_code == 200
@@ -427,7 +440,7 @@ async def test_staged_api_reports_lag_and_rebuild_without_cutting_over_visible_r
             )
             await advance_context(conn, context)
             await LeaderboardRepository(conn).refresh_context(*context)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         lagged = await client.get("/api/leaderboard/shadow", params=params)
         still_visible = await client.get("/api/leaderboard", params=params)
         persisted = await client.get(f"/api/experiments/{new_experiment}")
@@ -506,9 +519,12 @@ async def test_staged_comparison_reads_one_snapshot_during_a_concurrent_commit(
     original_status = ShadowReader.status
 
     async def commit_between_reads(
-        reader: ShadowReader, requested: tuple[str, str, datetime, datetime]
+        reader: ShadowReader,
+        requested: tuple[str, str, datetime, datetime],
+        *,
+        owner_id: str = "legacy:quarantine",
     ) -> tuple[int, int, str | None, list[tuple[UUID, int, float, datetime]]]:
-        result = await original_status(reader, requested)
+        result = await original_status(reader, requested, owner_id=owner_id)
         async with await AsyncConnection.connect(
             os.environ["DATABASE_URL"], autocommit=True
         ) as writer:
@@ -524,8 +540,8 @@ async def test_staged_comparison_reads_one_snapshot_during_a_concurrent_commit(
         return result
 
     monkeypatch.setattr(ShadowReader, "status", commit_between_reads)
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 1234))
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         response = await client.get(
             "/api/leaderboard/shadow",
             params={
@@ -571,8 +587,8 @@ async def test_leaderboard_materializes_context_ranks_and_recomputes_score() -> 
         )
         assert (await stored.fetchone())[0] == pytest.approx(80)
 
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 1234))
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         response = await client.get(
             "/api/leaderboard",
             params={
@@ -641,8 +657,8 @@ async def test_concurrent_refreshes_publish_one_ranking_for_a_new_context() -> N
 @pytest.mark.asyncio
 async def test_leaderboard_api_sorts_and_returns_traceability() -> None:
     start, end, _, _ = await seed_context()
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 1234))
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         response = await client.get(
             "/api/leaderboard",
             params={
@@ -735,8 +751,8 @@ async def test_leaderboard_api_default_top_k_drawdown_sort_and_null_exclusion() 
         )
         await LeaderboardRepository(connection).refresh_context("BTCUSDT", "1m", start, end)
 
-    transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+    transport = httpx.ASGITransport(app=app, client=("127.0.0.1", 1234))
+    async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as client:
         default_view = await client.get(
             "/api/leaderboard",
             params={
@@ -801,8 +817,185 @@ async def test_committed_leaderboard_refresh_notifies_other_processes() -> None:
             finally:
                 await events.aclose()
         assert json.loads(notification.payload) == {
+            "owner_id": "legacy:quarantine",
             "symbol": "BTCUSDT",
             "timeframe": "1m",
             "start": start.isoformat(),
             "end": end.isoformat(),
         }
+
+
+async def _seed_owner_experiments(
+    connection: AsyncConnection,
+    owner_id: str,
+    start: datetime,
+    end: datetime,
+    metrics_list: list[Metrics],
+) -> list[UUID]:
+    strategy_id = uuid4()
+    registry = create_default_registry()
+    simulation = Simulation((), (1000.0, 1000.0), 1000.0)
+    await StrategyDefinitionRepository(connection).add(
+        StrategyDefinition(
+            strategy_id,
+            1,
+            "rsi",
+            f"Owner Leaderboard {uuid4()}",
+            "momentum",
+            {"period": 2},
+            registry.parameter_schema("rsi"),
+        ),
+        owner_id=owner_id,
+    )
+    inputs = ExperimentInput(
+        "BTCUSDT",
+        "1m",
+        start,
+        end,
+        "hash-1",
+        strategy_id,
+        1,
+        {"period": 2},
+        1000,
+        0,
+        0,
+        1,
+        "1",
+        "revision",
+    )
+    repo = ExperimentRepository(connection)
+    return [await repo.add(inputs, simulation, m, owner_id=owner_id) for m in metrics_list]
+
+
+@pytest.mark.asyncio
+async def test_two_owners_same_context_isolate_visible_and_shadow_ranks() -> None:
+    minute_offset = uuid4().int % (365 * 24 * 60)
+    start = datetime.now(UTC).replace(second=0, microsecond=0) + timedelta(minutes=minute_offset)
+    end = start + timedelta(days=1)
+    context = ("BTCUSDT", "1m", start, end)
+    alice = f"oidc:alice-{uuid4()}"
+    bob = f"oidc:bob-{uuid4()}"
+
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        alice_ids = await _seed_owner_experiments(
+            conn,
+            alice,
+            start,
+            end,
+            [
+                Metrics(0.1, 10, 0.8, 0.1, 3, 2.0, 1.0),
+                Metrics(0.2, 20, 0.6, 0.05, 4, 3.0, 1.2),
+                Metrics(0.0, 0, 0.0, 0.0, 0, None, None),
+            ],
+        )
+        bob_ids = await _seed_owner_experiments(
+            conn,
+            bob,
+            start,
+            end,
+            [
+                Metrics(0.5, 50, 0.9, 0.02, 6, 4.0, 2.0),
+            ],
+        )
+        repo = LeaderboardRepository(conn)
+        await repo.refresh_context(*context, owner_id=alice)
+        await repo.refresh_context(*context, owner_id=bob)
+
+        await advance_context(conn, context, owner_id=alice)
+        await advance_context(conn, context, owner_id=alice)
+        await advance_context(conn, context, owner_id=bob)
+
+        projector = ShadowProjector(conn)
+        for _ in range(30):
+            if not await projector.project_once():
+                break
+
+        alice_visible = await repo.entries(*context, owner_id=alice, limit=10)
+        bob_visible = await repo.entries(*context, owner_id=bob, limit=10)
+        assert [e.experiment_id for e in alice_visible] == [alice_ids[1], alice_ids[0]]
+        assert [e.experiment_id for e in bob_visible] == [bob_ids[0]]
+
+        alice_src, alice_proj, alice_err, alice_shadow = await ShadowReader(conn).status(
+            context, owner_id=alice
+        )
+        bob_src, bob_proj, bob_err, bob_shadow = await ShadowReader(conn).status(
+            context, owner_id=bob
+        )
+        assert (alice_src, alice_proj, alice_err) == (2, 2, None)
+        assert (bob_src, bob_proj, bob_err) == (1, 1, None)
+        assert [r[0] for r in alice_shadow] == [alice_ids[1], alice_ids[0]]
+        assert [r[0] for r in bob_shadow] == [bob_ids[0]]
+
+
+@pytest.mark.asyncio
+async def test_unknown_outbox_event_errors_only_owning_context_and_preserves_experiment() -> None:
+    minute_offset = uuid4().int % (365 * 24 * 60)
+    start = datetime.now(UTC).replace(second=0, microsecond=0) + timedelta(minutes=minute_offset)
+    end = start + timedelta(days=1)
+    context = ("BTCUSDT", "1m", start, end)
+    alice = f"oidc:alice-{uuid4()}"
+    bob = f"oidc:bob-{uuid4()}"
+
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        alice_ids = await _seed_owner_experiments(
+            conn, alice, start, end, [Metrics(0.1, 10, 0.8, 0.1, 3, 2.0, 1.0)]
+        )
+        bob_ids = await _seed_owner_experiments(
+            conn, bob, start, end, [Metrics(0.2, 20, 0.9, 0.05, 4, 3.0, 1.5)]
+        )
+        run_id = uuid4()
+        await conn.execute(
+            "INSERT INTO search_runs (id, owner_id, state, seed, inputs, limits) "
+            "VALUES (%s, %s, 'completed', 1, '{}', '{}')",
+            (run_id, alice),
+        )
+        alice_rev = await advance_context(conn, context, owner_id=alice)
+        await conn.execute(
+            """
+            INSERT INTO result_outbox (
+                event_id, event_type, schema_version, run_id, candidate_index,
+                experiment_id, symbol, timeframe, dataset_start, dataset_end,
+                source_revision, occurred_at, owner_id
+            ) VALUES (%s, 'UnknownEvent', 99, %s, 0, %s, %s, %s, %s, %s, %s, now(), %s)
+            """,
+            (uuid4(), run_id, alice_ids[0], *context, alice_rev, alice),
+        )
+        await advance_context(conn, context, owner_id=bob)
+
+        projector = ShadowProjector(conn)
+        for _ in range(30):
+            if not await projector.project_once():
+                break
+
+        alice_src, alice_proj, alice_err, _ = await ShadowReader(conn).status(
+            context, owner_id=alice
+        )
+        bob_src, bob_proj, bob_err, bob_shadow = await ShadowReader(conn).status(
+            context, owner_id=bob
+        )
+        assert alice_src == 1
+        assert alice_proj == 0
+        assert alice_err == "unsupported_result_event"
+        assert (bob_src, bob_proj, bob_err) == (1, 1, None)
+        assert [r[0] for r in bob_shadow] == [bob_ids[0]]
+
+        loaded = await ExperimentRepository(conn).get(alice_ids[0], owner_id=alice)
+        assert loaded is not None
+
+
+@pytest.mark.asyncio
+async def test_ws_ticket_mint_consume_and_replay_rejection() -> None:
+    from lab.platform.ws_tickets import consume_ticket, hash_ticket, mint_ticket
+
+    owner = f"oidc:alice-{uuid4()}"
+    async with await AsyncConnection.connect(os.environ["DATABASE_URL"], autocommit=True) as conn:
+        raw_ticket, _ = await mint_ticket(conn, owner, ttl_seconds=30)
+        assert await consume_ticket(conn, raw_ticket) == owner
+        assert await consume_ticket(conn, raw_ticket) is None
+
+        expired_ticket, _ = await mint_ticket(conn, owner, ttl_seconds=30)
+        await conn.execute(
+            "UPDATE ws_tickets SET expires_at = now() - interval '1 second' WHERE ticket_hash = %s",
+            (hash_ticket(expired_ticket),),
+        )
+        assert await consume_ticket(conn, expired_ticket) is None

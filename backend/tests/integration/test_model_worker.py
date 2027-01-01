@@ -19,6 +19,7 @@ import pytest
 from psycopg import AsyncConnection
 from test_trace_api import create_experiment
 
+from conftest import LIVE_SYNTHETIC_OWNER
 from lab.backtest.experiments import ExperimentRepository
 from lab.market import Candle
 from lab.market.persistence import CandleRepository
@@ -403,9 +404,11 @@ async def test_killed_model_process_reclaims_while_provider_outage_charts_and_re
     processes: list[asyncio.subprocess.Process] = []
     marker = tmp_path / "model-entered.txt"
     try:
-        experiment_id, experiment_candles = await create_experiment()
+        experiment_id, experiment_candles = await create_experiment(owner_id=LIVE_SYNTHETIC_OWNER)
         async with await AsyncConnection.connect(DATABASE_URL) as connection:
-            inputs, _, _ = await ExperimentRepository(connection).get(experiment_id)
+            inputs, _, _ = await ExperimentRepository(connection).get(
+                experiment_id, owner_id=LIVE_SYNTHETIC_OWNER
+            )
         with psycopg.connect(DATABASE_URL) as connection:
             candles = CandleRepository(connection)
             for symbol, timeframe, start, _end in candle_ranges:

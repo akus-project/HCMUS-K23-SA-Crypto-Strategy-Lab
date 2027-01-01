@@ -1,9 +1,10 @@
 # Pinned sentiment runtime
 
-Operator evidence for the isolated sentiment worker (issue #63, tasks 1.2–1.3). This page records the
+Operator evidence for the isolated sentiment worker (issue #63, tasks 1.2-1.3). This page records the
 approved package pins, model attribution, local asset delivery, and measured resource use. The
 end-to-end operator invocation and outage rehearsals live in
-[the local runbook](local-runbook.md).
+[the local runbook](local-runbook.md); recorded real-article and outage acceptance evidence lives in
+[the issue #63 runtime acceptance record](../design/review/issue63-runtime-sentiment-acceptance.md).
 
 ## Approved pins and attribution
 

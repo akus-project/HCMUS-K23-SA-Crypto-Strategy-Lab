@@ -25,6 +25,7 @@ class LeaderboardRepository:
         dataset_start: datetime,
         dataset_end: datetime,
         *,
+        owner_id: str = "legacy:quarantine",
         formula: LeaderboardScore = DEFAULT_SCORE,
     ) -> None:
         context = (symbol, timeframe, dataset_start, dataset_end)
@@ -32,21 +33,22 @@ class LeaderboardRepository:
             await self._connection.execute(
                 """
                 SELECT pg_advisory_xact_lock(hashtextextended(concat_ws(
-                    '|', 'leaderboard', %s::text, %s::text,
+                    '|', 'leaderboard', %s::text, %s::text, %s::text,
                     extract(epoch FROM %s::timestamptz), extract(epoch FROM %s::timestamptz)
                 ), 0))
                 """,
-                context,
+                (owner_id, *context),
             )
             cursor = await self._connection.execute(
                 """
                 SELECT id, symbol, timeframe, dataset_start, dataset_end, dataset_hash,
                        strategy_definition_id, strategy_version, combination, metrics, completed_at
                 FROM experiments
-                WHERE status = 'completed' AND symbol = %s AND timeframe = %s
+                WHERE status = 'completed' AND owner_id = %s
+                  AND symbol = %s AND timeframe = %s
                   AND dataset_start = %s AND dataset_end = %s
                 """,
-                context,
+                (owner_id, *context),
             )
             entries: list[LeaderboardEntry] = []
             for row in await cursor.fetchall():
@@ -72,20 +74,22 @@ class LeaderboardRepository:
             await self._connection.execute(
                 """
                 DELETE FROM leaderboard_entries
-                WHERE symbol = %s AND timeframe = %s AND dataset_start = %s AND dataset_end = %s
+                WHERE owner_id = %s AND symbol = %s AND timeframe = %s
+                  AND dataset_start = %s AND dataset_end = %s
                 """,
-                context,
+                (owner_id, *context),
             )
             for rank, entry in enumerate(ranked, start=1):
                 await self._connection.execute(
                     """
                     INSERT INTO leaderboard_entries (
-                        experiment_id, symbol, timeframe, dataset_start, dataset_end,
+                        experiment_id, owner_id, symbol, timeframe, dataset_start, dataset_end,
                         score, rank, completed_at
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
                     """,
                     (
                         entry.experiment_id,
+                        owner_id,
                         entry.symbol,
                         entry.timeframe,
                         entry.dataset_start,
@@ -102,6 +106,7 @@ class LeaderboardRepository:
                     LEADERBOARD_UPDATED_CHANNEL,
                     json.dumps(
                         {
+                            "owner_id": owner_id,
                             "symbol": symbol,
                             "timeframe": timeframe,
                             "start": dataset_start.isoformat(),
@@ -118,6 +123,7 @@ class LeaderboardRepository:
         dataset_start: datetime,
         dataset_end: datetime,
         *,
+        owner_id: str = "legacy:quarantine",
         sort_by: SortMetric = "score",
         descending: bool | None = None,
         limit: int = 10,
@@ -132,11 +138,13 @@ class LeaderboardRepository:
                    leaderboard.score
             FROM leaderboard_entries AS leaderboard
             JOIN experiments AS experiment ON experiment.id = leaderboard.experiment_id
-            WHERE leaderboard.symbol = %s AND leaderboard.timeframe = %s
+            WHERE leaderboard.owner_id = %s
+              AND experiment.owner_id = leaderboard.owner_id
+              AND leaderboard.symbol = %s AND leaderboard.timeframe = %s
               AND leaderboard.dataset_start = %s AND leaderboard.dataset_end = %s
             ORDER BY leaderboard.rank
             """,
-            (symbol, timeframe, dataset_start, dataset_end),
+            (owner_id, symbol, timeframe, dataset_start, dataset_end),
         )
         entries: list[LeaderboardEntry] = []
         for row in await cursor.fetchall():

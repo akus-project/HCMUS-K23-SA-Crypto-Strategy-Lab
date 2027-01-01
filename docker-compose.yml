@@ -191,7 +191,7 @@ services:
       dockerfile: backend/Dockerfile
       target: sentiment
     environment:
-      DATABASE_URL: postgresql://lab_app:***@db:5432/crypto_strategy_lab
+      DATABASE_URL: postgresql://lab_app:${DB_PASSWORD}@db:5432/crypto_strategy_lab
     volumes:
       - ${SENTIMENT_MODEL_CACHE:-./.model-cache}:/models:ro
     depends_on:

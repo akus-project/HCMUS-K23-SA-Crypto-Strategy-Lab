@@ -3,8 +3,8 @@
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0013_classification_jobs"
-down_revision = "0012_result_outbox_shadow"
+revision = "0016_classification_jobs"
+down_revision = "0015_bounded_research_admission"
 branch_labels = None
 depends_on = None
 
