@@ -477,8 +477,10 @@ class PostgresJobQueue:
                     SELECT job.id, job.run_id, job.job_class, job.candidate_index, job.payload,
                            job.state, job.attempts, job.run_after, job.lock_owner,
                            job.lease_expires_at, job.last_error, job.created_at,
-                           job.started_at, job.completed_at
-                    FROM jobs AS job JOIN search_runs AS run ON run.id = job.run_id
+                           job.started_at, job.completed_at, run.owner_id
+                    FROM jobs AS job
+                    JOIN search_runs AS run ON run.id = job.run_id
+                    LEFT JOIN owner_dispatch_state AS ods ON ods.owner_id = run.owner_id
                     WHERE job.job_class = %s AND job.state = 'queued' AND job.run_after <= %s
                       AND (%s::uuid IS NULL OR job.run_id = %s::uuid)
                       AND (job.job_class <> 'candidate_evaluation'
@@ -488,6 +490,7 @@ class PostgresJobQueue:
                         OR (job.job_class = 'candidate_evaluation' AND run.state = 'running')
                       )
                     ORDER BY
+                        ods.last_dispatched_at ASC NULLS FIRST,
                         CASE WHEN job.job_class = 'candidate_evaluation'
                                    AND run.parallel_window IS NOT NULL
                                    AND job.run_id <= %s::uuid THEN 1 ELSE 0 END,
@@ -513,6 +516,15 @@ class PostgresJobQueue:
                     WHERE id = %s
                     """,
                     (worker_id, lease_expires_at, claimed_at, job_row[1], job_row[0]),
+                )
+                await self._connection.execute(
+                    """
+                    INSERT INTO owner_dispatch_state (owner_id, last_dispatched_at)
+                    VALUES (%s, %s)
+                    ON CONFLICT (owner_id)
+                    DO UPDATE SET last_dispatched_at = EXCLUDED.last_dispatched_at
+                    """,
+                    (job_row[14], claimed_at),
                 )
                 await self._connection.execute(
                     "UPDATE queue_dispatch_state SET last_job_class = %s WHERE id = 1",

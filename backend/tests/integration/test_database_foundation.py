@@ -99,8 +99,11 @@ def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
         "shadow_leaderboard_entries",
         "research_attribution_audit",
         "ws_tickets",
+        "admission_receipts",
+        "admission_rate_events",
+        "owner_dispatch_state",
     }
-    assert applied_revisions == [("0014_private_result_delivery",)]
+    assert applied_revisions == [("0015_bounded_research_admission",)]
     assert is_superuser is False
     assert can_create_public_objects is False
     assert table_owner == "lab_migrator"
@@ -137,6 +140,7 @@ def test_populated_ownership_downgrade_preserves_lineage_and_payloads() -> None:
         assert (
             "cannot discard research owner lineage; use read-only rollback" in result.stderr
             or "cannot discard multi-owner ranking state during downgrade" in result.stderr
+            or "cannot discard durable admission receipts during downgrade" in result.stderr
         )
         with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
             after = connection.execute(
@@ -144,7 +148,7 @@ def test_populated_ownership_downgrade_preserves_lineage_and_payloads() -> None:
             ).fetchone()
             revision = connection.execute("SELECT version_num FROM alembic_version").fetchone()
         assert before == after
-        assert revision == ("0014_private_result_delivery",)
+        assert revision == ("0015_bounded_research_admission",)
     finally:
         with psycopg.connect(os.environ["MIGRATION_DATABASE_URL"]) as connection:
             connection.execute("DELETE FROM search_runs WHERE id = %s", (run_id,))
