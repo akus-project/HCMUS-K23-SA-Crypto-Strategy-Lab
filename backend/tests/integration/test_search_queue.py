@@ -1335,6 +1335,11 @@ async def test_parallel_completion_stages_out_of_order_without_exposing_experime
                 "source_revision",
                 "occurred_at",
                 "owner_id",
+                "published_at",
+                "lease_owner",
+                "lease_expires_at",
+                "delivery_attempts",
+                "stream_entry_id",
             }
             assert not await orchestrator.handle_candidate(
                 jobs[0], worker_id="stage-worker-0", now=CONTROLLED_NOW + timedelta(seconds=3)
