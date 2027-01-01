@@ -28,6 +28,7 @@ from psycopg.errors import UniqueViolation
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.base import RequestResponseEndpoint
+from starlette.requests import HTTPConnection
 
 from lab.backtest.engine import simulate
 from lab.backtest.evaluation import evaluate
@@ -64,6 +65,7 @@ from lab.news.sentiment import (
 )
 from lab.observability import configure_logging, correlation_context
 from lab.platform.market_websocket import MarketHub
+from lab.platform.ws_tickets import consume_ticket, extract_protocol_ticket, mint_ticket
 from lab.search.bounds import SearchLimits
 from lab.search.queue import PostgresJobQueue
 from lab.search.random import RandomCandidateGenerator
@@ -137,9 +139,78 @@ app = FastAPI(title="Crypto Strategy Lab API", lifespan=_lifespan)
 strategy_registry = create_default_registry()
 
 
+def _valid_ws_origin(socket: WebSocket) -> bool:
+    origin = socket.headers.get("origin")
+    if not origin:
+        return True
+    try:
+        from urllib.parse import urlparse
+
+        parsed = urlparse(origin)
+        origin_host = parsed.hostname or ""
+        request_host = socket.url.hostname or ""
+        if not origin_host or not request_host:
+            return False
+        if origin_host == request_host:
+            return True
+        return (
+            ipaddress.ip_address(origin_host).is_loopback
+            and ipaddress.ip_address(request_host).is_loopback
+        )
+    except ValueError:
+        return False
+
+
+@app.post("/api/ws/ticket")
+async def issue_ws_ticket(request: Request) -> dict[str, str]:
+    try:
+        async with await AsyncConnection.connect(
+            database_url(), autocommit=True, connect_timeout=2
+        ) as connection:
+            ticket, expires_at = await mint_ticket(connection, request.state.principal)
+        return {"ticket": ticket, "expires_at": expires_at.isoformat()}
+    except (ConfigurationError, PsycopgError, OSError) as error:
+        raise HTTPException(
+            status_code=503, detail="websocket ticket service unavailable"
+        ) from error
+
+
 @app.websocket("/ws")
 async def live_candles(socket: WebSocket) -> None:
-    await market_hub.serve(socket)
+    if any(param in socket.query_params for param in ("ticket", "token", "access_token")):
+        await socket.close(code=1008, reason="Credentials must not be passed in URL")
+        return
+    if not _valid_ws_origin(socket):
+        await socket.close(code=1008, reason="Invalid WebSocket origin")
+        return
+
+    raw_ticket, subprotocol = extract_protocol_ticket(socket.headers.get("sec-websocket-protocol"))
+    try:
+        mode = identity_mode()
+    except ConfigurationError:
+        await socket.close(code=1011, reason="Identity service unavailable")
+        return
+
+    owner_id: str | None = None
+    if raw_ticket is not None:
+        try:
+            async with await AsyncConnection.connect(
+                database_url(), autocommit=True, connect_timeout=2
+            ) as connection:
+                owner_id = await consume_ticket(connection, raw_ticket)
+        except (ConfigurationError, PsycopgError, OSError):
+            await socket.close(code=1011, reason="Ticket verification unavailable")
+            return
+        if owner_id is None:
+            await socket.close(code=4401, reason="Invalid or expired WebSocket ticket")
+            return
+    elif mode == "trusted-demo" and _trusted_demo_request(socket):
+        owner_id = "demo:local-only"
+    else:
+        await socket.close(code=4401, reason="Authenticated WebSocket ticket required")
+        return
+
+    await market_hub.serve(socket, owner_id=owner_id, subprotocol=subprotocol)
 
 
 class ExperimentRequest(BaseModel):
@@ -400,10 +471,16 @@ async def create_experiment(request: ExperimentRequest, http_request: Request) -
                     inputs, result, metrics, owner_id=http_request.state.principal
                 )
                 await advance_context(
-                    connection, (request.symbol, request.timeframe, request.start, request.end)
+                    connection,
+                    (request.symbol, request.timeframe, request.start, request.end),
+                    owner_id=http_request.state.principal,
                 )
                 await LeaderboardRepository(connection).refresh_context(
-                    request.symbol, request.timeframe, request.start, request.end
+                    request.symbol,
+                    request.timeframe,
+                    request.start,
+                    request.end,
+                    owner_id=http_request.state.principal,
                 )
         return {
             "id": str(experiment_id),
@@ -414,6 +491,34 @@ async def create_experiment(request: ExperimentRequest, http_request: Request) -
         raise HTTPException(status_code=400, detail=str(error)) from error
     except (ConfigurationError, PsycopgError, OSError) as error:
         raise HTTPException(status_code=503, detail="experiment service unavailable") from error
+
+
+async def _leaderboard_owner(
+    connection: AsyncConnection,
+    principal: str,
+    symbol: str,
+    timeframe: str,
+    start: datetime,
+    end: datetime,
+) -> str:
+    if principal != "demo:local-only":
+        return principal
+    cursor = await connection.execute(
+        """
+        SELECT EXISTS(
+            SELECT 1 FROM leaderboard_entries
+            WHERE owner_id = 'demo:local-only'
+              AND symbol = %s AND timeframe = %s AND dataset_start = %s AND dataset_end = %s
+        ) OR EXISTS(
+            SELECT 1 FROM context_revisions
+            WHERE owner_id = 'demo:local-only'
+              AND symbol = %s AND timeframe = %s AND dataset_start = %s AND dataset_end = %s
+        )
+        """,
+        (symbol, timeframe, start, end, symbol, timeframe, start, end),
+    )
+    row = await cursor.fetchone()
+    return "demo:local-only" if row and row[0] else "legacy:quarantine"
 
 
 @app.get("/api/leaderboard")
@@ -427,16 +532,18 @@ async def leaderboard(
     descending: bool | None = None,
     limit: int = Query(default=10, ge=1),
 ) -> list[dict[str, object]]:
-    if request.state.principal != "demo:local-only":
-        raise HTTPException(status_code=503, detail="private ranking unavailable")
     try:
         validate_market_request(symbol, timeframe, start, end)
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
+            owner_id = await _leaderboard_owner(
+                connection, request.state.principal, symbol, timeframe, start, end
+            )
             entries = await LeaderboardRepository(connection).entries(
                 symbol,
                 timeframe,
                 start,
                 end,
+                owner_id=owner_id,
                 sort_by=sort_by,
                 descending=descending,
                 limit=limit,
@@ -469,8 +576,6 @@ async def leaderboard(
 async def shadow_leaderboard(
     request: Request, symbol: str, timeframe: str, start: datetime, end: datetime
 ) -> dict[str, object]:
-    if request.state.principal != "demo:local-only":
-        raise HTTPException(status_code=503, detail="private ranking unavailable")
     try:
         validate_market_request(symbol, timeframe, start, end)
         context = (symbol, timeframe, start, end)
@@ -479,10 +584,17 @@ async def shadow_leaderboard(
                 await connection.execute(
                     "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY"
                 )
-                source, projected, error, rows = await ShadowReader(connection).status(context)
+                owner_id = await _leaderboard_owner(
+                    connection, request.state.principal, symbol, timeframe, start, end
+                )
+                source, projected, error, rows = await ShadowReader(connection).status(
+                    context, owner_id=owner_id
+                )
                 comparison: dict[str, object] = {"matches_visible": None}
                 if projected == source and error is None:
-                    visible = await LeaderboardRepository(connection).entries(*context, limit=1000)
+                    visible = await LeaderboardRepository(connection).entries(
+                        *context, owner_id=owner_id, limit=1000
+                    )
                     comparison["matches_visible"] = [(row[0], row[1], row[2]) for row in rows] == [
                         (entry.experiment_id, rank, entry.score)
                         for rank, entry in enumerate(visible, start=1)
@@ -849,7 +961,7 @@ async def create_strategy_definition(
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 
 
-def _trusted_demo_request(request: Request) -> bool:
+def _trusted_demo_request(request: HTTPConnection) -> bool:
     if not getattr(request.app.state, "trusted_demo_launcher", False):
         return False
     if os.environ.get("LAB_DEPLOYED") or request.headers.get("authorization"):

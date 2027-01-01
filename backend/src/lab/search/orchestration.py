@@ -657,6 +657,7 @@ class SearchOrchestrator:
             experiment_input.timeframe,
             experiment_input.dataset_start,
             experiment_input.dataset_end,
+            owner_id=owner_id,
         )
         return experiment_id
 

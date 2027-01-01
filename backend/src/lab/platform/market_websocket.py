@@ -18,6 +18,7 @@ LeaderboardContext = tuple[str, str, datetime, datetime]
 
 @dataclass(eq=False)
 class _Subscriber:
+    owner_id: str | None = None
     topics: set[tuple[str, str]] = field(default_factory=set)
     leaderboard: LeaderboardContext | None = None
     events: asyncio.Queue[dict[str, object] | None] = field(
@@ -50,16 +51,20 @@ class MarketHub:
 
     def publish_leaderboard(self, data: dict[str, object]) -> None:
         context = _leaderboard_context(data)
-        if context is None:
+        owner_id = data.get("owner_id")
+        if context is None or not isinstance(owner_id, str) or not owner_id:
             return
         for subscriber in self._subscribers:
-            if subscriber.leaderboard == context:
+            if subscriber.owner_id == owner_id and subscriber.leaderboard == context:
                 subscriber.offer({"type": "leaderboard_updated"})
 
-    def resync_leaderboards(self) -> None:
+    def resync_leaderboards(self, owner_id: str | None = None) -> None:
         for subscriber in self._subscribers:
-            if subscriber.leaderboard is not None:
-                subscriber.offer({"type": "leaderboard_updated"})
+            if subscriber.leaderboard is None or subscriber.owner_id is None:
+                continue
+            if owner_id is not None and subscriber.owner_id != owner_id:
+                continue
+            subscriber.offer({"type": "leaderboard_updated"})
 
     def report_failure(self, symbol: str) -> None:
         for subscriber in self._subscribers:
@@ -73,9 +78,15 @@ class MarketHub:
                     }
                 )
 
-    async def serve(self, socket: WebSocket) -> None:
-        await socket.accept()
-        subscriber = _Subscriber()
+    async def serve(
+        self,
+        socket: WebSocket,
+        *,
+        owner_id: str | None = None,
+        subprotocol: str | None = None,
+    ) -> None:
+        await socket.accept(subprotocol=subprotocol)
+        subscriber = _Subscriber(owner_id=owner_id)
         self._subscribers.add(subscriber)
         reader = asyncio.create_task(_read_subscriptions(socket, subscriber))
         writer = asyncio.create_task(_write_events(socket, subscriber))
@@ -143,6 +154,19 @@ async def _read_subscriptions(socket: WebSocket, subscriber: _Subscriber) -> Non
         if isinstance(message, dict) and message.get("topic") == "leaderboard":
             context = _leaderboard_context(message)
             action = message.get("action")
+            requested_owner = message.get("owner_id")
+            if subscriber.owner_id is None or (
+                requested_owner is not None and requested_owner != subscriber.owner_id
+            ):
+                subscriber.offer(
+                    {
+                        "type": "error",
+                        "code": "forbidden",
+                        "message": "Leaderboard subscription is not authorized for this owner",
+                        "details": {},
+                    }
+                )
+                continue
             if context is not None and action in ("subscribe", "unsubscribe"):
                 if action == "subscribe":
                     subscriber.leaderboard = context
