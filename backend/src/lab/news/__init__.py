@@ -40,6 +40,7 @@ from lab.news.sentiment import (
     SentimentDistribution,
     SentimentLabel,
     SentimentProbabilities,
+    SentimentRecord,
     SentimentSnapshot,
     build_sentiment_snapshot,
     compute_snapshot_input_hash,
@@ -51,7 +52,13 @@ from lab.news.service import (
     SentimentBatchResult,
     SentimentService,
 )
-from lab.news.strategy import SentimentStrategy, register_sentiment_strategy
+from lab.news.strategy import (
+    AsOfSentimentSource,
+    SentimentStrategy,
+    build_sentiment_provenance,
+    register_sentiment_strategy,
+    strategy_uses_sentiment,
+)
 
 __all__ = [
     "COINDESK_RSS_URL",
@@ -63,6 +70,7 @@ __all__ = [
     "MAX_RSS_RESPONSE_BYTES",
     "SCORE_MAPPING_VERSION",
     "SEC_PRESS_RELEASES_URL",
+    "AsOfSentimentSource",
     "ClassificationBacklog",
     "ClassificationJob",
     "FinBertSentimentAnalyzer",
@@ -85,11 +93,13 @@ __all__ = [
     "SentimentDistribution",
     "SentimentLabel",
     "SentimentProbabilities",
+    "SentimentRecord",
     "SentimentRepository",
     "SentimentService",
     "SentimentSnapshot",
     "SentimentStore",
     "SentimentStrategy",
+    "build_sentiment_provenance",
     "build_sentiment_snapshot",
     "canonicalize_url",
     "compute_snapshot_input_hash",
@@ -99,4 +109,5 @@ __all__ = [
     "map_probabilities_v1",
     "parse_rss_feed",
     "register_sentiment_strategy",
+    "strategy_uses_sentiment",
 ]
