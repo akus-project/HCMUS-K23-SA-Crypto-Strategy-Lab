@@ -6,6 +6,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+import httpx
+
 from lab.news.models import require_utc
 from lab.news.ports import NewsProvider, NewsStore, SentimentAnalyzer, SentimentStore
 from lab.news.sentiment import (
@@ -16,6 +18,30 @@ from lab.news.sentiment import (
 )
 
 
+def collection_failure_category(error: Exception) -> str:
+    """Return a bounded, non-sensitive category for a provider collection failure."""
+    if isinstance(error, httpx.TimeoutException):
+        return "provider_timeout"
+    if isinstance(error, httpx.HTTPStatusError):
+        return "provider_http_status"
+    if isinstance(error, httpx.HTTPError):
+        return "provider_unreachable"
+    if isinstance(error, ValueError):
+        return "invalid_feed"
+    return "unexpected_error"
+
+
+def sentiment_failure_category(error: Exception) -> str:
+    """Return a bounded, non-sensitive category for a classification failure."""
+    if isinstance(error, ModuleNotFoundError):
+        return "model_runtime_missing"
+    if isinstance(error, OSError):
+        return "model_assets_unavailable"
+    if isinstance(error, ValueError):
+        return "invalid_model_output"
+    return "unexpected_error"
+
+
 @dataclass(frozen=True, slots=True)
 class NewsCollectionResult:
     """Outcome summary for one provider run."""
@@ -24,6 +50,7 @@ class NewsCollectionResult:
     fetched: int
     stored: int
     error: str | None = None
+    failure_category: str | None = None
 
 
 class NewsCollectionService:
@@ -61,6 +88,7 @@ class NewsCollectionService:
                         fetched=0,
                         stored=0,
                         error=str(error) or error.__class__.__name__,
+                        failure_category=collection_failure_category(error),
                     )
                 )
         return results
@@ -74,6 +102,7 @@ class SentimentBatchResult:
     classified: int
     failed: int
     errors: tuple[str, ...] = ()
+    failure_categories: tuple[str, ...] = ()
 
 
 class SentimentService:
@@ -102,6 +131,7 @@ class SentimentService:
         )
         classified = 0
         errors: list[str] = []
+        categories: list[str] = []
         for item in pending:
             text = f"{item.title}\n{item.content}".strip()
             try:
@@ -122,11 +152,13 @@ class SentimentService:
                     classified += 1
             except Exception as error:
                 errors.append(str(error) or error.__class__.__name__)
+                categories.append(sentiment_failure_category(error))
         return SentimentBatchResult(
             attempted=len(pending),
             classified=classified,
             failed=len(errors),
             errors=tuple(errors),
+            failure_categories=tuple(categories),
         )
 
     async def compute_as_of_snapshot(
