@@ -68,6 +68,35 @@ services:
       - no-new-privileges:true
     restart: "no"
 
+  synthetic-issuer:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    user: "0:0"
+    command: ["python", "/app/synthetic_oidc_issuer.py"]
+    volumes:
+      - ./scripts/synthetic_oidc_issuer.py:/app/synthetic_oidc_issuer.py:ro
+      - issuer-certs:/issuer
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import ssl; from urllib.request import urlopen; urlopen('https://synthetic-issuer:8443/health', timeout=2, context=ssl.create_default_context(cafile='/issuer/bundle.pem'))"
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 3s
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
   api:
     build:
       context: .
@@ -75,11 +104,21 @@ services:
       target: runtime
     environment:
       DATABASE_URL: postgresql://lab_app:${DB_PASSWORD}@db:5432/crypto_strategy_lab
+      LAB_AUTH_MODE: oidc
+      LAB_OIDC_ISSUER: https://synthetic-issuer:8443
+      LAB_OIDC_AUDIENCE: research-api
+      LAB_OIDC_JWKS_URL: https://synthetic-issuer:8443/jwks
+      LAB_OIDC_REQUIRED_SCOPE: research:access
+      SSL_CERT_FILE: /issuer/bundle.pem
+    volumes:
+      - issuer-certs:/issuer:ro
     ports:
-      - "${HOST_BIND_IP:-127.0.0.1}:8000:8000"
+      - "127.0.0.1:${API_HOST_PORT:-8000}:8000"
     depends_on:
       migrate:
         condition: service_completed_successfully
+      synthetic-issuer:
+        condition: service_healthy
     healthcheck:
       test:
         - CMD
@@ -125,12 +164,97 @@ services:
       - no-new-privileges:true
     restart: unless-stopped
 
+  shadow-projector:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: runtime
+    command: ["python", "-m", "lab.leaderboard.shadow_worker"]
+    environment:
+      DATABASE_URL: postgresql://lab_app:${DB_PASSWORD}@db:5432/crypto_strategy_lab
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  sentiment:
+    profiles: ["sentiment"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: sentiment
+    environment:
+      DATABASE_URL: postgresql://lab_app:${DB_PASSWORD}@db:5432/crypto_strategy_lab
+    volumes:
+      - ${SENTIMENT_MODEL_CACHE:-./.model-cache}:/models:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+
+  model-worker:
+    profiles: ["sentiment"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: sentiment
+    command: ["python", "-m", "lab.model_worker"]
+    environment:
+      DATABASE_URL: postgresql://lab_app:${DB_PASSWORD}@db:5432/crypto_strategy_lab
+      HF_HOME: /models
+      HF_HUB_OFFLINE: "1"
+    volumes:
+      - ${SENTIMENT_MODEL_CACHE:-./.model-cache}:/models:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-m", "lab.model_worker", "--check"]
+      interval: 10s
+      timeout: 4s
+      retries: 3
+      start_period: 10s
+    mem_limit: 2g
+    cpus: 1.0
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
   web:
     build:
       context: ./web
       dockerfile: Dockerfile
+      args:
+        VITE_SYNTHETIC_AUTH: "true"
+    environment:
+      SYNTHETIC_ISSUER_ORIGIN: https://synthetic-issuer:8443
+      NODE_EXTRA_CA_CERTS: /issuer/ca.pem
+    volumes:
+      - issuer-certs:/issuer:ro
     ports:
-      - "${HOST_BIND_IP:-127.0.0.1}:4173:4173"
+      - "127.0.0.1:4173:4173"
+    depends_on:
+      synthetic-issuer:
+        condition: service_healthy
     healthcheck:
       test:
         - CMD
@@ -164,6 +288,7 @@ services:
       WEB_BASE_URL: http://web:4173
       PYTHONPATH: /workspace:/workspace/backend/src
       PYTHONDONTWRITEBYTECODE: "1"
+      LAB_TEST_TOKEN_URL: https://synthetic-issuer:8443/token
     volumes:
       - ./README.md:/workspace/README.md:ro
       - ./Makefile:/workspace/Makefile:ro
@@ -175,6 +300,7 @@ services:
       - ./backend:/workspace/backend
       - ./migrations:/workspace/migrations:ro
       - ./scripts:/workspace/scripts
+      - issuer-certs:/issuer:ro
     depends_on:
       db:
         condition: service_healthy
@@ -196,3 +322,4 @@ services:
 
 volumes:
   postgres-data:
+  issuer-certs:

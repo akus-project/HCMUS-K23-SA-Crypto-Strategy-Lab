@@ -1,5 +1,7 @@
 # Crypto Strategy Lab | Plan for a 100-point defense
 
+**Current release status (27 December 2026):** The following plan preserves its dated 23 December diagnostic and proposed delivery order; its opening “first fix” and P0 descriptions are historical, not a statement that the packaged web app remains broken. For current runtime/evidence boundaries and the eight §40 answers, use the [release evidence map](architecture/defense-evidence.md), [recorded-source benchmarks](operations/pre-v2-benchmark.md), and linked issue checklists. The #64 independent clean-setup/full-defense rehearsal is still pending; no grade or general capacity is asserted.
+
 **First fix the packaged web app.** A reviewer following the Docker setup can open the dashboard and still be unable to create a strategy or start a search. Next, prove a complete run from a fresh database, connect real sentiment inference, and rehearse the architecture changes and failure scenarios the lecturer can request.
 
 **Planning baseline, 23 December 2026.** Local HEAD and fetched `origin/main` both point to [16f239c](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/commit/16f239cfdd3e6706b7628dfd84d9d7f37985b9ed). The earlier 30/100 estimate covered scaffold commit `7690f9f` and is obsolete. The current implementation includes all four technical strategies, composite logic, historical simulation, evaluation, durable search, rankings, charts and stored news reads. The bootstrap change is archived. The [current specifications](../openspec/specs/) and [architecture decisions](architecture/adr/README.md) govern follow-up work.
@@ -251,18 +253,24 @@ The local full integration target used `docker compose @args --profile tools run
 
 These are proposed experiments. Only limits already stated in the specifications count as existing performance commitments.
 
-The [partial PRE-V2 issue #64 baseline and follow-up](operations/pre-v2-benchmark.md)
-record packaged queue evaluations, fresh logical database starts, bounded
-1,000-candidate repetitions, resource samples, fresh-process trace RSS
-and a browser-visible chart. The historical follow-up retains official
-pinned Binance 5m input, increasing-range trace parity and idle/loaded
-API/browser observations on the original pre-V2 images. Its extended
-1,000-candidate single-run trials completed, while all three one-worker
-two-run trials missed the deadline; three-worker two-run trials completed.
-Complete matched two-run timings, a simultaneous browser/search session,
-exact query wait durations and long historical-load final-candle evidence
-are not established. Tasks 2.7–2.8 remain open; green regression checks
-alone cannot close these gaps. This is not V2 performance evidence.
+The [PRE-V2 issue #64 evidence](operations/pre-v2-benchmark.md) records
+packaged queue evaluations, fresh logical database starts, bounded
+1,000-candidate repetitions, resource samples, increasing-range
+fresh-process trace parity and a browser-visible chart. The historical
+input is pinned official Binance 5m data on the original pre-V2
+images. All three original one-worker dual-run 1,000-candidate
+attempts missed their 1,350-second deadline and remain censored;
+three additional fresh-stack one-worker trials completed under
+a justified 2,100-second bound. The sealed three-worker dual-run
+counterparts completed under 1,350 seconds. Six new small-workload
+search trials include 18 browser chart interactions during durable
+search, each within its 10-second observation deadline. This does
+**not** establish exact per-query PostgreSQL waits, a general scaling
+speedup, exchange-close final-candle timing, or recorded final-candle
+latency under the 1,440-candle historical standalone load. The separate
+recorded synthetic 1m source measures append-to-WebSocket receipt
+with a 120-candle standalone backtest. Task completion still requires
+the named exact-head Actions checks; none of this is V2 evidence.
 
 1. Use an identical image, dataset, candidate list, CPU and memory budget for each comparison. Record versions, machine, database state and warm-up. Run each scenario at least three times, keeping raw samples and failed attempts. Compare the median throughput and report p95 latency with sample counts.
 2. Start with 11 real candidates. Expand to 100 and 1,000 only with enough distinct versions. For four independent strategy IDs with `v` versions each, the eligible space is `(v + 1)^4 − 1 − 4v`. Three versions each give 243 possibilities and five give 1,275. Use valid distinct parameters. Separate a generator-only 10,000-item stress test from runs that actually simulate, evaluate, store and rank every candidate.

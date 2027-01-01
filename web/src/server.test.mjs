@@ -7,7 +7,7 @@ import {
 import { createHash } from "node:crypto";
 import { connect } from "node:net";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createWebServer } from "../server.mjs";
 
@@ -36,9 +36,72 @@ afterEach(async () => {
     }),
   );
   connections.clear();
+  vi.unstubAllEnvs();
 });
 
 describe("same-origin API routing", () => {
+  it("forwards one Bearer token to an allowlisted REST route without forwarding cookies", async () => {
+    const received = [];
+    const api = createHttpServer((request, response) => {
+      received.push({
+        authorization: request.headers.authorization,
+        cookie: request.headers.cookie,
+      });
+      response.writeHead(200).end("{}");
+    });
+    const apiPort = await listen(api);
+    const webPort = await listen(
+      createWebServer(`http://127.0.0.1:${apiPort}`),
+    );
+    const origin = `http://127.0.0.1:${webPort}`;
+
+    const response = await fetch(`${origin}/api/experiments`, {
+      headers: {
+        Authorization: "Bearer synthetic-access",
+        Cookie: "session=ignored",
+        Origin: origin,
+      },
+    });
+
+    expect(response.status).toBe(200);
+    expect(received).toEqual([
+      { authorization: "Bearer synthetic-access", cookie: undefined },
+    ]);
+  });
+
+  it.each([
+    { Authorization: "Basic test" },
+    { Authorization: "Bearer " },
+    { Authorization: "too-long" },
+    {
+      Authorization: "Bearer synthetic-access",
+      Origin: "https://attacker.invalid",
+    },
+  ])(
+    "rejects unsafe browser credentials before proxying: %j",
+    async (headers) => {
+      const received = [];
+      const api = createHttpServer((request, response) => {
+        received.push(request.url);
+        response.writeHead(200).end("{}");
+      });
+      const apiPort = await listen(api);
+      const webPort = await listen(
+        createWebServer(`http://127.0.0.1:${apiPort}`),
+      );
+      const requestHeaders =
+        headers.Authorization === "too-long"
+          ? { Authorization: `Bearer ${"a".repeat(8193)}` }
+          : headers;
+      const response = await fetch(
+        `http://127.0.0.1:${webPort}/api/experiments`,
+        { headers: requestHeaders },
+      );
+      expect(response.status).toBe(403);
+      expect(received).toEqual([]);
+    },
+  );
+
   it.each([
     ["POST", "/api/search-runs", 202, "queued"],
     [
@@ -733,7 +796,150 @@ describe("same-origin API routing", () => {
   }, 9_000);
 });
 
+describe("synthetic-only authorization proxy", () => {
+  it("does not forward browser Bearer tokens to a different API origin in the synthetic process", () => {
+    vi.stubEnv("SYNTHETIC_ISSUER_ORIGIN", "https://synthetic-issuer:8443");
+    expect(() =>
+      createWebServer(
+        "https://foreign.invalid",
+        "https://synthetic-issuer:8443",
+      ),
+    ).toThrow("Synthetic API origin is not private");
+  });
+
+  it("refuses to start synthetic authorization in a deployed process", () => {
+    vi.stubEnv("LAB_DEPLOYED", "1");
+    expect(() =>
+      createWebServer("http://127.0.0.1:1", "https://synthetic-issuer:8443"),
+    ).toThrow("Synthetic authorization is unavailable in deployment");
+  });
+
+  it("forwards only the two approved code endpoints without browser credentials", async () => {
+    const received = [];
+    const issuer = createHttpServer(async (request, response) => {
+      let body = "";
+      for await (const chunk of request) body += chunk;
+      received.push({
+        method: request.method,
+        url: request.url,
+        body,
+        authorization: request.headers.authorization,
+        cookie: request.headers.cookie,
+        contentLength: request.headers["content-length"],
+      });
+      response.writeHead(200, {
+        "Content-Type": "application/json",
+        "Set-Cookie": "session=not-allowed; HttpOnly",
+      });
+      response.end("{}");
+    });
+    const issuerPort = await listen(issuer);
+    const webPort = await listen(
+      createWebServer("http://127.0.0.1:1", `http://127.0.0.1:${issuerPort}`),
+    );
+    const origin = `http://127.0.0.1:${webPort}`;
+    const query = "?response_type=code&client_id=synthetic-research-web";
+
+    expect(
+      (
+        await fetch(`${origin}/auth/authorize${query}`, {
+          headers: { Cookie: "session=ignored" },
+        })
+      ).status,
+    ).toBe(200);
+    const exchanged = await fetch(`${origin}/auth/token`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        Authorization: "Bearer do-not-forward",
+        Cookie: "session=ignored",
+        Origin: origin,
+      },
+      body: "grant_type=authorization_code",
+    });
+    expect(exchanged.status).toBe(200);
+    expect(exchanged.headers.get("set-cookie")).toBeNull();
+    for (const path of ["/token", "/jwks", "/auth/unknown"]) {
+      expect((await fetch(`${origin}${path}`)).status).toBe(404);
+    }
+    expect(received).toEqual([
+      {
+        method: "GET",
+        url: `/auth/authorize${query}`,
+        body: "",
+        authorization: undefined,
+        cookie: undefined,
+        contentLength: undefined,
+      },
+      {
+        method: "POST",
+        url: "/auth/token",
+        body: "grant_type=authorization_code",
+        authorization: undefined,
+        cookie: undefined,
+        contentLength: String(
+          Buffer.byteLength("grant_type=authorization_code"),
+        ),
+      },
+    ]);
+  });
+
+  it("denies foreign origins and disables synthetic routes in deployed mode", async () => {
+    const issuer = createHttpServer((request, response) => {
+      request.resume();
+      response.end("{}");
+    });
+    const issuerPort = await listen(issuer);
+    const webPort = await listen(
+      createWebServer("http://127.0.0.1:1", `http://127.0.0.1:${issuerPort}`),
+    );
+    expect(
+      (
+        await fetch(`http://127.0.0.1:${webPort}/auth/authorize`, {
+          headers: { Origin: "https://foreign.invalid" },
+        })
+      ).status,
+    ).toBe(403);
+    expect((await fetch(`http://127.0.0.1:${webPort}/auth/token`)).status).toBe(
+      405,
+    );
+    expect(
+      (
+        await fetch(`http://127.0.0.1:${webPort}/auth/token`, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: "grant_type=authorization_code",
+        })
+      ).status,
+    ).toBe(403);
+  });
+});
+
 describe("same-origin WebSocket routing", () => {
+  it("never forwards browser credentials on an upgrade", async () => {
+    const observed = [];
+    const api = createHttpServer();
+    api.on("upgrade", (request, socket) => {
+      observed.push({
+        authorization: request.headers.authorization,
+        cookie: request.headers.cookie,
+      });
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+    });
+    const apiPort = await listen(api);
+    const webPort = await listen(
+      createWebServer(`http://127.0.0.1:${apiPort}`),
+    );
+    const socket = connect(webPort, "127.0.0.1");
+    await new Promise((resolve) => socket.once("connect", resolve));
+    socket.once("data", () => socket.destroy());
+    socket.write(
+      `GET /ws HTTP/1.1\r\nHost: 127.0.0.1:${webPort}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nAuthorization: Bearer synthetic-access\r\nCookie: session=ignored\r\nSec-WebSocket-Key: ${Buffer.from("test-key").toString("base64")}\r\nSec-WebSocket-Version: 13\r\n\r\n`,
+    );
+    await new Promise((resolve) => socket.once("close", resolve));
+    expect(observed).toEqual([{ authorization: undefined, cookie: undefined }]);
+  });
+
   it("forwards /ws frames to the private API and rejects other upgrades", async () => {
     const api = createHttpServer();
     api.on("upgrade", (request, socket) => {

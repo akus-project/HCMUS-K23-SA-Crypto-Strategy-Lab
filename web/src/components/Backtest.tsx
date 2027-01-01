@@ -8,6 +8,7 @@ import {
 import { ChevronDown } from "lucide-react";
 
 import { readJson } from "../api";
+import { researchFetch as fetch } from "../syntheticAuth";
 import {
   normalizeCandle,
   type Candle,

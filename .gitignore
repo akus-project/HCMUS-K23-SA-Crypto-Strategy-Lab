@@ -26,6 +26,7 @@ npm-debug.log*
 # Local worktrees and agent scratch
 .worktrees/
 .superpowers/
+.model-cache/
 
 # OS and local output
 .DS_Store

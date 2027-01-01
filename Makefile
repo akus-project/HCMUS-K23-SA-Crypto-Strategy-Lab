@@ -72,7 +72,7 @@ integration:
 	@$(COMPOSE) --profile tools run --rm validator /app/.venv/bin/python -m pytest tests/integration -q -p no:cacheprovider
 
 build:
-	@$(COMPOSE) build api worker migrate web
+	@$(COMPOSE) --profile sentiment build api worker migrate web sentiment model-worker
 
 web:
 	@$(COMPOSE) up -d --build --wait --wait-timeout 90 web

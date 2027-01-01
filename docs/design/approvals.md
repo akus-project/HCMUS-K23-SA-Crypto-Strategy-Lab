@@ -5,6 +5,18 @@ The full UI gate is open for the version and revisions recorded below.
 Current status: **approved** — Coinbase design system + UI enhancement approved on 2026-12-20
 Current implementation target: **Coinbase design system (Light / Dark) on UI v0.2 structure**
 
+## Issue #99 — Research sign-in mockup v0.2 (synthetic-only approval)
+
+- Approved by: Khoa, explicitly at 09:48 ICT on 2026-12-29; `x-ui-approval: approved`
+  for the synthetic-only browser flow represented by this mockup.
+- Mockup: `docs/design/mockups/v28-research-sign-in-review.html`.
+- Scope: six static frames (ready, redirecting, expired, verification unavailable,
+  disconnected, disabled), with Coinbase Light/Dark preview using the current
+  `web/src/style.css` palette and component geometry.
+- Trade-off: this approval does not select a real issuer/client, approve deployed
+  browser authentication, or authorize public access. The reviewed HTML is the
+  Figma-importable visual artifact; no native Figma file is claimed.
+
 ## Issue #62 — Backtest edit and search correction (2026-12-25)
 
 - Approved by: Khoa, explicitly at 20:07 ICT: “Approve updated UI and search fix”.

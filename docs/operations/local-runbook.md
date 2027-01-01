@@ -59,15 +59,44 @@ observation. The attempt metric includes initial claims as well as retries.
 
 ### Deferred operational signals and sentiment inference
 
-`/metrics` currently exposes the measured PostgreSQL queue/job signals above. Candle ingestion,
-reconnect and gap measurements, experiment duration, news/sentiment outcomes, and WebSocket-client
-counts are deferred until ownership, labels, and a storage/exposition boundary are separately
-approved; do not interpret them as measured zeroes.
+`/metrics` currently exposes the measured PostgreSQL queue/job signals above plus the bounded
+classification backlog/failure series for the isolated model worker. Candle ingestion, reconnect
+and gap measurements, experiment duration, provider news counts, and WebSocket-client counts remain
+deferred until ownership, labels, and a storage/exposition boundary are separately approved; do not
+interpret them as measured zeroes.
 
-Runtime sentiment inference is also deferred. No production caller invokes the sentiment service
-or analyzer. Reconsider packaging only with an approved production classification caller, model
-license, pinned runtime, and model artifact/footprint proposal. This local stack does not claim to
-classify news.
+Runtime sentiment inference is isolated in the separately started `model-worker` process role
+(issue #81). The periodic `lab.worker` only collects and persists RSS articles; it no longer
+classifies in-process. The model worker uses the approved #63 runtime pins and read-only asset
+cache; see [the isolated model worker](model-inference-worker.md) for the job lease/retry
+contract, health probes, metrics, rollback, and real-model evidence. A deployment without the
+prepared model cache leaves articles unclassified and reports the failure honestly instead of
+inventing a neutral score. The #63 one-shot operator pass remains available as documented under
+[Run the pinned sentiment pass](#run-the-pinned-sentiment-pass-issue-63-tasks-1223) below.
+
+## Run the isolated model worker (issue #81)
+
+Prerequisites: the approved packages and prepared read-only cache from
+[sentiment runtime](sentiment-runtime.md#local-asset-delivery). The additive
+`0016_classification_jobs` migration creates the leased job table; `make build` builds the
+`sentiment` and `model-worker` services from the same isolated image target.
+
+```bash
+make build
+export SENTIMENT_MODEL_CACHE=/absolute/path/to/prepared-cache
+docker compose --profile sentiment up -d model-worker
+docker compose --profile sentiment exec model-worker python -m lab.model_worker --check
+curl -fsS http://127.0.0.1:8000/metrics | grep csl_classification_
+```
+
+The service is capped at `mem_limit: 2g` and `cpus: 1.0`, processes one job at a time, claims at
+most 10 pending jobs per cycle, and renews work only through the database lease/generation fence.
+`/metrics` reports job states, unclassified article count, oldest ready age, and bounded failure
+categories; `GET /metrics` still returns 503 on database errors rather than zeros. To roll back,
+stop `model-worker` (`docker compose --profile sentiment stop model-worker`); stored articles,
+results, and job rows remain and the previous worker role can be started without erasing
+classifications. See [the isolated model worker](model-inference-worker.md#rollback-and-old-role-recovery)
+for the full rollback and lease-reclaim procedure.
 
 ## Prepare the pinned historical demo (issue #62, tasks 1.1–1.3)
 
@@ -153,6 +182,46 @@ hashes; it does not bypass creation via a repository. Without
 **skipped, not passed**. They do not prove packaged UI acceptance (tasks 2.x).
 Retain the project, local secret-file path and output for inspection. Do not run
 global Docker stop/prune/reset commands or remove any shared volume.
+
+## Run the pinned sentiment pass (issue #63, tasks 1.2–2.3)
+
+The operator pass is a **one-shot, separately invoked** command; it does not replace the worker's
+five-minute RSS/Gemini loop and does not run on a schedule. Each invocation fetches the approved SEC
+RSS feed once (10-second timeout, 2 MiB response ceiling), commits what it stored, then classifies at
+most 100 pending articles with `ProsusAI/finbert` pinned to
+`4556d13015211d73dccd3fdd39d39232506f3e43` and score mapping `v1`.
+
+Prerequisites: the approved packages and the prepared read-only asset cache from
+[the sentiment runtime](sentiment-runtime.md#local-asset-delivery). `make build` already builds the
+isolated `sentiment` image target, which is the only image that installs `torch` and `transformers`.
+
+```bash
+make build
+export SENTIMENT_MODEL_CACHE=/absolute/path/to/prepared-cache   # contains hub/models--ProsusAI--finbert/...
+docker compose --profile sentiment run --rm sentiment
+```
+
+The service mounts `SENTIMENT_MODEL_CACHE` at `/models` read-only, sets `HF_HOME=/models` and
+`HF_HUB_OFFLINE=1`, and connects to the project database through `DATABASE_URL`. It never downloads
+weights and never writes outside PostgreSQL and `/tmp`.
+
+The last stdout line is a bounded JSON report: `status` (`completed`, `empty`, `partial` or `failed`),
+per-provider `fetched`, `stored`, `status` and `failure_category`, and classification `attempted`,
+`classified`, `unclassified`, `failed` and `failure_categories`. No article text, feed URL or exception
+message appears in it. The exit code is 0 only for `completed` and `empty`; `partial` and `failed`
+return 1 so a feed or model outage is visible to the operator. Re-running the same command retries
+whatever stayed unclassified and never stores a duplicate prediction.
+
+| Outcome | Report evidence | Stored behaviour |
+|---|---|---|
+| Feed timeout, HTTP error or unreachable host | `status: partial/failed`, provider `failure_category` such as `provider_timeout`, `provider_http_status`, `provider_unreachable`, `invalid_feed` | Existing news rows and classifications are untouched; chart reads and technical backtests keep working |
+| Model runtime or assets unavailable | classification `failed` equals `attempted`, `failure_categories` `["model_runtime_missing"]` or `["model_assets_unavailable"]`, `classified` 0 | Articles stay unclassified; a later pass with restored assets classifies each one once |
+| Empty feed | `status: empty`, every provider `fetched` 0 with `failure_category` null | Reported honestly as zero collected items, not as an error |
+
+Recorded acceptance evidence for the real article through the stored API reads (task 2.2) and for
+feed and model outages during chart updates and a technical backtest (task 2.3) lives in
+[the issue #63 runtime acceptance record](../design/review/issue63-runtime-sentiment-acceptance.md).
+Run those trials only against a disposable database or the local stack, never a live deployment.
 
 ## Stop and recover
 

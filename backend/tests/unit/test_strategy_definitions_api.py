@@ -19,28 +19,39 @@ class _FakeConnection:
     async def __aexit__(self, *_args: object) -> None:
         return None
 
+    def transaction(self) -> _FakeConnection:
+        return self
+
 
 class _MemoryStrategyRepository:
-    def __init__(self, store: list[StrategyDefinition]) -> None:
+    def __init__(self, store: list[tuple[str, StrategyDefinition]]) -> None:
         self._store = store
 
-    async def add(self, definition: StrategyDefinition) -> None:
-        self._store.append(definition)
+    async def add(self, definition: StrategyDefinition, *, owner_id: str) -> None:
+        self._store.append((owner_id, definition))
 
-    async def list_all(self, *, limit: int = 200) -> list[StrategyDefinition]:
+    async def list_all(self, *, owner_id: str, limit: int = 200) -> list[StrategyDefinition]:
         return sorted(
-            self._store,
+            [item for owner, item in self._store if owner == owner_id],
             key=lambda item: (item.name, -item.version, str(item.strategy_id)),
         )[:limit]
 
-    async def next_version(self, strategy_id: UUID) -> int:
-        versions = [item.version for item in self._store if item.strategy_id == strategy_id]
-        return max(versions, default=0) + 1
+    async def next_version(self, strategy_id: UUID, *, owner_id: str) -> int:
+        versions = [
+            item.version
+            for owner, item in self._store
+            if owner == owner_id and item.strategy_id == strategy_id
+        ]
+        if not versions:
+            raise KeyError("strategy definition not found")
+        return max(versions) + 1
 
 
 @pytest.fixture
-def memory_strategy_store(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[StrategyDefinition]]:
-    store: list[StrategyDefinition] = []
+def memory_strategy_store(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[list[tuple[str, StrategyDefinition]]]:
+    store: list[tuple[str, StrategyDefinition]] = []
 
     async def fake_connect(*_args: object, **_kwargs: object) -> _FakeConnection:
         return _FakeConnection()
@@ -74,7 +85,7 @@ async def test_strategy_definitions_unavailable_without_database(
 
 @pytest.mark.asyncio
 async def test_create_strategy_definition_rejects_unknown_type(
-    memory_strategy_store: list[StrategyDefinition],
+    memory_strategy_store: list[tuple[str, StrategyDefinition]],
 ) -> None:
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
@@ -94,7 +105,7 @@ async def test_create_strategy_definition_rejects_unknown_type(
 
 @pytest.mark.asyncio
 async def test_create_strategy_definition_rejects_invalid_parameters(
-    memory_strategy_store: list[StrategyDefinition],
+    memory_strategy_store: list[tuple[str, StrategyDefinition]],
 ) -> None:
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"
@@ -113,7 +124,7 @@ async def test_create_strategy_definition_rejects_invalid_parameters(
 
 @pytest.mark.asyncio
 async def test_create_and_list_strategy_definitions(
-    memory_strategy_store: list[StrategyDefinition],
+    memory_strategy_store: list[tuple[str, StrategyDefinition]],
 ) -> None:
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=app), base_url="http://test"

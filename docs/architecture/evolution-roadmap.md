@@ -3,6 +3,8 @@
 **Status:** proposed evolution scenarios for review. This page does not change the
 approved MVP architecture or authorize implementation of later stages.
 
+**2026-12-29 security clarification:** this V1→V4 *load ladder* is not the V2.1–V2.8 research feature sequence. [V2.8 owner-approved security design](security-v2-8.md) adds an identity/ownership/public-exposure gate, **not** a claim that the V2 audience workload or a production deployment has been accepted. Current shipped PG-only #79 shadow ranks do not include tenant identity; [ADR-010](adr/010-multi-user-security-proposal.md) is proposed only.
+
 ## Read this roadmap
 
 The [architecture overview](README.md), active [OpenSpec design](../../openspec/changes/archive/2026-12-19-bootstrap-crypto-strategy-lab/design.md), and [ADRs](adr/README.md) remain the source of truth for the MVP. This roadmap adds decision gates for possible later transitions; it is not a replacement design or a delivery commitment.
@@ -107,6 +109,7 @@ Measure candidate throughput and CPU time by strategy, historical-candle reads a
 | Independent WebSocket gateways | At the V3 profile (8,000 sockets) or all-users stress case (10,000), REST p95 exceeds 500 ms or event delay exceeds 2 seconds; split test restores both targets | Shared collector, bounded buffers, versioned resync, and reconnect tests remain |
 | Horizontal replicas | At 1,000 RPS and 10,000 concurrent users, API CPU exceeds 70% for 15 minutes or p95 exceeds 500 ms after tuning, with database headroom | Stateless routing, health checks, bounded resources, and singleton collector fencing are proven |
 | Multi-AZ | An approved availability objective requires zone-failure tolerance and drills prove single-zone recovery misses it | Capacity, quorum, data-loss objectives, backups, failover and rollback are tested |
+| Public multi-user access (V2.8 security axis, independent of volume) | Owner-approved product audience and reviewed identity/migration design; do **not** infer from DAU projections or #48 alone | OIDC issuer/JWT, owner-scoped data/events/ranks, per-owner admission, TLS/private service hops, credential isolation and cross-user negative tests; trusted loopback demo remains available |
 
 Every trigger is a proposal for an evidence review, not an automatic deployment action. Update the relevant [ADR](adr/README.md), [quality scenarios](quality-attributes.md), [deployment view](deployment-view.md), OpenSpec design, and product scope before approving a stage. The project brief and course exercise should not be conflated: future accounts, entitlements, expanded feeds/symbols, or new API behavior need their own approved requirements.
 

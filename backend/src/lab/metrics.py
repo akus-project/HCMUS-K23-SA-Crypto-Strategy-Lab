@@ -1,10 +1,16 @@
-"""Prometheus exposition for measured PostgreSQL search and trace queue state."""
+"""Prometheus exposition for measured PostgreSQL search, trace and model queue state."""
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from lab.search.queue import JOB_CLASSES, QueueMetrics
 
+if TYPE_CHECKING:
+    from lab.news.classification import ClassificationBacklog
+
 JOB_STATES = ("queued", "running", "succeeded", "failed")
+CLASSIFICATION_JOB_STATES = ("queued", "running", "succeeded", "failed")
 HISTOGRAM_BUCKETS = (1, 5, 15, 30, 60, 300)
 
 
@@ -85,5 +91,40 @@ def render_queue_metrics(metrics: QueueMetrics) -> str:
                     f'csl_queue_job_duration_seconds_count{{job_class="{job_class}",'
                     f'outcome="{outcome}"}} {histogram.count}',
                 )
+            )
+    return "\n".join(lines) + "\n"
+
+
+def render_classification_metrics(backlog: ClassificationBacklog) -> str:
+    lines = [
+        "# HELP csl_classification_jobs Current classification jobs by state.",
+        "# TYPE csl_classification_jobs gauge",
+    ]
+    for state in CLASSIFICATION_JOB_STATES:
+        lines.append(f'csl_classification_jobs{{state="{state}"}} {backlog.jobs.get(state, 0)}')
+    lines.extend(
+        (
+            "# HELP csl_classification_unclassified_articles "
+            "Stored articles lacking a classification for the active model.",
+            "# TYPE csl_classification_unclassified_articles gauge",
+            f"csl_classification_unclassified_articles {backlog.unclassified}",
+            "# HELP csl_classification_oldest_ready_job_age_seconds "
+            "Age of the oldest ready classification job.",
+            "# TYPE csl_classification_oldest_ready_job_age_seconds gauge",
+            f"csl_classification_oldest_ready_job_age_seconds {backlog.oldest_ready_seconds:g}",
+        )
+    )
+    if backlog.failure_categories:
+        lines.extend(
+            (
+                "# HELP csl_classification_failure_jobs "
+                "Classification jobs awaiting retry or failed by bounded category.",
+                "# TYPE csl_classification_failure_jobs gauge",
+            )
+        )
+        for category in sorted(backlog.failure_categories):
+            lines.append(
+                f'csl_classification_failure_jobs{{failure_category="{category}"}} '
+                f"{backlog.failure_categories[category]}"
             )
     return "\n".join(lines) + "\n"

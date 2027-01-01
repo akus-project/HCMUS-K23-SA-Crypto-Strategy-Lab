@@ -228,13 +228,22 @@ async def _replay_and_stage(
     async with await psycopg.AsyncConnection.connect(
         dsn, autocommit=True, connect_timeout=2
     ) as connection:
-        repository = PostgresTraceRepository(connection)
+        row = await (
+            await connection.execute(
+                "SELECT owner_id FROM experiments WHERE id = %s",
+                (job.experiment_id,),
+            )
+        ).fetchone()
+        if row is None:
+            raise KeyError("experiment not found")
+        owner_id = str(row[0])
+        repository = PostgresTraceRepository(connection, owner_id=owner_id)
         inputs = await repository._get_inputs(job.experiment_id)
         candles = await asyncio.to_thread(_load_history, dsn, inputs)
         historical = await trace_experiment(
             inputs,
             candles,
-            StrategyDefinitionRepository(connection),
+            StrategyDefinitionRepository(connection, owner_id=owner_id),
             create_default_registry(),
             on_phase=report_phase,
         )

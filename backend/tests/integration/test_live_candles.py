@@ -113,6 +113,8 @@ async def test_live_stream_backfills_and_broadcasts_each_final_once(
     record_property,
 ) -> None:
     source = RecordedMarketSource(replay_start)
+    monkeypatch.setenv("LAB_AUTH_MODE", "trusted-demo")
+    monkeypatch.setattr(app.state, "trusted_demo_launcher", True, raising=False)
     monkeypatch.setattr("lab.api.BinanceMarketSource", lambda _client: source)
 
     async with asyncio.timeout(8), serve_api() as url, connect(url) as stream:
@@ -130,7 +132,12 @@ async def test_live_stream_backfills_and_broadcasts_each_final_once(
             assert json.loads(await stream.recv())["type"] == "subscribed"
         await stream.send(
             json.dumps(
-                {"action": "subscribe", "topic": "candle", "symbol": "XRPUSDT", "timeframe": "1m"}
+                {
+                    "action": "subscribe",
+                    "topic": "candle",
+                    "symbol": "XRPUSDT",
+                    "timeframe": "1m",
+                }
             )
         )
         assert json.loads(await stream.recv())["code"] == "invalid_subscription"

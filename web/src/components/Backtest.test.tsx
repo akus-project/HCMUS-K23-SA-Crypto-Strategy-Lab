@@ -712,6 +712,7 @@ describe("Backtest workspace", () => {
     const trigger = await screen.findByRole("button", {
       name: /Strategy definition/i,
     });
+    await waitFor(() => expect(trigger).toBeEnabled());
     fireEvent.click(trigger);
 
     const listbox = screen.getByRole("listbox", {
