@@ -330,6 +330,7 @@ async def test_verified_loopback_demo_retains_legacy_definition_read(
             run = await client.get(f"/api/search-runs/{run_id}")
             detail = await client.get(f"/api/experiments/{experiment_id}")
             trades = await client.get(f"/api/experiments/{experiment_id}/trades")
+            listed_experiments = await client.get("/api/experiments")
             refused_write = await client.post(
                 "/api/strategy-definitions",
                 json={
@@ -345,6 +346,8 @@ async def test_verified_loopback_demo_retains_legacy_definition_read(
         assert detail.json()["inputs"]["dataset_hash"] == str(definition.strategy_id)
         assert trades.status_code == 200
         assert trades.json() == []
+        assert listed_experiments.status_code == 200
+        assert str(experiment_id) in [item["experiment_id"] for item in listed_experiments.json()]
         assert refused_write.status_code == 503
         assert refused_write.json() == {"detail": "strategy service unavailable"}
     finally:
@@ -591,8 +594,14 @@ async def test_foreign_experiment_trades_and_traces_are_indistinguishable_from_u
             experiment_id = UUID(created.json()["id"])
             own = await client.get(f"/api/experiments/{experiment_id}")
             assert own.status_code == 200
+            own_list = await client.get("/api/experiments")
+            assert own_list.status_code == 200
+            assert str(experiment_id) in [item["experiment_id"] for item in own_list.json()]
 
             other = {"Authorization": f"Bearer {_other_researcher_token(synthetic_identity)}"}
+            foreign_list = await client.get("/api/experiments", headers=other)
+            assert foreign_list.status_code == 200
+            assert str(experiment_id) not in [item["experiment_id"] for item in foreign_list.json()]
             for suffix in ("", "/trades", "/trace", "/trace/pages/0"):
                 foreign = await client.get(
                     f"/api/experiments/{experiment_id}{suffix}", headers=other
