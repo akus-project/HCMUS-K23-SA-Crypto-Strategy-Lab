@@ -237,8 +237,34 @@ async def attribute_legacy_run(
             (owner_id, list(experiment_ids), LEGACY),
         )
         await connection.execute(
+            """
+            INSERT INTO context_revisions (
+                owner_id, symbol, timeframe, dataset_start, dataset_end, source_revision
+            )
+            SELECT %s, symbol, timeframe, dataset_start, dataset_end, max(source_revision)
+            FROM result_outbox
+            WHERE run_id = %s AND owner_id = %s
+            GROUP BY symbol, timeframe, dataset_start, dataset_end
+            ON CONFLICT (owner_id, symbol, timeframe, dataset_start, dataset_end)
+            DO UPDATE SET source_revision = GREATEST(
+                context_revisions.source_revision, EXCLUDED.source_revision
+            )
+            """,
+            (owner_id, run_id, LEGACY),
+        )
+        await connection.execute(
             "UPDATE result_outbox SET owner_id = %s WHERE run_id = %s AND owner_id = %s",
             (owner_id, run_id, LEGACY),
+        )
+        await connection.execute(
+            "UPDATE leaderboard_entries SET owner_id = %s "
+            "WHERE experiment_id = ANY(%s) AND owner_id = %s",
+            (owner_id, list(experiment_ids), LEGACY),
+        )
+        await connection.execute(
+            "UPDATE shadow_leaderboard_entries SET owner_id = %s "
+            "WHERE experiment_id = ANY(%s) AND owner_id = %s",
+            (owner_id, list(experiment_ids), LEGACY),
         )
         after, after_counts = await _graph_evidence(
             connection, run_id, list(experiment_ids), [key[0] for key in definitions]

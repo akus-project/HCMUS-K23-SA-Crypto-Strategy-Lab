@@ -169,8 +169,8 @@ async def test_registered_macd_catalog_composite_evaluation_and_verified_trace(
             assert all(point.signal.value == "HOLD" for point in trace.points[:2])
             assert any(point.signal.value == "BUY" for point in trace.points[3:])
         ranks = await client.get("/api/leaderboard", params=window)
-        assert ranks.status_code == 503
-        assert ranks.json() == {"detail": "private ranking unavailable"}
+        assert ranks.status_code == 200
+        assert [UUID(row["experiment_id"]) for row in ranks.json()] == [experiment_id]
         async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
             stored = await connection.execute(
                 "SELECT experiment_id FROM leaderboard_entries WHERE experiment_id = %s",
