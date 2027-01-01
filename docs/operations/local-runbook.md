@@ -57,17 +57,44 @@ observation. The attempt metric includes initial claims as well as retries.
 
 ### Deferred operational signals and sentiment inference
 
-`/metrics` currently exposes the measured PostgreSQL queue/job signals above. Candle ingestion,
-reconnect and gap measurements, experiment duration, news/sentiment outcomes, and WebSocket-client
-counts are deferred until ownership, labels, and a storage/exposition boundary are separately
-approved; do not interpret them as measured zeroes.
+`/metrics` currently exposes the measured PostgreSQL queue/job signals above plus the bounded
+classification backlog/failure series for the isolated model worker. Candle ingestion, reconnect
+and gap measurements, experiment duration, provider news counts, and WebSocket-client counts remain
+deferred until ownership, labels, and a storage/exposition boundary are separately approved; do not
+interpret them as measured zeroes.
 
-Runtime sentiment inference is **not** wired into the periodic worker, the API or any scheduler: no
-production caller invokes the sentiment service or analyzer on its own. The pinned local model is
-reachable only through the separately invoked operator pass documented under
-[Run the pinned sentiment pass](#run-the-pinned-sentiment-pass-issue-63-tasks-1223) below, which uses
-the approved packaging and read-only asset cache described in
-[the sentiment runtime](sentiment-runtime.md).
+Runtime sentiment inference is isolated in the separately started `model-worker` process role
+(issue #81). The periodic `lab.worker` only collects and persists RSS articles; it no longer
+classifies in-process. The model worker uses the approved #63 runtime pins and read-only asset
+cache; see [the isolated model worker](model-inference-worker.md) for the job lease/retry
+contract, health probes, metrics, rollback, and real-model evidence. A deployment without the
+prepared model cache leaves articles unclassified and reports the failure honestly instead of
+inventing a neutral score. The #63 one-shot operator pass remains available as documented under
+[Run the pinned sentiment pass](#run-the-pinned-sentiment-pass-issue-63-tasks-1223) below.
+
+## Run the isolated model worker (issue #81)
+
+Prerequisites: the approved packages and prepared read-only cache from
+[sentiment runtime](sentiment-runtime.md#local-asset-delivery). The additive
+`0016_classification_jobs` migration creates the leased job table; `make build` builds the
+`sentiment` and `model-worker` services from the same isolated image target.
+
+```bash
+make build
+export SENTIMENT_MODEL_CACHE=/absolute/path/to/prepared-cache
+docker compose --profile sentiment up -d model-worker
+docker compose --profile sentiment exec model-worker python -m lab.model_worker --check
+curl -fsS http://127.0.0.1:8000/metrics | grep csl_classification_
+```
+
+The service is capped at `mem_limit: 2g` and `cpus: 1.0`, processes one job at a time, claims at
+most 10 pending jobs per cycle, and renews work only through the database lease/generation fence.
+`/metrics` reports job states, unclassified article count, oldest ready age, and bounded failure
+categories; `GET /metrics` still returns 503 on database errors rather than zeros. To roll back,
+stop `model-worker` (`docker compose --profile sentiment stop model-worker`); stored articles,
+results, and job rows remain and the previous worker role can be started without erasing
+classifications. See [the isolated model worker](model-inference-worker.md#rollback-and-old-role-recovery)
+for the full rollback and lease-reclaim procedure.
 
 ## Prepare the pinned historical demo (issue #62, tasks 1.1–1.3)
 

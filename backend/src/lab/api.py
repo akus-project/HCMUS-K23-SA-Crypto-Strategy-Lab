@@ -56,7 +56,8 @@ from lab.market.models import Candle
 from lab.market.persistence import CandleRepository
 from lab.market.scope import SUPPORTED_SYMBOLS, SUPPORTED_TIMEFRAMES, validate_market_request
 from lab.market.service import ingest_market
-from lab.metrics import render_queue_metrics
+from lab.metrics import render_classification_metrics, render_queue_metrics
+from lab.news.classification import PostgresClassificationJobQueue
 from lab.news.persistence import NewsRepository, SentimentRepository
 from lab.news.sentiment import (
     SCORE_MAPPING_VERSION,
@@ -1153,6 +1154,10 @@ async def metrics() -> Response:
     try:
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
             snapshot = await PostgresJobQueue(connection).metrics()
+            classification_backlog = await PostgresClassificationJobQueue(connection).backlog(
+                model_version=active_sentiment_model_version(),
+                score_mapping_version=SCORE_MAPPING_VERSION,
+            )
     except (ConfigurationError, PsycopgError, OSError):
         return Response(
             content="queue metrics unavailable\n",
@@ -1160,6 +1165,7 @@ async def metrics() -> Response:
             media_type="text/plain; version=0.0.4",
         )
     return Response(
-        content=render_queue_metrics(snapshot),
+        content=render_queue_metrics(snapshot)
+        + render_classification_metrics(classification_backlog),
         media_type="text/plain; version=0.0.4",
     )
