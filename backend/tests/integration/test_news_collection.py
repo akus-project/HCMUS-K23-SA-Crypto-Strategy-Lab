@@ -173,9 +173,11 @@ async def _duplicate_classification_keys(connection: AsyncConnection) -> int:
 
 @pytest.mark.asyncio
 async def test_feed_and_model_outages_preserve_stored_results_during_charts_and_backtests() -> None:
-    experiment_id, _ = await create_experiment()
+    experiment_id, _ = await create_experiment(owner_id=LIVE_SYNTHETIC_OWNER)
     async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
-        inputs, _, _ = await ExperimentRepository(connection).get(experiment_id)
+        inputs, _, _ = await ExperimentRepository(connection).get(
+            experiment_id, owner_id=LIVE_SYNTHETIC_OWNER
+        )
         news = NewsRepository(connection)
         sentiment = SentimentRepository(connection)
         baseline = await _classification_rows(connection)
