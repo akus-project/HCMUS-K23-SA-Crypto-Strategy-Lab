@@ -206,6 +206,39 @@ services:
       - no-new-privileges:true
     restart: "no"
 
+  model-worker:
+    profiles: ["sentiment"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: sentiment
+    command: ["python", "-m", "lab.model_worker"]
+    environment:
+      DATABASE_URL: postgresql://lab_app:${DB_PASSWORD}@db:5432/crypto_strategy_lab
+      HF_HOME: /models
+      HF_HUB_OFFLINE: "1"
+    volumes:
+      - ${SENTIMENT_MODEL_CACHE:-./.model-cache}:/models:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-m", "lab.model_worker", "--check"]
+      interval: 10s
+      timeout: 4s
+      retries: 3
+      start_period: 10s
+    mem_limit: 2g
+    cpus: 1.0
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
   web:
     build:
       context: ./web

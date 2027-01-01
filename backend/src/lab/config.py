@@ -8,8 +8,6 @@ from pathlib import Path
 
 from lab.news.sentiment import FINBERT_MODEL_VERSION
 
-GEMINI_SENTIMENT_MODEL = "gemini-3.5-flash-lite"
-
 
 class ConfigurationError(ValueError):
     """Raised when a required runtime setting is absent or invalid."""
@@ -105,10 +103,8 @@ def gemini_api_key() -> str | None:
 
 
 def active_sentiment_model_version() -> str:
-    """Return the sentiment model_version used by API queries and snapshots."""
+    """Return the pinned sentiment model_version used by API queries and snapshots."""
     override = os.environ.get("SENTIMENT_MODEL_VERSION", "").strip()
     if override:
         return override
-    if gemini_api_key() is not None:
-        return GEMINI_SENTIMENT_MODEL
     return FINBERT_MODEL_VERSION

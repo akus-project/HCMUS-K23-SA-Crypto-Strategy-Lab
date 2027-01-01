@@ -1,4 +1,5 @@
-from lab.metrics import render_queue_metrics
+from lab.metrics import render_classification_metrics, render_queue_metrics
+from lab.news.classification import ClassificationBacklog
 from lab.search.queue import DurationHistogram, QueueMetrics
 
 
@@ -52,3 +53,25 @@ def test_queue_metrics_render_zero_depth_without_job_labels() -> None:
     assert 'csl_queue_oldest_ready_job_age_seconds{job_class="candidate_evaluation"} 0' in rendered
     assert "job_id" not in rendered
     assert "run_id" not in rendered
+
+
+def test_classification_metrics_report_backlog_and_bounded_failure_categories() -> None:
+    rendered = render_classification_metrics(
+        ClassificationBacklog(
+            jobs={"queued": 2, "running": 1, "succeeded": 3, "failed": 1},
+            unclassified=4,
+            oldest_ready_seconds=12.5,
+            failure_categories={"model_assets_unavailable": 1},
+        )
+    )
+
+    assert 'csl_classification_jobs{state="queued"} 2' in rendered
+    assert 'csl_classification_jobs{state="running"} 1' in rendered
+    assert 'csl_classification_jobs{state="succeeded"} 3' in rendered
+    assert 'csl_classification_jobs{state="failed"} 1' in rendered
+    assert "csl_classification_unclassified_articles 4" in rendered
+    assert "csl_classification_oldest_ready_job_age_seconds 12.5" in rendered
+    assert (
+        'csl_classification_failure_jobs{failure_category="model_assets_unavailable"} 1' in rendered
+    )
+    assert "article text" not in rendered

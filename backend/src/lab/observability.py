@@ -59,6 +59,17 @@ class JsonLogFormatter(logging.Formatter):
             "worker_id",
             "job_class",
             "run_id",
+            "model_version",
+            "score_mapping_version",
+            "enqueued",
+            "attempted",
+            "classified",
+            "duplicates",
+            "failed",
+            "lease_lost",
+            "failure_categories",
+            "failure_category",
+            "backlog",
         ):
             if hasattr(record, key):
                 event[key] = getattr(record, key)
