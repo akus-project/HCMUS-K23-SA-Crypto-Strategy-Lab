@@ -8,6 +8,7 @@ from fastapi import WebSocket
 
 from lab.market.models import Candle
 from lab.platform.market_websocket import MarketHub
+from lab.platform.ws_tickets import extract_protocol_ticket
 
 
 def bar(symbol: str, *, final: bool = True) -> Candle:
@@ -125,9 +126,10 @@ async def test_slow_subscriber_is_disconnected_without_blocking_other_subscriber
 
 
 @pytest.mark.asyncio
-async def test_leaderboard_updates_only_reach_the_matching_context() -> None:
+async def test_leaderboard_updates_only_reach_the_matching_context_and_owner() -> None:
     hub = MarketHub()
-    client = Connection()
+    alice = Connection()
+    bob = Connection()
     message = {
         "action": "subscribe",
         "topic": "leaderboard",
@@ -137,18 +139,93 @@ async def test_leaderboard_updates_only_reach_the_matching_context() -> None:
         "end": "2026-01-01T23:55:00.000Z",
     }
     async with asyncio.timeout(2), asyncio.TaskGroup() as tasks:
-        tasks.create_task(hub.serve(client.socket))
-        assert (await client.outbox.get())["type"] == "websocket.accept"
-        await client.inbox.put({"type": "websocket.receive", "text": json.dumps(message)})
-        assert json.loads((await client.outbox.get())["text"]) == {
+        tasks.create_task(hub.serve(alice.socket, owner_id="oidc:alice"))
+        tasks.create_task(hub.serve(bob.socket, owner_id="oidc:bob"))
+        assert (await alice.outbox.get())["type"] == "websocket.accept"
+        assert (await bob.outbox.get())["type"] == "websocket.accept"
+        await alice.inbox.put({"type": "websocket.receive", "text": json.dumps(message)})
+        await bob.inbox.put({"type": "websocket.receive", "text": json.dumps(message)})
+        assert json.loads((await alice.outbox.get())["text"]) == {
             "type": "subscribed",
             "topic": "leaderboard",
         }
-        hub.publish_leaderboard({**message, "symbol": "ETHUSDT"})
-        hub.publish_leaderboard({**message, "end": "2026-01-01T23:50:00+00:00"})
-        hub.publish_leaderboard({**message, "end": "2026-01-01T23:55:00+00:00"})
-        assert json.loads((await client.outbox.get())["text"]) == {
+        assert json.loads((await bob.outbox.get())["text"]) == {
+            "type": "subscribed",
+            "topic": "leaderboard",
+        }
+        hub.publish_leaderboard({**message, "owner_id": "oidc:alice", "symbol": "ETHUSDT"})
+        hub.publish_leaderboard(
+            {**message, "owner_id": "oidc:alice", "end": "2026-01-01T23:50:00+00:00"}
+        )
+        hub.publish_leaderboard(
+            {**message, "owner_id": "oidc:alice", "end": "2026-01-01T23:55:00+00:00"}
+        )
+        assert json.loads((await alice.outbox.get())["text"]) == {
             "type": "leaderboard_updated",
         }
-        assert client.outbox.empty()
-        await client.disconnect()
+        assert alice.outbox.empty()
+        assert bob.outbox.empty()
+        await alice.disconnect()
+        await bob.disconnect()
+
+
+@pytest.mark.asyncio
+async def test_foreign_or_unauthenticated_leaderboard_subscription_is_denied() -> None:
+    hub = MarketHub()
+    anonymous = Connection()
+    alice = Connection()
+    sub = {
+        "action": "subscribe",
+        "topic": "leaderboard",
+        "symbol": "BTCUSDT",
+        "timeframe": "5m",
+        "start": "2026-01-01T00:00:00.000Z",
+        "end": "2026-01-01T23:55:00.000Z",
+    }
+    async with asyncio.timeout(2), asyncio.TaskGroup() as tasks:
+        tasks.create_task(hub.serve(anonymous.socket))
+        tasks.create_task(hub.serve(alice.socket, owner_id="oidc:alice"))
+        assert (await anonymous.outbox.get())["type"] == "websocket.accept"
+        assert (await alice.outbox.get())["type"] == "websocket.accept"
+
+        await anonymous.inbox.put({"type": "websocket.receive", "text": json.dumps(sub)})
+        assert json.loads((await anonymous.outbox.get())["text"])["code"] == "forbidden"
+
+        await alice.inbox.put(
+            {"type": "websocket.receive", "text": json.dumps({**sub, "owner_id": "oidc:bob"})}
+        )
+        assert json.loads((await alice.outbox.get())["text"])["code"] == "forbidden"
+
+        await anonymous.disconnect()
+        await alice.disconnect()
+
+
+@pytest.mark.asyncio
+async def test_shared_candles_contain_no_private_data() -> None:
+    hub = MarketHub()
+    alice = Connection()
+    bob = Connection()
+    async with asyncio.timeout(2), asyncio.TaskGroup() as tasks:
+        tasks.create_task(hub.serve(alice.socket, owner_id="oidc:alice"))
+        tasks.create_task(hub.serve(bob.socket, owner_id="oidc:bob"))
+        assert (await alice.outbox.get())["type"] == "websocket.accept"
+        assert (await bob.outbox.get())["type"] == "websocket.accept"
+        assert await alice.command("subscribe", "BTCUSDT") == "subscribed"
+        assert await bob.command("subscribe", "BTCUSDT") == "subscribed"
+
+        hub.publish(bar("BTCUSDT"))
+        alice_event = json.loads((await alice.outbox.get())["text"])
+        bob_event = json.loads((await bob.outbox.get())["text"])
+        assert alice_event == bob_event
+        assert set(alice_event.keys()) == {"type", "candle"}
+        assert "owner_id" not in json.dumps(alice_event)
+        assert "ticket" not in json.dumps(alice_event)
+        await alice.disconnect()
+        await bob.disconnect()
+
+
+def test_extract_protocol_ticket_parses_subprotocols() -> None:
+    assert extract_protocol_ticket("lab-v1, ticket.secret-123") == ("secret-123", "lab-v1")
+    assert extract_protocol_ticket("ticket.only-token") == ("only-token", "ticket.only-token")
+    assert extract_protocol_ticket("lab-v1") == (None, "lab-v1")
+    assert extract_protocol_ticket(None) == (None, None)

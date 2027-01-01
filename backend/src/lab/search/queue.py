@@ -13,6 +13,7 @@ from psycopg import AsyncConnection
 from psycopg.types.json import Json, Jsonb
 
 from lab.config import search_global_active_evaluations
+from lab.strategy.persistence import StrategyDefinitionRepository
 
 if TYPE_CHECKING:
     from lab.trace.queue import TraceBuildJob
@@ -196,15 +197,30 @@ class PostgresJobQueue:
         inputs: Mapping[str, object],
         limits: Mapping[str, object],
         parallel_window: int | None = None,
+        owner_id: str = "legacy:quarantine",
     ) -> None:
         if parallel_window is not None and not 1 <= parallel_window <= 4:
             raise ValueError("parallel_window must be between 1 and 4")
         async with self._connection.transaction():
+            references = inputs.get("strategy_versions", [])
+            if not isinstance(references, list):
+                raise ValueError("strategy definition not found")
+            definitions = StrategyDefinitionRepository(self._connection, owner_id=owner_id)
+            for reference in references:
+                if not isinstance(reference, dict):
+                    raise ValueError("strategy definition not found")
+                try:
+                    await definitions.get(
+                        UUID(str(reference["strategy_id"])), int(reference["version"])
+                    )
+                except (KeyError, TypeError, ValueError) as error:
+                    raise ValueError("strategy definition not found") from error
             await self._connection.execute(
                 """
                 INSERT INTO search_runs
-                    (id, state, seed, inputs, limits, parallel_window, next_reserved_index)
-                VALUES (%s, 'queued', %s, %s, %s, %s, %s)
+                    (id, state, seed, inputs, limits, parallel_window,
+                     next_reserved_index, owner_id)
+                VALUES (%s, 'queued', %s, %s, %s, %s, %s, %s)
                 """,
                 (
                     run_id,
@@ -213,10 +229,11 @@ class PostgresJobQueue:
                     Json(dict(limits)),
                     parallel_window,
                     0 if parallel_window is not None else None,
+                    owner_id,
                 ),
             )
 
-    async def get_run(self, run_id: UUID) -> dict[str, object]:
+    async def get_run(self, run_id: UUID, *, owner_id: str | None = None) -> dict[str, object]:
         names = (
             "id",
             "state",
@@ -240,6 +257,7 @@ class PostgresJobQueue:
             "run_generation",
             "stop_before_index",
             "duration_cutoff_at",
+            "owner_id",
         )
         cursor = await self._connection.execute(
             """
@@ -247,14 +265,18 @@ class PostgresJobQueue:
                    no_improvement, next_candidate_index, current_candidate_index,
                     stop_reason, created_at, started_at, active_since, active_seconds, completed_at,
                     parallel_window, next_reserved_index, run_generation, stop_before_index,
-                    duration_cutoff_at
-            FROM search_runs WHERE id = %s
+                     duration_cutoff_at, owner_id
+            FROM search_runs
+            WHERE id = %s AND (
+                %s::text IS NULL OR owner_id = %s OR
+                (%s = 'demo:local-only' AND owner_id = 'legacy:quarantine')
+            )
             """,
-            (run_id,),
+            (run_id, owner_id, owner_id, owner_id),
         )
         row = await cursor.fetchone()
         if row is None:
-            raise KeyError(f"unknown search run: {run_id}")
+            raise KeyError("search run not found")
         run = dict(zip(names, row, strict=True))
         if run["parallel_window"] is None:
             run["reserved"] = run["next_candidate_index"] + (
@@ -279,15 +301,19 @@ class PostgresJobQueue:
         run["failed"] = run["failure_count"]
         return run
 
-    async def request_pause(self, run_id: UUID, *, now: datetime | None = None) -> str:
+    async def request_pause(
+        self, run_id: UUID, *, owner_id: str | None = None, now: datetime | None = None
+    ) -> str:
         now = now or datetime.now(UTC)
         async with self._connection.transaction():
             cursor = await self._connection.execute(
-                "SELECT state FROM search_runs WHERE id = %s FOR UPDATE", (run_id,)
+                "SELECT state FROM search_runs "
+                "WHERE id = %s AND (%s::text IS NULL OR owner_id = %s) FOR UPDATE",
+                (run_id, owner_id, owner_id),
             )
             row = await cursor.fetchone()
             if row is None:
-                raise KeyError(f"unknown search run: {run_id}")
+                raise KeyError("search run not found")
             state = cast(str, row[0])
             if state not in ("queued", "running"):
                 return state
@@ -322,15 +348,19 @@ class PostgresJobQueue:
             )
             return target
 
-    async def resume(self, run_id: UUID, *, now: datetime | None = None) -> str:
+    async def resume(
+        self, run_id: UUID, *, owner_id: str | None = None, now: datetime | None = None
+    ) -> str:
         resumed_at = now or datetime.now(UTC)
         async with self._connection.transaction():
             cursor = await self._connection.execute(
-                "SELECT state FROM search_runs WHERE id = %s FOR UPDATE", (run_id,)
+                "SELECT state FROM search_runs "
+                "WHERE id = %s AND (%s::text IS NULL OR owner_id = %s) FOR UPDATE",
+                (run_id, owner_id, owner_id),
             )
             row = await cursor.fetchone()
             if row is None:
-                raise KeyError(f"unknown search run: {run_id}")
+                raise KeyError("search run not found")
             if row[0] != "paused":
                 return cast(str, row[0])
             await self._connection.execute(
@@ -370,10 +400,12 @@ class PostgresJobQueue:
         async with self._connection.transaction():
             await self._connection.execute(
                 """
-                INSERT INTO jobs (id, run_id, job_class, candidate_index, payload, state, run_after)
-                VALUES (%s, %s, %s, %s, %s, 'queued', COALESCE(%s, now()))
+                INSERT INTO jobs
+                    (id, run_id, job_class, candidate_index, payload, state, run_after, owner_id)
+                SELECT %s, run.id, %s, %s, %s, 'queued', COALESCE(%s, now()), run.owner_id
+                FROM search_runs AS run WHERE run.id = %s
                 """,
-                (job_id, run_id, job_class, candidate_index, Json(dict(payload)), run_after),
+                (job_id, job_class, candidate_index, Json(dict(payload)), run_after, run_id),
             )
         return job_id
 
@@ -445,8 +477,10 @@ class PostgresJobQueue:
                     SELECT job.id, job.run_id, job.job_class, job.candidate_index, job.payload,
                            job.state, job.attempts, job.run_after, job.lock_owner,
                            job.lease_expires_at, job.last_error, job.created_at,
-                           job.started_at, job.completed_at
-                    FROM jobs AS job JOIN search_runs AS run ON run.id = job.run_id
+                           job.started_at, job.completed_at, run.owner_id
+                    FROM jobs AS job
+                    JOIN search_runs AS run ON run.id = job.run_id
+                    LEFT JOIN owner_dispatch_state AS ods ON ods.owner_id = run.owner_id
                     WHERE job.job_class = %s AND job.state = 'queued' AND job.run_after <= %s
                       AND (%s::uuid IS NULL OR job.run_id = %s::uuid)
                       AND (job.job_class <> 'candidate_evaluation'
@@ -456,6 +490,7 @@ class PostgresJobQueue:
                         OR (job.job_class = 'candidate_evaluation' AND run.state = 'running')
                       )
                     ORDER BY
+                        ods.last_dispatched_at ASC NULLS FIRST,
                         CASE WHEN job.job_class = 'candidate_evaluation'
                                    AND run.parallel_window IS NOT NULL
                                    AND job.run_id <= %s::uuid THEN 1 ELSE 0 END,
@@ -481,6 +516,15 @@ class PostgresJobQueue:
                     WHERE id = %s
                     """,
                     (worker_id, lease_expires_at, claimed_at, job_row[1], job_row[0]),
+                )
+                await self._connection.execute(
+                    """
+                    INSERT INTO owner_dispatch_state (owner_id, last_dispatched_at)
+                    VALUES (%s, %s)
+                    ON CONFLICT (owner_id)
+                    DO UPDATE SET last_dispatched_at = EXCLUDED.last_dispatched_at
+                    """,
+                    (job_row[14], claimed_at),
                 )
                 await self._connection.execute(
                     "UPDATE queue_dispatch_state SET last_job_class = %s WHERE id = 1",
@@ -773,14 +817,15 @@ class PostgresJobQueue:
     async def _enqueue_step_if_absent(self, run_id: UUID, run_after: datetime) -> None:
         await self._connection.execute(
             """
-            INSERT INTO jobs (id, run_id, job_class, payload, state, run_after)
-            SELECT %s, %s, 'search_step', %s, 'queued', %s
-            WHERE NOT EXISTS (
+            INSERT INTO jobs (id, run_id, job_class, payload, state, run_after, owner_id)
+            SELECT %s, run.id, 'search_step', %s, 'queued', %s, run.owner_id
+            FROM search_runs AS run
+            WHERE run.id = %s AND NOT EXISTS (
               SELECT 1 FROM jobs WHERE run_id = %s AND job_class = 'search_step'
                 AND state IN ('queued', 'running')
             )
             """,
-            (uuid4(), run_id, Json({}), run_after, run_id),
+            (uuid4(), Json({}), run_after, run_id, run_id),
         )
 
     async def _fail_run(

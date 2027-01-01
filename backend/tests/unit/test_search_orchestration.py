@@ -184,6 +184,7 @@ async def test_orchestrator_rejects_incompatible_resume_without_writing_candidat
             "id": run_id,
             "state": "running",
             "seed": 7,
+            "owner_id": "legacy:quarantine",
             "tested": 0,
             "best_score": None,
             "no_improvement": 0,

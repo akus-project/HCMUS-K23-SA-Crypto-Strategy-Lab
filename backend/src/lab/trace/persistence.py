@@ -34,8 +34,9 @@ class TraceStorageFull(Exception):
 
 
 class PostgresTraceRepository:
-    def __init__(self, connection: AsyncConnection) -> None:
+    def __init__(self, connection: AsyncConnection, *, owner_id: str | None = None) -> None:
         self._connection = connection
+        self._owner_id = owner_id
 
     async def get_status(self, experiment_id: UUID) -> dict[str, object]:
         inputs = await self._get_inputs(experiment_id)
@@ -229,13 +230,17 @@ class PostgresTraceRepository:
             SELECT symbol, timeframe, dataset_start, dataset_end, dataset_hash,
                    strategy_definition_id, strategy_version, combination, fees_bps,
                    slippage_bps, seed, engine_version, code_revision
-            FROM experiments WHERE id = %s AND status = 'completed'
+            FROM experiments
+            WHERE id = %s
+              AND (%s::text IS NULL OR owner_id = %s OR
+                   (%s = 'demo:local-only' AND owner_id = 'legacy:quarantine'))
+              AND status = 'completed'
             """,
-            (experiment_id,),
+            (experiment_id, self._owner_id, self._owner_id, self._owner_id),
         )
         row = await cursor.fetchone()
         if row is None:
-            raise KeyError(f"unknown experiment: {experiment_id}")
+            raise KeyError("experiment not found")
         combination = row[7]
         return ExperimentInput(
             symbol=row[0],

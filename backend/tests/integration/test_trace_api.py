@@ -16,6 +16,7 @@ import psycopg
 import pytest
 from psycopg import AsyncConnection
 
+from conftest import SYNTHETIC_OWNER
 from lab import worker as worker_module
 from lab.api import app
 from lab.backtest.engine import simulate
@@ -58,7 +59,7 @@ def history() -> list[Candle]:
     ]
 
 
-async def create_experiment() -> tuple[UUID, list[Candle]]:
+async def create_experiment(*, owner_id: str = SYNTHETIC_OWNER) -> tuple[UUID, list[Candle]]:
     candles = history()
     registry = create_default_registry()
     definition = StrategyDefinition(
@@ -76,7 +77,7 @@ async def create_experiment() -> tuple[UUID, list[Candle]]:
             repository.upsert(candle)
 
     async with await AsyncConnection.connect(os.environ["DATABASE_URL"]) as connection:
-        await StrategyDefinitionRepository(connection).add(definition)
+        await StrategyDefinitionRepository(connection, owner_id=owner_id).add(definition)
         inputs = ExperimentInput(
             symbol="BTCUSDT",
             timeframe="1m",
@@ -101,7 +102,10 @@ async def create_experiment() -> tuple[UUID, list[Candle]]:
             slippage_bps=inputs.slippage_bps,
         )
         experiment_id = await ExperimentRepository(connection).add(
-            inputs, result, evaluate(result, timeframe=inputs.timeframe)
+            inputs,
+            result,
+            evaluate(result, timeframe=inputs.timeframe),
+            owner_id=owner_id,
         )
     return experiment_id, candles
 
@@ -678,13 +682,13 @@ async def test_stale_attempt_pages_are_hidden_and_cannot_publish_after_reclaim()
                 dispatcher = PostgresJobQueue(connection)
                 stale_job = await dispatcher.claim_next("stale-worker")
                 assert stale_job is not None and stale_job.job_class == "trace_build"
-                repository = PostgresTraceRepository(connection)
+                repository = PostgresTraceRepository(connection, owner_id=SYNTHETIC_OWNER)
                 inputs = await repository._get_inputs(experiment_id)
                 phases: list[str] = []
                 historical = await trace_experiment(
                     inputs,
                     candles,
-                    StrategyDefinitionRepository(connection),
+                    StrategyDefinitionRepository(connection, owner_id=SYNTHETIC_OWNER),
                     create_default_registry(),
                     on_phase=phases.append,
                 )

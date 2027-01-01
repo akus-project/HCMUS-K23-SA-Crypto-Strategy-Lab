@@ -97,8 +97,13 @@ def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
         "context_revisions",
         "result_outbox",
         "shadow_leaderboard_entries",
+        "research_attribution_audit",
+        "ws_tickets",
+        "admission_receipts",
+        "admission_rate_events",
+        "owner_dispatch_state",
     }
-    assert applied_revisions == [("0012_result_outbox_shadow",)]
+    assert applied_revisions == [("0015_bounded_research_admission",)]
     assert is_superuser is False
     assert can_create_public_objects is False
     assert table_owner == "lab_migrator"
@@ -106,6 +111,47 @@ def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
     assert news_grants == (True, True, False, False)
     assert sentiment_grants == (True, True, False, True, True, False)
     assert outbox_grants == (True, True, False, True)
+
+
+def test_populated_ownership_downgrade_preserves_lineage_and_payloads() -> None:
+    from uuid import uuid4
+
+    run_id = uuid4()
+    with psycopg.connect(os.environ["MIGRATION_DATABASE_URL"]) as connection:
+        connection.execute(
+            "INSERT INTO search_runs (id, state, seed, inputs, limits) "
+            "VALUES (%s, 'completed', 17, '{}', '{}')",
+            (run_id,),
+        )
+    try:
+        with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
+            before = connection.execute(
+                "SELECT to_jsonb(r) FROM search_runs r WHERE id = %s", (run_id,)
+            ).fetchone()
+        result = subprocess.run(
+            ["alembic", "-c", str(ALEMBIC_CONFIG), "downgrade", "0012_result_outbox_shadow"],
+            capture_output=True,
+            text=True,
+            env=os.environ | {"DATABASE_URL": os.environ["MIGRATION_DATABASE_URL"]},
+            timeout=30,
+            check=False,
+        )
+        assert result.returncode != 0
+        assert (
+            "cannot discard research owner lineage; use read-only rollback" in result.stderr
+            or "cannot discard multi-owner ranking state during downgrade" in result.stderr
+            or "cannot discard durable admission receipts during downgrade" in result.stderr
+        )
+        with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
+            after = connection.execute(
+                "SELECT to_jsonb(r) FROM search_runs r WHERE id = %s", (run_id,)
+            ).fetchone()
+            revision = connection.execute("SELECT version_num FROM alembic_version").fetchone()
+        assert before == after
+        assert revision == ("0015_bounded_research_admission",)
+    finally:
+        with psycopg.connect(os.environ["MIGRATION_DATABASE_URL"]) as connection:
+            connection.execute("DELETE FROM search_runs WHERE id = %s", (run_id,))
 
 
 def test_api_service_reports_liveness_and_database_readiness() -> None:

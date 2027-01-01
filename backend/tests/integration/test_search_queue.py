@@ -152,6 +152,7 @@ async def create_run(
 
 async def delete_run(run_id: UUID) -> None:
     async with await AsyncConnection.connect(os.environ["MIGRATION_DATABASE_URL"]) as connection:
+        await connection.execute("DELETE FROM result_outbox WHERE run_id = %s", (run_id,))
         await connection.execute("DELETE FROM search_runs WHERE id = %s", (run_id,))
 
 
@@ -896,6 +897,7 @@ async def test_best_score_tracks_total_return_while_leaderboard_uses_composite_s
         assert [entry.score for entry in entries] == pytest.approx([66, 36.5])
     finally:
         async with await AsyncConnection.connect(os.environ["MIGRATION_DATABASE_URL"]) as cleanup:
+            await cleanup.execute("DELETE FROM result_outbox WHERE run_id = %s", (run_id,))
             await cleanup.execute("DELETE FROM search_runs WHERE id = %s", (run_id,))
             if experiment_ids:
                 await cleanup.execute(
@@ -1332,6 +1334,7 @@ async def test_parallel_completion_stages_out_of_order_without_exposing_experime
                 "dataset_end",
                 "source_revision",
                 "occurred_at",
+                "owner_id",
             }
             assert not await orchestrator.handle_candidate(
                 jobs[0], worker_id="stage-worker-0", now=CONTROLLED_NOW + timedelta(seconds=3)
@@ -1641,6 +1644,7 @@ async def test_parallel_worker_process_crash_recovers_expired_lease_without_dupl
                 (run_id,),
             )
             experiment_ids = [row[0] for row in await cursor.fetchall()]
+            await cleanup.execute("DELETE FROM result_outbox WHERE run_id = %s", (run_id,))
             await cleanup.execute("DELETE FROM search_runs WHERE id = %s", (run_id,))
             if experiment_ids:
                 await cleanup.execute(
@@ -2543,6 +2547,7 @@ async def test_search_result_replays_after_reconnect_and_rejects_changed_dataset
             assert await ExperimentRepository(reopened).get(experiment_id) == snapshot_before
     finally:
         async with await AsyncConnection.connect(os.environ["MIGRATION_DATABASE_URL"]) as cleanup:
+            await cleanup.execute("DELETE FROM result_outbox WHERE run_id = %s", (run_id,))
             await cleanup.execute("DELETE FROM search_runs WHERE id = %s", (run_id,))
             if experiment_id is not None:
                 await cleanup.execute(
@@ -2753,6 +2758,7 @@ async def test_reclaimed_candidate_cannot_commit_twice(
             assert (await cursor.fetchone())[0] == 1
     finally:
         async with await AsyncConnection.connect(os.environ["MIGRATION_DATABASE_URL"]) as cleanup:
+            await cleanup.execute("DELETE FROM result_outbox WHERE run_id = %s", (run_id,))
             await cleanup.execute("DELETE FROM search_runs WHERE id = %s", (run_id,))
             await cleanup.execute(
                 "DELETE FROM leaderboard_entries WHERE dataset_start = %s", (start,)
