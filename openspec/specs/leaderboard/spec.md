@@ -3,9 +3,7 @@
 ## Purpose
 Rank strategy results within a comparable market context and expose a Top-K view that
 updates as new experiments complete.
-
 ## Requirements
-
 ### Requirement: Context-scoped ranking
 
 The system SHALL group leaderboard entries by symbol, timeframe, and dataset range.
@@ -54,19 +52,24 @@ configurable value.
 
 ### Requirement: Live leaderboard updates
 
-The system SHALL update the leaderboard when a new experiment completes, without requiring
-a page reload.
+The system SHALL update the leaderboard after a new experiment completes without requiring a page reload. For a projector-owned context, rank reads MAY lag committed experiments but SHALL report source revision, projected revision and stale status until caught up; a lost or duplicate live hint SHALL NOT be treated as a committed ranking update. At most one writer SHALL own a context's visible ranking at a time.
 
 #### Scenario: New top entry
 
 - **WHEN** a completed experiment outranks the current first entry
-- **THEN** the leaderboard reflects the new order without a page reload
+- **THEN** the leaderboard eventually reflects the new order without a page reload, and reports stale while projection has not reached the experiment's source revision
 
 #### Scenario: Concurrent updates to one context
 
 - **GIVEN** a context has eligible completed experiments
 - **WHEN** two ranking updates for that context overlap
-- **THEN** both updates succeed and the leaderboard contains each eligible experiment once in rank order
+- **THEN** both updates succeed and the leaderboard contains each eligible experiment once in rank order after projection catches up
+
+#### Scenario: Lost hint during projector outage
+
+- **GIVEN** an experiment has committed but its context projection is unavailable
+- **WHEN** a client refetches the rank after a dropped or repeated update hint
+- **THEN** it sees source revision greater than projected revision with stale true; the experiment remains separately readable
 
 ### Requirement: Entry traceability
 
@@ -151,3 +154,14 @@ During shadow evaluation, an independently rebuilt context ranking SHALL be comp
 - **GIVEN** stored eligible and ineligible experiments with score ties
 - **WHEN** the shadow ranking catches up to the source revision
 - **THEN** its eligible rows and ordering match the current ranking, and the shadow read reports stale false
+
+### Requirement: Revision-checked ranking recovery
+
+A projector-owned context SHALL advance its visible rank and projected revision atomically from committed eligible experiments using the existing score, null exclusions and tie order. Duplicate, older or out-of-order result notifications SHALL NOT reduce the projected revision. Recovery SHALL rebuild missing revisions without re-running experiments.
+
+#### Scenario: Duplicate and gap
+
+- **GIVEN** two committed results for one context whose notifications arrive out of order and one is repeated
+- **WHEN** projection and reconciliation complete
+- **THEN** each eligible experiment appears once, the existing tie ordering holds, and projected revision equals source revision
+
