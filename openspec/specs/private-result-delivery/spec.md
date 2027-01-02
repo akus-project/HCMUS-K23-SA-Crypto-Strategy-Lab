@@ -1,7 +1,7 @@
 # private-result-delivery Specification
 
 ## Purpose
-TBD - created by archiving change v28-private-result-delivery. Update Purpose after archive.
+Keeps derived ranking and live research hints private for each researcher while preserving shared market notifications and committed result authority.
 ## Requirements
 ### Requirement: Private projection and lineage
 

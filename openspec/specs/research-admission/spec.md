@@ -1,7 +1,7 @@
 # research-admission Specification
 
 ## Purpose
-TBD - created by archiving change v28-bound-research-admission. Update Purpose after archive.
+Ensures repeated researcher commands cannot duplicate accepted search work and one researcher cannot indefinitely exhaust shared finite capacity.
 ## Requirements
 ### Requirement: Durable owner-scoped search acceptance
 
