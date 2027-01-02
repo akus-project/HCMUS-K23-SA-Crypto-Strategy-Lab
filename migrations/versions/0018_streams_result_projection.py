@@ -58,8 +58,7 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["event_id"], ["result_outbox.event_id"], ondelete="RESTRICT"),
     )
     op.execute(
-        "GRANT SELECT, INSERT, UPDATE ON result_outbox_quarantine "
-        "TO lab_projector, lab_api, lab_fixture"
+        "GRANT SELECT, INSERT, UPDATE ON result_outbox_quarantine TO lab_projector, lab_fixture"
     )
 
 

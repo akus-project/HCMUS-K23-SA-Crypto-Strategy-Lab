@@ -261,7 +261,7 @@ def test_service_privileges_roll_back_and_restore_on_disposable_database() -> No
         _run_alembic(migrator_url, "upgrade", "head")
         with psycopg.connect(migrator_url) as connection:
             assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-                "0017_service_privileges",
+                "0018_streams_result_projection",
             )
             assert connection.execute(
                 "SELECT has_table_privilege('lab_app', 'strategy_definitions', 'SELECT')"
@@ -286,7 +286,7 @@ def test_service_privileges_roll_back_and_restore_on_disposable_database() -> No
         _run_alembic(migrator_url, "upgrade", "head")
         with psycopg.connect(migrator_url) as connection:
             assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-                "0017_service_privileges",
+                "0018_streams_result_projection",
             )
             assert connection.execute(
                 "SELECT has_table_privilege('lab_app', 'strategy_definitions', 'SELECT')"
