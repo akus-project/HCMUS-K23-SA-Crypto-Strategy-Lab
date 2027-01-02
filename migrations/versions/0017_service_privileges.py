@@ -113,13 +113,9 @@ def _role_exists(role: str) -> bool:
 
 
 def _fixture_privileges() -> dict[str, str]:
-    privileges: dict[str, set[str]] = {"alembic_version": {"SELECT"}}
-    for tables in WORKLOAD_TABLE_PRIVILEGES.values():
-        for table, granted in tables.items():
-            privileges.setdefault(table, set()).update(
-                part.strip() for part in granted.split(",")
-            )
-    return {table: ", ".join(sorted(parts)) for table, parts in sorted(privileges.items())}
+    # Disposable integration fixture: legacy application DML only, never DDL,
+    # immutable-table mutation or attribution-audit access.
+    return LEGACY_TABLE_PRIVILEGES
 
 
 def _grant_tables(role: str, tables: dict[str, str]) -> None:

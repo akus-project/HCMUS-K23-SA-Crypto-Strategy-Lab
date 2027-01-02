@@ -104,11 +104,40 @@ def _replace_password(url: str, password: str) -> str:
 
 
 def _fixture_privileges() -> dict[str, set[str]]:
-    combined: dict[str, set[str]] = {"alembic_version": {"SELECT"}}
-    for tables in TABLE_PRIVILEGES.values():
-        for table, privileges in tables.items():
-            combined.setdefault(table, set()).update(privileges)
-    return combined
+    return {
+        "alembic_version": {"SELECT"},
+        "strategy_definitions": {"SELECT", "INSERT"},
+        "candles": {"SELECT", "INSERT", "UPDATE"},
+        "experiments": {"SELECT", "INSERT"},
+        "trades": {"SELECT", "INSERT"},
+        "leaderboard_entries": {"SELECT", "INSERT", "DELETE"},
+        "search_runs": {"SELECT", "INSERT", "UPDATE"},
+        "jobs": {"SELECT", "INSERT", "UPDATE"},
+        "queue_dispatch_state": {"SELECT", "UPDATE"},
+        "trace_jobs": {"SELECT", "INSERT", "UPDATE"},
+        "trace_artifacts": {"SELECT", "INSERT"},
+        "trace_candle_pages": {"SELECT", "INSERT"},
+        "trace_point_pages": {"SELECT", "INSERT"},
+        "trace_staging_pages": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+        "trace_storage_budget": {"SELECT", "UPDATE"},
+        "news_items": {"SELECT", "INSERT"},
+        "sentiment_results": {"SELECT", "INSERT"},
+        "sentiment_snapshots": {"SELECT", "INSERT"},
+        "context_revisions": {"SELECT", "INSERT", "UPDATE"},
+        "result_outbox": {"SELECT", "INSERT"},
+        "shadow_leaderboard_entries": {"SELECT", "INSERT", "DELETE"},
+        "ws_tickets": {"SELECT", "INSERT", "UPDATE", "DELETE"},
+        "admission_receipts": {"SELECT", "INSERT", "UPDATE"},
+        "admission_rate_events": {"SELECT", "INSERT", "DELETE"},
+        "owner_dispatch_state": {"SELECT", "INSERT", "UPDATE"},
+        "classification_jobs": {"SELECT", "INSERT", "UPDATE"},
+    }
+
+
+def _expect_denied(connection: psycopg.Connection[object], statement: str) -> None:
+    with pytest.raises(InsufficientPrivilege):
+        connection.execute(statement)
+    connection.rollback()
 
 
 def _assert_role_matrix(url: str) -> None:
@@ -141,7 +170,7 @@ def _assert_role_matrix(url: str) -> None:
                     "SELECT has_table_privilege(current_user, %s, %s)",
                     (table, privilege),
                 ).fetchone()
-                assert allowed == (privilege in expected.get(table, set())), (
+                assert allowed == (privilege in expected.get(table, set()),), (
                     role,
                     table,
                     privilege,
@@ -170,43 +199,31 @@ def test_workload_roles_deny_cross_role_access_and_allow_legitimate_reads() -> N
         assert connection.execute("SELECT count(*) FROM context_revisions").fetchone()
         assert connection.execute("SELECT count(*) FROM result_outbox").fetchone()
         assert connection.execute("SELECT count(*) FROM experiments").fetchone()
-        with pytest.raises(InsufficientPrivilege):
-            connection.execute("SELECT count(*) FROM strategy_definitions")
-        with pytest.raises(InsufficientPrivilege):
-            connection.execute("SELECT count(*) FROM news_items")
-        with pytest.raises(InsufficientPrivilege):
-            connection.execute("CREATE TABLE public.projector_probe (id integer)")
+        _expect_denied(connection, "SELECT count(*) FROM strategy_definitions")
+        _expect_denied(connection, "SELECT count(*) FROM news_items")
+        _expect_denied(connection, "CREATE TABLE public.projector_probe (id integer)")
 
     with psycopg.connect(_role_url("lab_model"), connect_timeout=2) as connection:
         assert connection.execute("SELECT count(*) FROM news_items").fetchone()
         assert connection.execute("SELECT count(*) FROM classification_jobs").fetchone()
-        with pytest.raises(InsufficientPrivilege):
-            connection.execute("SELECT count(*) FROM experiments")
-        with pytest.raises(InsufficientPrivilege):
-            connection.execute("SELECT count(*) FROM search_runs")
-        with pytest.raises(InsufficientPrivilege):
-            connection.execute("DELETE FROM classification_jobs")
+        _expect_denied(connection, "SELECT count(*) FROM experiments")
+        _expect_denied(connection, "SELECT count(*) FROM search_runs")
+        _expect_denied(connection, "DELETE FROM classification_jobs")
 
     with psycopg.connect(_role_url("lab_search"), connect_timeout=2) as connection:
         assert connection.execute("SELECT count(*) FROM jobs").fetchone()
         assert connection.execute("SELECT count(*) FROM trace_jobs").fetchone()
-        with pytest.raises(InsufficientPrivilege):
-            connection.execute("SELECT count(*) FROM admission_receipts")
-        with pytest.raises(InsufficientPrivilege):
-            connection.execute("SELECT count(*) FROM classification_jobs")
-        with pytest.raises(InsufficientPrivilege):
-            connection.execute("UPDATE strategy_definitions SET owner_id = owner_id")
+        _expect_denied(connection, "SELECT count(*) FROM admission_receipts")
+        _expect_denied(connection, "SELECT count(*) FROM classification_jobs")
+        _expect_denied(connection, "UPDATE strategy_definitions SET owner_id = owner_id")
 
     with psycopg.connect(_role_url("lab_api"), connect_timeout=2) as connection:
         assert connection.execute("SELECT count(*) FROM strategy_definitions").fetchone()
         assert connection.execute("SELECT count(*) FROM news_items").fetchone()
         assert connection.execute("SELECT count(*) FROM classification_jobs").fetchone()
-        with pytest.raises(InsufficientPrivilege):
-            connection.execute("UPDATE strategy_definitions SET owner_id = owner_id")
-        with pytest.raises(InsufficientPrivilege):
-            connection.execute("SELECT count(*) FROM research_attribution_audit")
-        with pytest.raises(InsufficientPrivilege):
-            connection.execute("CREATE TABLE public.api_probe (id integer)")
+        _expect_denied(connection, "UPDATE strategy_definitions SET owner_id = owner_id")
+        _expect_denied(connection, "SELECT count(*) FROM research_attribution_audit")
+        _expect_denied(connection, "CREATE TABLE public.api_probe (id integer)")
 
 
 def _run_alembic(database_url: str, *arguments: str) -> None:
@@ -255,8 +272,8 @@ def test_service_privileges_roll_back_and_restore_on_disposable_database() -> No
             ).fetchone() == (False,)
         with psycopg.connect(_replace_database(_role_url("lab_projector"), name)) as connection:
             assert connection.execute("SELECT count(*) FROM context_revisions").fetchone()
-            with pytest.raises(InsufficientPrivilege):
-                connection.execute("SELECT count(*) FROM strategy_definitions")
+            connection.rollback()
+            _expect_denied(connection, "SELECT count(*) FROM strategy_definitions")
 
         _run_alembic(migrator_url, "downgrade", "0016_classification_jobs")
         with psycopg.connect(migrator_url) as connection:
@@ -323,8 +340,8 @@ def test_revoked_workload_credential_fails_after_rotation_without_affecting_othe
             rotated_url = _replace_password(projector_url, new_password)
             with psycopg.connect(rotated_url, connect_timeout=2) as connection:
                 assert connection.execute("SELECT count(*) FROM context_revisions").fetchone()
-                with pytest.raises(InsufficientPrivilege):
-                    connection.execute("SELECT count(*) FROM strategy_definitions")
+                connection.rollback()
+                _expect_denied(connection, "SELECT count(*) FROM strategy_definitions")
             with psycopg.connect(api_url, connect_timeout=2) as connection:
                 assert connection.execute("SELECT 1").fetchone() == (1,)
         finally:

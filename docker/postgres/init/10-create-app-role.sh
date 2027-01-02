@@ -64,6 +64,7 @@ REVOKE ALL PRIVILEGES ON DATABASE :"db_name" FROM PUBLIC, lab_app;
 
 GRANT CONNECT ON DATABASE :"db_name" TO
   lab_migrator, lab_api, lab_search, lab_projector, lab_model;
+GRANT TEMP ON DATABASE :"db_name" TO lab_migrator;
 ALTER SCHEMA public OWNER TO lab_migrator;
 GRANT CREATE, USAGE ON SCHEMA public TO lab_migrator;
 GRANT USAGE ON SCHEMA public TO lab_api, lab_search, lab_projector, lab_model;
@@ -78,7 +79,7 @@ SELECT format('CREATE ROLE lab_fixture LOGIN PASSWORD %L', :'fixture_password')
 WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'lab_fixture')
 \gexec
 ALTER ROLE lab_fixture LOGIN PASSWORD :'fixture_password';
-GRANT CONNECT ON DATABASE :"db_name" TO lab_fixture;
+GRANT CONNECT, TEMP ON DATABASE :"db_name" TO lab_fixture;
 GRANT USAGE ON SCHEMA public TO lab_fixture;
 SQL
 fi
