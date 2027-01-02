@@ -106,8 +106,8 @@ resources were used.
 - `make lint` (Ruff check/format, Import Linter and web build/lint checks), `make typecheck`,
   `make spec`, `make docs` and `make security`: all passed (`11 specs`, `18 changes`, `224`
   Markdown files, Trivy zero findings). Docker images for `api`, `worker`, `migrate`, `web`,
-  `validator` and `synthetic-issuer` built successfully; these local results do not replace the
-  seven exact-head `Analyze Code` jobs.
+  `validator`, `synthetic-issuer`, `sentiment` and `model-worker` built successfully; these local
+  results do not replace the seven exact-head `Analyze Code` jobs.
 
 ## Rollback and restore
 
