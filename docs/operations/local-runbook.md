@@ -6,6 +6,10 @@ For the Azure deployment workflow, see [Azure deployment](azure-deployment.md).
 
 For the temporary VM dev deployment on the InstaBox k3s cluster, see [VM dev deployment](vm-dev-deployment.md).
 
+## Multi-user security gate
+
+Public multi-user ingress remains disabled. The [multi-user security verification report](multi-user-security-verification.md) records the negative-path matrix, omitted workload-role/TLS trials, and the fail-closed gate decision until #103, exact-head CI, an independent negative-path review, and #48 are evidenced. The loopback trusted demo remains separate.
+
 ## Start and inspect
 
 From Ubuntu/WSL at the repository root:

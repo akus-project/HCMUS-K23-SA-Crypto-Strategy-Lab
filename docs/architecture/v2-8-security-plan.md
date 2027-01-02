@@ -35,6 +35,10 @@ This inventory identifies **interfaces**, not a claim every row has an ownership
 - [#82](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/82) and optional [#83](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/83): architecture workload evidence and as-of sentiment stay with their owners; no V2.8 task duplicates those experiments or strategy semantics.
 - [#64](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/64) is closed with second-operator full-defense rehearsal task **3.2 unchecked**. #104's independent *security negative-path review* cannot satisfy that rehearsal; report both truthfully.
 
+## Verification evidence
+
+The [multi-user security verification report](../operations/multi-user-security-verification.md) records the current fail-closed #104 decision, local denied-path matrix, and omitted #103/#48 gates. It does not change the unchecked planning checklists or authorize a public endpoint.
+
 ## Approval and verification rules
 
 Specs state target externally observable behavior; designs describe future implementation options. The six `.openspec.yaml` issue IDs, six `tasks.md` files and issue `## Implementation Checklist` entries must agree exactly; all remain unchecked until their own behavior and exact-head named Actions checks pass. Before any code: approve identity/vendor/redirect policy, schema and API changes, concrete measured quotas/receipt policy, network grants and secret delivery, and V2.8 UI mockup/tokens in `docs/design/approvals.md` where UI is affected. For a later release: run fail-before/pass-after two-owner/service-role and fault matrix, migration hash/parity and rollback, independent reviewer, all seven Analyze Code jobs on one SHA, plus #48's separate live evidence. A missing item fails closed; preserve loopback-only trusted demo.

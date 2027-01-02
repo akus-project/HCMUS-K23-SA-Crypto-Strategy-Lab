@@ -88,6 +88,35 @@ async def test_request_id_is_echoed_safely_and_logged(
 
 
 @pytest.mark.asyncio
+async def test_rejected_authentication_log_omits_bearer_and_ticket_query(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    bearer = "synthetic-secret-access-token"
+    ticket = "synthetic-secret-ws-ticket"
+    transport = httpx.ASGITransport(app=app)
+    with caplog.at_level(logging.INFO, logger="lab.api.request"):
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            response = await client.get(
+                f"/api/experiments?ticket={ticket}",
+                headers={"Authorization": f"Bearer {bearer}"},
+            )
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "invalid access token"}
+    events = [
+        json.loads(JsonLogFormatter().format(record))
+        for record in caplog.records
+        if record.name == "lab.api.request"
+    ]
+    assert events
+    rendered = json.dumps(events)
+    assert bearer not in rendered
+    assert ticket not in rendered
+    assert events[-1]["status_code"] == 401
+    assert events[-1]["path"] in {"/api/experiments", "unmatched"}
+
+
+@pytest.mark.asyncio
 async def test_liveness_remains_available_when_database_is_unavailable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

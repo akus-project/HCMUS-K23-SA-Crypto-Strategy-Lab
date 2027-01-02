@@ -22,8 +22,9 @@ from lab.backtest.experiments import (
 from lab.market.history import select_complete_range
 from lab.market.models import Candle
 from lab.market.scope import TIMEFRAME_MINUTES, validate_market_request
+from lab.news.strategy import strategy_uses_sentiment
 from lab.strategy.definitions import StrategyDefinition, thaw
-from lab.strategy.domain import Signal, Strategy, StrategyContext
+from lab.strategy.domain import SentimentInput, Signal, Strategy, StrategyContext
 from lab.strategy.registry import StrategyRegistry
 from lab.strategy.resolution import DefinitionReader, StrategyDefinitionResolver
 
@@ -40,6 +41,9 @@ _DECLARED_INDICATORS_COMPATIBLE_FINGERPRINT = (
 )
 _OWNER_PERSISTENCE_COMPATIBLE_FINGERPRINT = (
     "dd32b83bf2405bb4a21dc3bb8f99fd1e6f4fa7b08ede6ace66155b88e8398218"
+)
+_ASOF_SENTIMENT_COMPATIBLE_FINGERPRINT = (
+    "83943679bf1fdb65f65a8a4f221c6152b23b8202c086feac7863fa532f489ac1"
 )
 _REPLAY_COMPATIBLE_FILES = (
     "backtest/engine.py",
@@ -62,6 +66,7 @@ class TraceUnavailableReason(StrEnum):
     INCOMPLETE_HISTORY = "incomplete_history"
     ENGINE_PROVENANCE_MISMATCH = "engine_provenance_mismatch"
     STRATEGY_IDENTITY_MISMATCH = "strategy_identity_mismatch"
+    SENTIMENT_PROVENANCE_MISMATCH = "sentiment_provenance_mismatch"
     TRACE_ARTIFACT_TOO_LARGE = "trace_artifact_too_large"
 
 
@@ -137,6 +142,7 @@ def _verify_engine_provenance(inputs: ExperimentInput) -> None:
             _PREFIX_VIEW_COMPATIBLE_FINGERPRINT,
             _DECLARED_INDICATORS_COMPATIBLE_FINGERPRINT,
             _OWNER_PERSISTENCE_COMPATIBLE_FINGERPRINT,
+            _ASOF_SENTIMENT_COMPATIBLE_FINGERPRINT,
         )
     except OSError:
         compatible = False
@@ -200,6 +206,38 @@ async def _resolve_strategy(
         raise TraceUnavailable(TraceUnavailableReason.STRATEGY_IDENTITY_MISMATCH) from error
 
 
+def _recorded_sentiment_source(
+    provenance: Mapping[str, object] | None,
+) -> Callable[[datetime], SentimentInput]:
+    if provenance is None:
+        raise TraceUnavailable(TraceUnavailableReason.SENTIMENT_PROVENANCE_MISMATCH)
+    sentiment = provenance.get("sentiment")
+    if not isinstance(sentiment, Mapping):
+        raise TraceUnavailable(TraceUnavailableReason.SENTIMENT_PROVENANCE_MISMATCH)
+    decisions = sentiment.get("decisions")
+    if not isinstance(decisions, (list, tuple)):
+        raise TraceUnavailable(TraceUnavailableReason.SENTIMENT_PROVENANCE_MISMATCH)
+    recorded: dict[str, SentimentInput] = {}
+    try:
+        for item in decisions:
+            if not isinstance(item, Mapping):
+                raise ValueError("sentiment decision must be an object")
+            decision = SentimentInput.from_dict(item)
+            if not decision.as_of_time:
+                raise ValueError("sentiment decision requires as_of_time")
+            recorded[decision.as_of_time] = decision
+    except (TypeError, ValueError) as error:
+        raise TraceUnavailable(TraceUnavailableReason.SENTIMENT_PROVENANCE_MISMATCH) from error
+
+    def resolve(as_of_time: datetime) -> SentimentInput:
+        key = as_of_time.astimezone(UTC).isoformat()
+        if key not in recorded:
+            raise TraceUnavailable(TraceUnavailableReason.SENTIMENT_PROVENANCE_MISMATCH)
+        return recorded[key]
+
+    return resolve
+
+
 async def trace_experiment(
     inputs: ExperimentInput,
     candles: Sequence[Candle],
@@ -214,6 +252,9 @@ async def trace_experiment(
     if on_phase is not None:
         on_phase("database")
     strategy = await _resolve_strategy(inputs, definitions, registry)
+    sentiment_source = None
+    if strategy_uses_sentiment(strategy):
+        sentiment_source = _recorded_sentiment_source(inputs.provenance)
     points: list[TracePoint] = []
     interval = timedelta(minutes=TIMEFRAME_MINUTES[inputs.timeframe])
 
@@ -243,7 +284,10 @@ async def trace_experiment(
             fees_bps=inputs.fees_bps,
             slippage_bps=inputs.slippage_bps,
             on_signal=observer,
+            sentiment_source=sentiment_source,
         )
+    except TraceUnavailable:
+        raise
     except (KeyError, ValueError) as error:
         raise TraceUnavailable(TraceUnavailableReason.INCOMPLETE_HISTORY) from error
 
