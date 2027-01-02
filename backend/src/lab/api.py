@@ -45,9 +45,11 @@ from lab.config import (
     database_url,
     identity_mode,
     oidc_settings,
+    public_multi_user_requested,
     search_candidate_window,
     sentiment_search_approval,
 )
+from lab.deployment_policy import evaluate_deployment_policy, normalize_origin
 from lab.identity import IdentityRejected, OIDCVerifier
 from lab.leaderboard.persistence import LEADERBOARD_UPDATED_CHANNEL, LeaderboardRepository
 from lab.leaderboard.ranking import SortMetric
@@ -126,6 +128,13 @@ async def _listen_for_leaderboard_updates() -> None:
 
 @asynccontextmanager
 async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    if public_multi_user_requested():
+        decision = evaluate_deployment_policy(expected_role="api")
+        if not decision.public_multi_user_allowed:
+            raise ConfigurationError(
+                "public multi-user deployment gate denied: "
+                + ", ".join(decision.denied_reasons)
+            )
     mode = identity_mode()
     if mode == "trusted-demo" and (
         not getattr(_app.state, "trusted_demo_launcher", False) or os.environ.get("LAB_DEPLOYED")
@@ -162,8 +171,29 @@ strategy_registry = create_default_registry()
 register_sentiment_strategy(strategy_registry)
 
 
+def _encrypted_transport(connection: HTTPConnection) -> bool:
+    if connection.url.scheme in {"https", "wss"}:
+        return True
+    forwarded = connection.headers.get("x-forwarded-proto", "")
+    return forwarded.split(",")[0].strip().lower() == "https"
+
+
+def _origin_allowed(connection: HTTPConnection, approved_origins: tuple[str, ...]) -> bool:
+    origin = connection.headers.get("origin")
+    if origin is None:
+        return True
+    normalized = normalize_origin(origin)
+    return normalized is not None and normalized in approved_origins
+
+
 def _valid_ws_origin(socket: WebSocket) -> bool:
     origin = socket.headers.get("origin")
+    if public_multi_user_requested():
+        decision = evaluate_deployment_policy(expected_role="api")
+        if not decision.public_multi_user_allowed or not origin:
+            return False
+        normalized = normalize_origin(origin)
+        return normalized is not None and normalized in decision.approved_origins
     if not origin:
         return True
     try:
@@ -203,6 +233,14 @@ async def live_candles(socket: WebSocket) -> None:
     if any(param in socket.query_params for param in ("ticket", "token", "access_token")):
         await socket.close(code=1008, reason="Credentials must not be passed in URL")
         return
+    if public_multi_user_requested():
+        decision = evaluate_deployment_policy(expected_role="api")
+        if not decision.public_multi_user_allowed:
+            await socket.close(code=1011, reason="Public deployment gate denied")
+            return
+        if not _encrypted_transport(socket):
+            await socket.close(code=1008, reason="TLS required")
+            return
     if not _valid_ws_origin(socket):
         await socket.close(code=1008, reason="Invalid WebSocket origin")
         return
@@ -1213,7 +1251,25 @@ async def request_logging(request: Request, call_next: RequestResponseEndpoint) 
     with correlation_context(request_id=request_id):
         try:
             response: Response
-            if request.url.path.startswith("/api/"):
+            public_denied: Response | None = None
+            if public_multi_user_requested():
+                decision = evaluate_deployment_policy(expected_role="api")
+                if not decision.public_multi_user_allowed:
+                    public_denied = JSONResponse(
+                        status_code=503,
+                        content={"detail": "public multi-user deployment gate denied"},
+                    )
+                elif not _encrypted_transport(request):
+                    public_denied = JSONResponse(
+                        status_code=403, content={"detail": "TLS required"}
+                    )
+                elif not _origin_allowed(request, decision.approved_origins):
+                    public_denied = JSONResponse(
+                        status_code=403, content={"detail": "origin not approved"}
+                    )
+            if public_denied is not None:
+                response = public_denied
+            elif request.url.path.startswith("/api/"):
                 try:
                     mode = identity_mode()
                     if mode == "oidc":
@@ -1299,6 +1355,10 @@ async def health() -> dict[str, str]:
 @app.get("/readyz", include_in_schema=False, response_model=None)
 async def readiness() -> dict[str, str] | JSONResponse:
     """Report ready only when PostgreSQL answers a connection and query."""
+    if public_multi_user_requested() and not evaluate_deployment_policy(
+        expected_role="api"
+    ).public_multi_user_allowed:
+        return JSONResponse(status_code=503, content={"status": "not_ready"})
     try:
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:
             await connection.execute("SELECT 1")
