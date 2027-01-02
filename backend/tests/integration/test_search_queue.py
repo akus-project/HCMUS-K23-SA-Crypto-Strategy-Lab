@@ -1496,7 +1496,12 @@ async def test_parallel_worker_process_crash_recovers_expired_lease_without_dupl
     ]
     first: asyncio.subprocess.Process | None = None
     replacement: asyncio.subprocess.Process | None = None
-    environment = {**os.environ, "NEWS_COLLECTOR_ENABLED": "0"}
+    environment = {
+        **os.environ,
+        "DATABASE_URL": os.environ.get("SEARCH_DATABASE_URL", os.environ["DATABASE_URL"]),
+        "LAB_WORKLOAD_ROLE": "search",
+        "NEWS_COLLECTOR_ENABLED": "0",
+    }
     first_log = tmp_path / "first-worker.log"
     replacement_log = tmp_path / "replacement-worker.log"
     try:

@@ -110,7 +110,7 @@ def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
         "owner_dispatch_state",
         "classification_jobs",
     }
-    assert applied_revisions == [("0016_classification_jobs",)]
+    assert applied_revisions == [("0017_service_privileges",)]
     assert is_superuser is False
     assert can_create_public_objects is False
     assert table_owner == "lab_migrator"
@@ -156,7 +156,7 @@ def test_populated_ownership_downgrade_preserves_lineage_and_payloads() -> None:
             ).fetchone()
             revision = connection.execute("SELECT version_num FROM alembic_version").fetchone()
         assert before == after
-        assert revision == ("0016_classification_jobs",)
+        assert revision == ("0017_service_privileges",)
     finally:
         with psycopg.connect(os.environ["MIGRATION_DATABASE_URL"]) as connection:
             connection.execute("DELETE FROM search_runs WHERE id = %s", (run_id,))

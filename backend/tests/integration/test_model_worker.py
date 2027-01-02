@@ -432,12 +432,18 @@ async def test_killed_model_process_reclaims_while_provider_outage_charts_and_re
             await connection.commit()
 
         script = str(Path(__file__).with_name("model_worker_fixture.py"))
+        model_environment = {
+            **os.environ,
+            "DATABASE_URL": os.environ.get("MODEL_DATABASE_URL", DATABASE_URL),
+            "LAB_WORKLOAD_ROLE": "model",
+        }
         blocking = await asyncio.create_subprocess_exec(
             sys.executable,
             script,
             model_version,
             "blocking",
             str(marker),
+            env=model_environment,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
@@ -610,6 +616,7 @@ async def test_killed_model_process_reclaims_while_provider_outage_charts_and_re
                 script,
                 model_version,
                 "healthy",
+                env=model_environment,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )

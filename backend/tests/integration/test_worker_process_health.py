@@ -22,6 +22,15 @@ from lab.worker_health import probe_worker_health
 APPLICATION_NAME = "worker-health-regression"
 
 
+def worker_environment(**extra: str) -> dict[str, str]:
+    return {
+        **os.environ,
+        "DATABASE_URL": os.environ.get("SEARCH_DATABASE_URL", os.environ["DATABASE_URL"]),
+        "LAB_WORKLOAD_ROLE": "search",
+        **extra,
+    }
+
+
 def wait_for_probe(expected: bool, *, timeout: float = 20) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -33,8 +42,7 @@ def wait_for_probe(expected: bool, *, timeout: float = 20) -> None:
 
 @pytest.fixture
 def worker_process(tmp_path: Path) -> Iterator[subprocess.Popen[str]]:
-    environment = os.environ.copy()
-    environment["PGAPPNAME"] = APPLICATION_NAME
+    environment = worker_environment(PGAPPNAME=APPLICATION_NAME)
     log_path = tmp_path / "worker.log"
     with log_path.open("w") as log:
         process = subprocess.Popen(
@@ -121,7 +129,9 @@ def test_stalled_dispatch_is_not_ready_while_worker_remains_live(
 def test_worker_database_connection_loss_cannot_report_ready(
     worker_process: subprocess.Popen[str],
 ) -> None:
-    with psycopg.connect(os.environ["DATABASE_URL"]) as connection:
+    with psycopg.connect(
+        os.environ.get("SEARCH_DATABASE_URL", os.environ["DATABASE_URL"])
+    ) as connection:
         rows = connection.execute(
             "SELECT pg_terminate_backend(pid) FROM pg_stat_activity "
             "WHERE application_name = %s AND pid <> pg_backend_pid()",
@@ -152,7 +162,7 @@ def test_worker_restart_after_crash_recovers_its_probe(
     with (tmp_path / "restarted-worker.log").open("w") as log:
         restarted = subprocess.Popen(
             [sys.executable, "-m", "lab.worker"],
-            env=os.environ.copy(),
+            env=worker_environment(),
             stdout=log,
             stderr=subprocess.STDOUT,
             text=True,
@@ -181,8 +191,7 @@ async def test_shutdown_cancels_blocked_queue_claim_before_it_starts_a_job(
 
     process: subprocess.Popen[str] | None = None
     try:
-        environment = os.environ.copy()
-        environment["PGAPPNAME"] = application_name
+        environment = worker_environment(PGAPPNAME=application_name)
         with psycopg.connect(os.environ["MIGRATION_DATABASE_URL"]) as blocker:
             blocker.execute("SELECT id FROM queue_dispatch_state WHERE id = 1 FOR UPDATE")
             with log_path.open("w") as log:

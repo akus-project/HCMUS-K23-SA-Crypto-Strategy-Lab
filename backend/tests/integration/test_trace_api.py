@@ -980,6 +980,13 @@ async def test_trace_child_database_stall_fails_readiness_while_liveness_stays_u
                     sys.executable,
                     "-m",
                     "lab.worker",
+                    env={
+                        **os.environ,
+                        "DATABASE_URL": os.environ.get(
+                            "SEARCH_DATABASE_URL", os.environ["DATABASE_URL"]
+                        ),
+                        "LAB_WORKLOAD_ROLE": "search",
+                    },
                     stdout=worker_log,
                     stderr=asyncio.subprocess.STDOUT,
                 )
@@ -1034,6 +1041,11 @@ async def test_worker_publishes_complete_immutable_trace_pages() -> None:
         sys.executable,
         "-m",
         "lab.worker",
+        env={
+            **os.environ,
+            "DATABASE_URL": os.environ.get("SEARCH_DATABASE_URL", os.environ["DATABASE_URL"]),
+            "LAB_WORKLOAD_ROLE": "search",
+        },
     )
     try:
         transport = httpx.ASGITransport(app=app)

@@ -216,3 +216,20 @@ async def test_trusted_demo_denies_nonlocal_or_proxy_exposure(
     ) as client:
         response = await client.get("/api/strategies", headers=headers)
     assert response.status_code == expected
+
+
+@pytest.mark.asyncio
+async def test_local_loopback_demo_remains_usable_without_public_gate_controls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("LAB_AUTH_MODE", "trusted-demo")
+    monkeypatch.delenv("LAB_DEPLOYED", raising=False)
+    monkeypatch.delenv("LAB_PUBLIC_MULTI_USER", raising=False)
+    monkeypatch.setattr(api.app.state, "trusted_demo_launcher", True, raising=False)
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=api.app, client=("127.0.0.1", 1234)),
+        base_url="http://127.0.0.1",
+    ) as client:
+        response = await client.get("/api/strategies")
+    assert response.status_code == 200
+    assert response.json()["strategies"]

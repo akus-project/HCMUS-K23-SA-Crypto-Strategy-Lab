@@ -7,8 +7,10 @@ loop. Stored pending articles are consumed by a separately restartable process r
 under issue #63 ([sentiment runtime](sentiment-runtime.md)).
 
 No new dependency, model asset, public HTTP route, or UI change is introduced. The additive
-`0016_classification_jobs` migration stores leased classification jobs and grants only
-`SELECT, INSERT, UPDATE` on `classification_jobs` to `lab_app`.
+`0016_classification_jobs` migration stores leased classification jobs. After
+`0017_service_privileges`, the optional model workload uses the scoped `lab_model` role instead of
+the removed shared `lab_app` runtime role; the complete role boundary is documented in
+[service isolation](service-isolation.md).
 
 ## Bounded work and storage contract
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from lab.news.sentiment import FINBERT_MODEL_VERSION
 
@@ -28,6 +29,49 @@ class SentimentSearchApproval:
 
 
 DEFAULT_SENTIMENT_SEARCH_MAX_CANDIDATES = 10
+WORKLOAD_ROLES = {
+    "api": "lab_api",
+    "search": "lab_search",
+    "projector": "lab_projector",
+    "model": "lab_model",
+}
+LEGACY_SHARED_ROLE = "lab_app"
+
+
+def environment_flag(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def public_multi_user_requested() -> bool:
+    return environment_flag("LAB_PUBLIC_MULTI_USER")
+
+
+def workload_role() -> str | None:
+    raw = os.environ.get("LAB_WORKLOAD_ROLE", "").strip()
+    if not raw:
+        return None
+    if raw not in WORKLOAD_ROLES:
+        raise ConfigurationError("LAB_WORKLOAD_ROLE must be api, search, projector or model")
+    return raw
+
+
+def secret_value(name: str) -> str | None:
+    """Read one secret from a mounted file or the environment, never logging it."""
+    file_key = f"{name}_FILE"
+    file_path = os.environ.get(file_key, "").strip()
+    if file_path:
+        path = Path(file_path)
+        if not path.is_file():
+            raise ConfigurationError(f"{file_key} is not readable")
+        try:
+            value = path.read_text(encoding="utf-8").strip()
+        except OSError as error:
+            raise ConfigurationError(f"{file_key} is not readable") from error
+        if not value:
+            raise ConfigurationError(f"{file_key} is empty")
+        return value
+    value = os.environ.get(name, "").strip()
+    return value or None
 
 
 def sentiment_search_approval() -> SentimentSearchApproval:
@@ -106,11 +150,20 @@ def search_global_active_evaluations() -> int:
 
 def database_url() -> str:
     """Return the configured database URL without exposing credentials in errors."""
-    value = os.environ.get("DATABASE_URL", "").strip()
+    value = secret_value("DATABASE_URL")
     if not value:
         raise ConfigurationError("DATABASE_URL must be configured")
     if not value.startswith(("postgresql://", "postgresql+psycopg://")):
         raise ConfigurationError("DATABASE_URL must use PostgreSQL")
+    role = workload_role()
+    if public_multi_user_requested() and role is None:
+        raise ConfigurationError(
+            "LAB_WORKLOAD_ROLE must be configured for public multi-user workloads"
+        )
+    if role is not None:
+        username = urlsplit(value).username
+        if username != WORKLOAD_ROLES[role]:
+            raise ConfigurationError("DATABASE_URL must use the configured workload role")
     return value
 
 

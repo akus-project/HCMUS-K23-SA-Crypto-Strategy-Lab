@@ -6,7 +6,7 @@ For the Azure deployment workflow, see [Azure deployment](azure-deployment.md).
 
 ## Multi-user security gate
 
-Public multi-user ingress remains disabled. The [multi-user security verification report](multi-user-security-verification.md) records the negative-path matrix, omitted workload-role/TLS trials, and the fail-closed gate decision until #103, exact-head CI, an independent negative-path review, and #48 are evidenced. The loopback trusted demo remains separate.
+Public multi-user ingress remains disabled. [Service privilege and transport isolation](service-isolation.md) records the #103 workload role matrix, scoped secrets, TLS/origin policy and tests; the [multi-user security verification report](multi-user-security-verification.md) records the earlier negative-path matrix and fail-closed decision until exact-head CI, an independent negative-path review, and #48 live deployment evidence are complete. The loopback trusted demo remains separate.
 
 ## Start and inspect
 
@@ -130,7 +130,15 @@ umask 077
 demo_env=$(mktemp)
 python3 - <<'PY' > "$demo_env"
 import secrets
-for key in ("DB_ADMIN_PASSWORD", "DB_PASSWORD", "DB_MIGRATION_PASSWORD"):
+for key in (
+    "DB_ADMIN_PASSWORD",
+    "DB_API_PASSWORD",
+    "DB_SEARCH_PASSWORD",
+    "DB_PROJECTOR_PASSWORD",
+    "DB_MODEL_PASSWORD",
+    "DB_MIGRATION_PASSWORD",
+    "DB_FIXTURE_PASSWORD",
+):
     print(f"{key}={secrets.token_hex(32)}")
 PY
 compose=(docker compose --env-file "$demo_env")
