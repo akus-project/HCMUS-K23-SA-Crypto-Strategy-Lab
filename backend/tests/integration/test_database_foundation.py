@@ -75,6 +75,12 @@ def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
             "has_table_privilege(current_user, 'result_outbox', 'UPDATE'), "
             "has_table_privilege(current_user, 'shadow_leaderboard_entries', 'DELETE')"
         ).fetchone()
+        classification_grants = connection.execute(
+            "SELECT has_table_privilege(current_user, 'classification_jobs', 'SELECT'), "
+            "has_table_privilege(current_user, 'classification_jobs', 'INSERT'), "
+            "has_table_privilege(current_user, 'classification_jobs', 'UPDATE'), "
+            "has_table_privilege(current_user, 'classification_jobs', 'DELETE')"
+        ).fetchone()
 
     assert {table[0] for table in tables} == {
         "strategy_definitions",
@@ -102,8 +108,9 @@ def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
         "admission_receipts",
         "admission_rate_events",
         "owner_dispatch_state",
+        "classification_jobs",
     }
-    assert applied_revisions == [("0015_bounded_research_admission",)]
+    assert applied_revisions == [("0017_service_privileges",)]
     assert is_superuser is False
     assert can_create_public_objects is False
     assert table_owner == "lab_migrator"
@@ -111,6 +118,7 @@ def test_migrations_are_idempotent_and_create_only_declared_tables() -> None:
     assert news_grants == (True, True, False, False)
     assert sentiment_grants == (True, True, False, True, True, False)
     assert outbox_grants == (True, True, False, True)
+    assert classification_grants == (True, True, True, False)
 
 
 def test_populated_ownership_downgrade_preserves_lineage_and_payloads() -> None:
@@ -148,7 +156,7 @@ def test_populated_ownership_downgrade_preserves_lineage_and_payloads() -> None:
             ).fetchone()
             revision = connection.execute("SELECT version_num FROM alembic_version").fetchone()
         assert before == after
-        assert revision == ("0015_bounded_research_admission",)
+        assert revision == ("0017_service_privileges",)
     finally:
         with psycopg.connect(os.environ["MIGRATION_DATABASE_URL"]) as connection:
             connection.execute("DELETE FROM search_runs WHERE id = %s", (run_id,))

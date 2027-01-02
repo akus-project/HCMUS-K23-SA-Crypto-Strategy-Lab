@@ -28,6 +28,8 @@ class WorkerHealth:
     database_ok: bool = False
     last_database_success: float | None = None
     database_phase_started: float | None = None
+    model_ok: bool = True
+    model_failure_category: str | None = None
 
     def database_succeeded(self) -> None:
         self.database_ok = True
@@ -35,6 +37,14 @@ class WorkerHealth:
 
     def database_failed(self) -> None:
         self.database_ok = False
+
+    def model_succeeded(self) -> None:
+        self.model_ok = True
+        self.model_failure_category = None
+
+    def model_failed(self, category: str) -> None:
+        self.model_ok = False
+        self.model_failure_category = category
 
     def begin_database_phase(self) -> None:
         self.database_phase_started = monotonic()
@@ -49,6 +59,7 @@ class WorkerHealth:
             and not self.draining
             and self.lease_valid
             and self.database_ok
+            and self.model_ok
             and self.last_database_success is not None
             and now - self.last_database_success <= FRESHNESS_SECONDS
             and (

@@ -24,7 +24,7 @@ This inventory identifies **interfaces**, not a claim every row has an ownership
 | 2 | [`v28-scope-research-ownership`](../../openspec/changes/archive/2026-12-29-v28-scope-research-ownership/proposal.md) / [#100](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/100) | @akus176 | P0 | Depends #99. Owner lineage, legacy quarantine and audited attribution, all private research REST reads/writes; no rank cutover, admission or network roles. |
 | 3 | [`v28-bound-research-admission`](../../openspec/changes/v28-bound-research-admission/proposal.md) / [#101](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/101) | @longtoZ | P0 | Depends #100. PG receipt + accepted run/job, quotas and fairness; numbers, receipt TTL/expiry and key validity need measured approval. No broker or projection authority. |
 | 4 | [`v28-private-result-delivery`](../../openspec/changes/v28-private-result-delivery/proposal.md) / [#102](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/102) | @longtoZ | P0 | Depends #99/#100; consumes #101's socket-admission budget, can be designed alongside #101. Owns per-owner visible/shadow ranks, ticketed `/ws` and hints; #80 owns Redis and single-writer cutover. |
-| 5 | [`v28-isolate-service-privileges`](../../openspec/changes/v28-isolate-service-privileges/proposal.md) / [#103](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/103) | @JakeConal | P1 | Depends #100; coordinates #80's broker ACL and #81's model role only if implemented. Owns grants/TLS/private networks/secrets, not #48 deployment. May proceed alongside #101/#102 after owner contract. |
+| 5 | [`v28-isolate-service-privileges`](../../openspec/changes/archive/2027-01-02-v28-isolate-service-privileges/proposal.md) / [#103](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/103) | @JakeConal | P1 | Depends #100; coordinates #80's broker ACL and #81's model role only if implemented. Owns grants/TLS/private networks/secrets, not #48 deployment. May proceed alongside #101/#102 after owner contract. |
 | 6 | [`v28-verify-multi-user-security`](../../openspec/changes/v28-verify-multi-user-security/proposal.md) / [#104](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/104) | @JakeConal | P0 | Depends #99–#103. Exact-head negative matrix, separate independent negative-path reviewer and fail-closed release report; #48 still owns live Azure gate. Green CI alone never enables public ingress. |
 
 ### Cross-team gates, not duplicate tickets
@@ -34,6 +34,10 @@ This inventory identifies **interfaces**, not a claim every row has an ownership
 - [#80](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/80): Redis relay, transport retention, independently recoverable projection and single-writer cutover remain in #80; #102 adds owner identity to PG-only and future transport interfaces and tests against either route.
 - [#82](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/82) and optional [#83](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/83): architecture workload evidence and as-of sentiment stay with their owners; no V2.8 task duplicates those experiments or strategy semantics.
 - [#64](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/64) is closed with second-operator full-defense rehearsal task **3.2 unchecked**. #104's independent *security negative-path review* cannot satisfy that rehearsal; report both truthfully.
+
+## Verification evidence
+
+The [multi-user security verification report](../operations/multi-user-security-verification.md) records the current fail-closed #104 decision, local denied-path matrix, and omitted #103/#48 gates. It does not change the unchecked planning checklists or authorize a public endpoint.
 
 ## Approval and verification rules
 

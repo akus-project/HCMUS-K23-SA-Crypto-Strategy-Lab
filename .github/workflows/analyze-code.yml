@@ -16,8 +16,12 @@ concurrency:
 env:
   # Compose requires these values during config parsing. They are disposable test credentials.
   DB_ADMIN_PASSWORD: ci-disposable-admin-password
-  DB_PASSWORD: ci-disposable-app-password
+  DB_API_PASSWORD: ci-disposable-api-password
+  DB_SEARCH_PASSWORD: ci-disposable-search-password
+  DB_PROJECTOR_PASSWORD: ci-disposable-projector-password
+  DB_MODEL_PASSWORD: ci-disposable-model-password
   DB_MIGRATION_PASSWORD: ci-disposable-migration-password
+  DB_FIXTURE_PASSWORD: ci-disposable-fixture-password
 
 jobs:
   spec:

@@ -12,7 +12,7 @@ TRIVY_CACHE_DIR ?= $(HOME)/.cache/trivy
 setup:
 	@set -eu; \
 	if [ ! -f .env ]; then cp .env.example .env; fi; \
-	for key in DB_ADMIN_PASSWORD DB_PASSWORD DB_MIGRATION_PASSWORD; do \
+	for key in DB_ADMIN_PASSWORD DB_API_PASSWORD DB_SEARCH_PASSWORD DB_PROJECTOR_PASSWORD DB_MODEL_PASSWORD DB_MIGRATION_PASSWORD DB_FIXTURE_PASSWORD; do \
 	  if ! grep -q "^$$key=." .env; then \
 	    secret=$$(python3 -c 'import secrets; print(secrets.token_hex(32))'); \
 	    if grep -q "^$$key=" .env; then \
@@ -72,7 +72,7 @@ integration:
 	@$(COMPOSE) --profile tools run --rm validator /app/.venv/bin/python -m pytest tests/integration -q -p no:cacheprovider
 
 build:
-	@$(COMPOSE) build api worker migrate web
+	@$(COMPOSE) --profile sentiment build api worker migrate web sentiment model-worker
 
 web:
 	@$(COMPOSE) up -d --build --wait --wait-timeout 90 web

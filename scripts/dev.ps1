@@ -11,7 +11,7 @@ $WebDir = Join-Path $RepoRoot "web"
 $VenvActivate = Join-Path $BackendDir ".venv\Scripts\Activate.ps1"
 
 if (-not (Test-Path $EnvFile)) {
-    Write-Error "Missing .env at '$EnvFile'. Copy .env.example to .env and set DB_PASSWORD first."
+    Write-Error "Missing .env at '$EnvFile'. Copy .env.example to .env and run make setup first."
     exit 1
 }
 
@@ -42,7 +42,8 @@ Get-Content '$EnvFile' | ForEach-Object {
         [Environment]::SetEnvironmentVariable(`$matches[1].Trim(), `$matches[2].Trim(), 'Process')
     }
 }
-`$env:DATABASE_URL = "postgresql://lab_app:`$(`$env:DB_PASSWORD)@127.0.0.1:55432/crypto_strategy_lab"
+`$env:DATABASE_URL = "postgresql://lab_api:`$(`$env:DB_API_PASSWORD)@127.0.0.1:55432/crypto_strategy_lab"
+`$env:LAB_WORKLOAD_ROLE = 'api'
 "@
 
 $ApiCommand = @"
@@ -58,6 +59,8 @@ $WorkerCommand = @"
 Set-Location '$BackendDir'
 . '$VenvActivate'
 $LoadEnvSnippet
+`$env:DATABASE_URL = "postgresql://lab_search:`$(`$env:DB_SEARCH_PASSWORD)@127.0.0.1:55432/crypto_strategy_lab"
+`$env:LAB_WORKLOAD_ROLE = 'search'
 `$env:NEWS_COLLECTOR_ENABLED = '1'
 python -m lab.worker
 "@

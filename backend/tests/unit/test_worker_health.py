@@ -30,6 +30,24 @@ def test_worker_readiness_requires_initialization_and_recent_worker_database_evi
     assert not health.ready()
 
 
+def test_model_failure_marks_worker_unready_until_a_successful_attempt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    now = 100.0
+    monkeypatch.setattr("lab.worker_health.monotonic", lambda: now)
+    health = WorkerHealth(initialized=True)
+    health.database_succeeded()
+    assert health.ready()
+    health.model_failed("model_assets_unavailable")
+    assert health.model_failure_category == "model_assets_unavailable"
+    assert not health.ready()
+    health.database_succeeded()
+    assert not health.ready()
+    health.model_succeeded()
+    assert health.model_failure_category is None
+    assert health.ready()
+
+
 def test_worker_busy_cpu_is_not_a_stalled_database_phase(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

@@ -7,8 +7,13 @@ services:
       POSTGRES_DB: crypto_strategy_lab
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?Set DB_ADMIN_PASSWORD in .env}
-      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      DB_API_PASSWORD: ${DB_API_PASSWORD:?Set DB_API_PASSWORD in .env}
+      DB_SEARCH_PASSWORD: ${DB_SEARCH_PASSWORD:?Set DB_SEARCH_PASSWORD in .env}
+      DB_PROJECTOR_PASSWORD: ${DB_PROJECTOR_PASSWORD:?Set DB_PROJECTOR_PASSWORD in .env}
+      DB_MODEL_PASSWORD: ${DB_MODEL_PASSWORD:?Set DB_MODEL_PASSWORD in .env}
       DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?Set DB_MIGRATION_PASSWORD in .env}
+      ENABLE_TEST_FIXTURE_ROLE: "1"
+      DB_FIXTURE_PASSWORD: ${DB_FIXTURE_PASSWORD:?Set DB_FIXTURE_PASSWORD in .env}
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
@@ -38,8 +43,13 @@ services:
       POSTGRES_DB: crypto_strategy_lab
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?Set DB_ADMIN_PASSWORD in .env}
-      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      DB_API_PASSWORD: ${DB_API_PASSWORD:?Set DB_API_PASSWORD in .env}
+      DB_SEARCH_PASSWORD: ${DB_SEARCH_PASSWORD:?Set DB_SEARCH_PASSWORD in .env}
+      DB_PROJECTOR_PASSWORD: ${DB_PROJECTOR_PASSWORD:?Set DB_PROJECTOR_PASSWORD in .env}
+      DB_MODEL_PASSWORD: ${DB_MODEL_PASSWORD:?Set DB_MODEL_PASSWORD in .env}
       DB_MIGRATION_PASSWORD: ${DB_MIGRATION_PASSWORD:?Set DB_MIGRATION_PASSWORD in .env}
+      ENABLE_TEST_FIXTURE_ROLE: "1"
+      DB_FIXTURE_PASSWORD: ${DB_FIXTURE_PASSWORD:?Set DB_FIXTURE_PASSWORD in .env}
       PGHOST: db
     volumes:
       - ./docker/postgres/init/10-create-app-role.sh:/bootstrap/10-create-app-role.sh:ro
@@ -103,7 +113,8 @@ services:
       dockerfile: backend/Dockerfile
       target: runtime
     environment:
-      DATABASE_URL: postgresql://lab_app:${DB_PASSWORD}@db:5432/crypto_strategy_lab
+      DATABASE_URL: postgresql://lab_api:${DB_API_PASSWORD}@db:5432/crypto_strategy_lab
+      LAB_WORKLOAD_ROLE: api
       LAB_AUTH_MODE: oidc
       LAB_OIDC_ISSUER: https://synthetic-issuer:8443
       LAB_OIDC_AUDIENCE: research-api
@@ -145,7 +156,8 @@ services:
       target: runtime
     command: ["python", "-m", "lab.worker"]
     environment:
-      DATABASE_URL: postgresql://lab_app:${DB_PASSWORD}@db:5432/crypto_strategy_lab
+      DATABASE_URL: postgresql://lab_search:${DB_SEARCH_PASSWORD}@db:5432/crypto_strategy_lab
+      LAB_WORKLOAD_ROLE: search
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -171,10 +183,68 @@ services:
       target: runtime
     command: ["python", "-m", "lab.leaderboard.shadow_worker"]
     environment:
-      DATABASE_URL: postgresql://lab_app:${DB_PASSWORD}@db:5432/crypto_strategy_lab
+      DATABASE_URL: postgresql://lab_projector:${DB_PROJECTOR_PASSWORD}@db:5432/crypto_strategy_lab
+      LAB_WORKLOAD_ROLE: projector
     depends_on:
       migrate:
         condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  sentiment:
+    profiles: ["sentiment"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: sentiment
+    environment:
+      DATABASE_URL: postgresql://lab_model:${DB_MODEL_PASSWORD}@db:5432/crypto_strategy_lab
+      LAB_WORKLOAD_ROLE: model
+    volumes:
+      - ${SENTIMENT_MODEL_CACHE:-./.model-cache}:/models:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+
+  model-worker:
+    profiles: ["sentiment"]
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+      target: sentiment
+    command: ["python", "-m", "lab.model_worker"]
+    environment:
+      DATABASE_URL: postgresql://lab_model:${DB_MODEL_PASSWORD}@db:5432/crypto_strategy_lab
+      LAB_WORKLOAD_ROLE: model
+      HF_HOME: /models
+      HF_HUB_OFFLINE: "1"
+    volumes:
+      - ${SENTIMENT_MODEL_CACHE:-./.model-cache}:/models:ro
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-m", "lab.model_worker", "--check"]
+      interval: 10s
+      timeout: 4s
+      retries: 3
+      start_period: 10s
+    mem_limit: 2g
+    cpus: 1.0
     read_only: true
     tmpfs:
       - /tmp
@@ -227,8 +297,13 @@ services:
       target: dev
     working_dir: /workspace/backend
     environment:
-      DATABASE_URL: postgresql://lab_app:${DB_PASSWORD}@db:5432/crypto_strategy_lab
+      DATABASE_URL: postgresql://lab_fixture:${DB_FIXTURE_PASSWORD}@db:5432/crypto_strategy_lab
+      API_DATABASE_URL: postgresql://lab_api:${DB_API_PASSWORD}@db:5432/crypto_strategy_lab
+      SEARCH_DATABASE_URL: postgresql://lab_search:${DB_SEARCH_PASSWORD}@db:5432/crypto_strategy_lab
+      PROJECTOR_DATABASE_URL: postgresql://lab_projector:${DB_PROJECTOR_PASSWORD}@db:5432/crypto_strategy_lab
+      MODEL_DATABASE_URL: postgresql://lab_model:${DB_MODEL_PASSWORD}@db:5432/crypto_strategy_lab
       MIGRATION_DATABASE_URL: postgresql://lab_migrator:${DB_MIGRATION_PASSWORD}@db:5432/crypto_strategy_lab
+      ADMIN_DATABASE_URL: postgresql://postgres:${DB_ADMIN_PASSWORD}@db:5432/postgres
       API_BASE_URL: http://api:8000
       WEB_BASE_URL: http://web:4173
       PYTHONPATH: /workspace:/workspace/backend/src
