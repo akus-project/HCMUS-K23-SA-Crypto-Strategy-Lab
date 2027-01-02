@@ -25,6 +25,9 @@ which syncs that extra and defaults to `python -m lab.news.run_once`; `docker-co
 as the `sentiment` service under the `sentiment` profile, and `make build` builds it alongside the
 other images. The report publishes per-provider `failure_category` values and, for the classification
 batch, `failure_categories`, so an operator sees why a pass was partial without any exception text.
+Issue #81 reuses the same image target and pins for the long-running isolated
+[model classification worker](model-inference-worker.md), which consumes leased PostgreSQL jobs
+instead of the one-shot operator pass.
 
 ## Local asset delivery
 

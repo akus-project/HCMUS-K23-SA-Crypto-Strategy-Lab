@@ -29,6 +29,12 @@ from lab.config import database_url
 from lab.leaderboard.persistence import LeaderboardRepository
 from lab.market.models import Candle
 from lab.market.persistence import CandleRepository
+from lab.news.persistence import SentimentRepository
+from lab.news.strategy import (
+    AsOfSentimentSource,
+    build_sentiment_provenance,
+    strategy_uses_sentiment,
+)
 from lab.search.bounds import SearchLimits, SearchProgress
 from lab.search.queue import Job, PostgresJobQueue
 from lab.search.random import Candidate
@@ -36,7 +42,7 @@ from lab.search.registry import CandidateSourceRegistry, create_default_candidat
 from lab.search.result_events import ResultEventRepository
 from lab.strategy.composite import CompositeStrategy, MajorityPolicy
 from lab.strategy.definitions import StrategyDefinition
-from lab.strategy.domain import Strategy
+from lab.strategy.domain import SentimentInput, Strategy
 from lab.strategy.persistence import StrategyDefinitionRepository
 from lab.strategy.registry import StrategyRegistry
 from lab.strategy.resolution import StrategyDefinitionResolver
@@ -322,6 +328,16 @@ class SearchOrchestrator:
                     return await self._queue.fail_owned_job(
                         job.id, worker_id=worker_id, reason="dataset_changed"
                     )
+                sentiment_source = None
+                if any(strategy_uses_sentiment(strategy) for strategy in strategies):
+                    try:
+                        sentiment_source = await self._load_sentiment_source(inputs)
+                    except (ValueError, OSError, psycopg.Error):
+                        return await self._queue.fail_owned_job(
+                            job.id,
+                            worker_id=worker_id,
+                            reason="sentiment_input_unavailable",
+                        )
                 compute_started = loop.time()
                 evaluation = loop.run_in_executor(
                     self._backtest_executor,
@@ -332,6 +348,7 @@ class SearchOrchestrator:
                     cast(float, inputs["fees_bps"]),
                     cast(float, inputs["slippage_bps"]),
                     str(inputs["timeframe"]),
+                    sentiment_source,
                 )
                 if self._health is not None:
                     self._health.begin_compute()
@@ -374,6 +391,10 @@ class SearchOrchestrator:
                     }
                     for trade in simulation.trades
                 ]
+                if simulation.sentiment_inputs:
+                    outcome["sentiment_inputs"] = [
+                        item.to_dict() for item in simulation.sentiment_inputs
+                    ]
             async with self._connection.transaction():
                 if not await self._queue.stage_parallel_candidate(
                     job, worker_id=worker_id, outcome=outcome, now=completed_at
@@ -493,12 +514,24 @@ class SearchOrchestrator:
                     for trade in outcome["trades"]
                 )
                 inputs = cast(dict[str, object], run["inputs"])
+                recorded_inputs = outcome.get("sentiment_inputs", [])
+                if not isinstance(recorded_inputs, list):
+                    raise ValueError("staged sentiment inputs must be a list")
+                sentiment_inputs = tuple(
+                    SentimentInput.from_dict(cast(Mapping[str, object], item))
+                    for item in recorded_inputs
+                )
                 experiment_id = await self._persist_accepted_candidate(
                     run_id,
                     index,
                     payload["members"],
                     run,
-                    Simulation(trades, (), cast(float, inputs["initial_equity"])),
+                    Simulation(
+                        trades,
+                        (),
+                        cast(float, inputs["initial_equity"]),
+                        sentiment_inputs,
+                    ),
                     metrics,
                 )
             await self._connection.execute(
@@ -621,6 +654,15 @@ class SearchOrchestrator:
                 "engine_version": ENGINE_VERSION,
                 "source_digest": self._code_revision,
             }
+        if simulation.sentiment_inputs:
+            sentiment_config = inputs.get("sentiment")
+            if not isinstance(sentiment_config, Mapping):
+                raise ValueError("sentiment provenance config is missing")
+            if provenance is None:
+                provenance = {}
+            provenance["sentiment"] = build_sentiment_provenance(
+                sentiment_config, simulation.sentiment_inputs
+            )
         experiment_input = ExperimentInput(
             symbol=str(inputs["symbol"]),
             timeframe=str(inputs["timeframe"]),
@@ -741,6 +783,36 @@ class SearchOrchestrator:
 
         return await run_in_threadpool(load)
 
+    async def _load_sentiment_source(self, inputs: dict[str, object]) -> AsOfSentimentSource:
+        config = inputs.get("sentiment")
+        if not isinstance(config, Mapping):
+            raise ValueError("sentiment config is missing")
+        window_seconds = config.get("window_seconds")
+        model_version = config.get("model_version")
+        score_mapping_version = config.get("score_mapping_version")
+        if type(window_seconds) is not int or window_seconds < 1:
+            raise ValueError("sentiment window_seconds must be a positive integer")
+        if not isinstance(model_version, str) or not model_version:
+            raise ValueError("sentiment model_version is required")
+        if not isinstance(score_mapping_version, str) or not score_mapping_version:
+            raise ValueError("sentiment score_mapping_version is required")
+        async with self._connection.transaction():
+            records = await SentimentRepository(self._connection).list_sentiment_records(
+                coin=str(inputs["symbol"]),
+                start=_datetime(inputs["start"]),
+                end=_datetime(inputs["end"]),
+                window_seconds=window_seconds,
+                model_version=model_version,
+                score_mapping_version=score_mapping_version,
+            )
+        return AsOfSentimentSource(
+            records=tuple(records),
+            coin=str(inputs["symbol"]),
+            window_seconds=window_seconds,
+            model_version=model_version,
+            score_mapping_version=score_mapping_version,
+        )
+
 
 def _elapsed_seconds(run: dict[str, object], now: datetime) -> float:
     active_since = cast(datetime | None, run["active_since"])
@@ -767,6 +839,7 @@ def _evaluate_candidate(
     fees_bps: float,
     slippage_bps: float,
     timeframe: str,
+    sentiment_source: AsOfSentimentSource | None = None,
 ) -> tuple[Simulation, Metrics]:
     try:
         simulation = simulate(
@@ -775,6 +848,7 @@ def _evaluate_candidate(
             initial_equity=initial_equity,
             fees_bps=fees_bps,
             slippage_bps=slippage_bps,
+            sentiment_source=sentiment_source.resolve if sentiment_source is not None else None,
         )
         metrics = evaluate(simulation, timeframe=timeframe)
         if any(value is not None and not isfinite(value) for value in asdict(metrics).values()):

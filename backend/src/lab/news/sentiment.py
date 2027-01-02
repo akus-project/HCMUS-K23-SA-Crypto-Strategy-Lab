@@ -50,6 +50,15 @@ class SentimentClassification:
 
 
 @dataclass(frozen=True, slots=True)
+class SentimentRecord:
+    """One classification paired with its article's publication and crawl times."""
+
+    published_at: datetime
+    crawled_at: datetime
+    classification: SentimentClassification
+
+
+@dataclass(frozen=True, slots=True)
 class SentimentDistribution:
     """Counts and percentages of classified items in a window."""
 

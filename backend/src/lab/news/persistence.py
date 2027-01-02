@@ -12,6 +12,7 @@ from lab.news.models import NormalizedNewsItem, require_utc
 from lab.news.sentiment import (
     SentimentClassification,
     SentimentLabel,
+    SentimentRecord,
     SentimentSnapshot,
 )
 
@@ -231,12 +232,70 @@ class SentimentRepository:
               AND ni.published_at > %s
               AND ni.published_at <= %s
               AND ni.first_seen_at <= %s
+              AND sr.created_at <= %s
             ORDER BY ni.published_at ASC, ni.url ASC
             """,
-            (coin, model_version, score_mapping_version, window_start, as_of_utc, as_of_utc),
+            (
+                coin,
+                model_version,
+                score_mapping_version,
+                window_start,
+                as_of_utc,
+                as_of_utc,
+                as_of_utc,
+            ),
         )
         rows = await cursor.fetchall()
         return [_row_to_classification(row) for row in rows]
+
+    async def list_sentiment_records(
+        self,
+        *,
+        coin: str,
+        start: datetime,
+        end: datetime,
+        window_seconds: int,
+        model_version: str,
+        score_mapping_version: str,
+    ) -> list[SentimentRecord]:
+        if window_seconds <= 0:
+            raise ValueError("window_seconds must be positive")
+        start_utc = require_utc(start, field_name="start")
+        end_utc = require_utc(end, field_name="end")
+        if end_utc < start_utc:
+            raise ValueError("end must not precede start")
+        window_start = start_utc - timedelta(seconds=window_seconds)
+        cursor = await self._connection.execute(
+            """
+            SELECT ni.published_at, ni.first_seen_at,
+                   sr.news_id, sr.label, sr.confidence, sr.score,
+                   sr.model_version, sr.score_mapping_version, sr.created_at
+            FROM sentiment_results sr
+            JOIN news_items ni ON ni.id = sr.news_id
+            WHERE %s = ANY(ni.related_coins)
+              AND sr.model_version = %s
+              AND sr.score_mapping_version = %s
+              AND ni.published_at > %s
+              AND ni.published_at <= %s
+            ORDER BY ni.published_at ASC, ni.url ASC, sr.news_id ASC
+            """,
+            (
+                coin,
+                model_version,
+                score_mapping_version,
+                window_start,
+                end_utc,
+            ),
+        )
+        rows = await cursor.fetchall()
+        return [
+            SentimentRecord(
+                published_at=require_utc(row[0], field_name="published_at"),
+                crawled_at=require_utc(row[1], field_name="first_seen_at"),
+                classification=_row_to_classification(row[2:]),
+            )
+            for row in rows
+        ]
 
     async def save_snapshot(self, snapshot: SentimentSnapshot) -> bool:
         cursor = await self._connection.execute(

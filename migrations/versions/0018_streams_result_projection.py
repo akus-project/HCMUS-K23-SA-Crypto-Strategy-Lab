@@ -5,8 +5,8 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0016_streams_result_projection"
-down_revision = "0015_bounded_research_admission"
+revision = "0018_streams_result_projection"
+down_revision = "0017_service_privileges"
 branch_labels = None
 depends_on = None
 
@@ -26,7 +26,8 @@ def upgrade() -> None:
         ["occurred_at", "event_id"],
         postgresql_where=sa.text("published_at IS NULL"),
     )
-    op.execute("GRANT UPDATE ON result_outbox TO lab_app")
+    op.execute("GRANT UPDATE ON result_outbox TO lab_projector, lab_fixture")
+    op.execute("GRANT SELECT, INSERT, DELETE ON leaderboard_entries TO lab_projector")
 
     op.add_column(
         "context_revisions",
@@ -56,7 +57,10 @@ def upgrade() -> None:
         sa.Column("redriven_at", sa.DateTime(timezone=True), nullable=True),
         sa.ForeignKeyConstraint(["event_id"], ["result_outbox.event_id"], ondelete="RESTRICT"),
     )
-    op.execute("GRANT SELECT, INSERT, UPDATE ON result_outbox_quarantine TO lab_app")
+    op.execute(
+        "GRANT SELECT, INSERT, UPDATE ON result_outbox_quarantine "
+        "TO lab_projector, lab_api, lab_fixture"
+    )
 
 
 def downgrade() -> None:
@@ -72,7 +76,8 @@ def downgrade() -> None:
     op.drop_table("result_outbox_quarantine")
     op.drop_constraint("ck_context_revisions_rank_writer", "context_revisions", type_="check")
     op.drop_column("context_revisions", "rank_writer")
-    op.execute("REVOKE UPDATE ON result_outbox FROM lab_app")
+    op.execute("REVOKE UPDATE ON result_outbox FROM lab_projector, lab_fixture")
+    op.execute("REVOKE SELECT, INSERT, DELETE ON leaderboard_entries FROM lab_projector")
     op.drop_index("ix_result_outbox_unpublished", table_name="result_outbox")
     for col in (
         "stream_entry_id",

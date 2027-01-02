@@ -26,12 +26,10 @@ else:
     from lab.backtest.trace import TraceUnavailable, TraceUnavailableReason
     from lab.config import database_url, gemini_api_key
     from lab.news import (
-        GeminiSentimentAnalyzer,
         NewsCollectionService,
         NewsRepository,
-        SentimentRepository,
-        SentimentService,
         create_default_news_providers,
+        register_sentiment_strategy,
     )
     from lab.observability import configure_logging, correlation_context
     from lab.search.orchestration import SearchOrchestrator
@@ -73,9 +71,11 @@ async def run() -> None:
             max_workers=1, mp_context=get_context("spawn")
         ) as backtest_executor:
             queue = PostgresJobQueue(connection)
+            strategy_registry = create_default_registry()
+            register_sentiment_strategy(strategy_registry)
             orchestrator = SearchOrchestrator(
                 connection,
-                create_default_registry(),
+                strategy_registry,
                 backtest_executor=backtest_executor,
                 health=health,
             )
@@ -223,20 +223,6 @@ async def _news_collector_loop(
                         ]
                     },
                 )
-                api_key = gemini_api_key()
-                if api_key is not None:
-                    sentiment_result = await SentimentService(
-                        analyzer=GeminiSentimentAnalyzer(api_key=api_key),
-                        store=SentimentRepository(news_connection),
-                    ).classify_pending(limit=25)
-                    logger.info(
-                        "news_sentiment_completed",
-                        extra={
-                            "attempted": sentiment_result.attempted,
-                            "classified": sentiment_result.classified,
-                            "failed": sentiment_result.failed,
-                        },
-                    )
         except asyncio.CancelledError:
             raise
         except Exception:

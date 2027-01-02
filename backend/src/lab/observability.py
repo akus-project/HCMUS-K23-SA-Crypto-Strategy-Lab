@@ -5,11 +5,47 @@ from __future__ import annotations
 import contextvars
 import json
 import logging
+import re
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
+
+_REDACTED = "[REDACTED]"
+_URL_PASSWORD_PATTERN = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://[^:/\s@]+:)([^@\s/]+)(@)")
+_AUTHORIZATION_PATTERN = re.compile(
+    r"(?i)\b(authorization\s*[:=]\s*)(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]+"
+)
+_BEARER_PATTERN = re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]+")
+_QUERY_SECRET_PATTERN = re.compile(
+    r"(?i)([?&](?:ticket|token|access_token|refresh_token|id_token|code|api_key)=)[^&\s\"'<>]+"
+)
+_KEY_VALUE_SECRET_PATTERN = re.compile(
+    r"(?i)(?P<key>[\"']?\b(?:password|passwd|secret|token|access_token|refresh_token|"
+    r"id_token|ticket|credential|credentials|api_key|authorization)\b[\"']?\s*[:=]\s*)"
+    r"(?P<value>\"[^\"]*\"|'[^']*'|[^\s,;&}]+)"
+)
+
+
+def redact_secrets(text: str) -> str:
+    """Remove credential-bearing fields from free-form text before logging."""
+    value = _URL_PASSWORD_PATTERN.sub(rf"\1{_REDACTED}\3", text)
+    value = _AUTHORIZATION_PATTERN.sub(rf"\1{_REDACTED}", value)
+    value = _BEARER_PATTERN.sub(f"Bearer {_REDACTED}", value)
+    value = _QUERY_SECRET_PATTERN.sub(rf"\1{_REDACTED}", value)
+    return _KEY_VALUE_SECRET_PATTERN.sub(lambda match: f"{match.group('key')}{_REDACTED}", value)
+
+
+def _redact_value(value: Any) -> Any:
+    if isinstance(value, str):
+        return redact_secrets(value)
+    if isinstance(value, list):
+        return [_redact_value(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _redact_value(item) for key, item in value.items()}
+    return value
+
 
 request_id_context: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "request_id", default=None
@@ -46,7 +82,7 @@ class JsonLogFormatter(logging.Formatter):
             "timestamp": datetime.fromtimestamp(record.created, UTC).isoformat(),
             "level": record.levelname,
             "logger": record.name,
-            "message": record.getMessage(),
+            "message": redact_secrets(record.getMessage()),
             "request_id": getattr(record, "request_id", request_id_context.get()),
             "job_id": getattr(record, "job_id", job_id_context.get()),
             "experiment_id": getattr(record, "experiment_id", experiment_id_context.get()),
@@ -59,11 +95,22 @@ class JsonLogFormatter(logging.Formatter):
             "worker_id",
             "job_class",
             "run_id",
+            "model_version",
+            "score_mapping_version",
+            "enqueued",
+            "attempted",
+            "classified",
+            "duplicates",
+            "failed",
+            "lease_lost",
+            "failure_categories",
+            "failure_category",
+            "backlog",
         ):
             if hasattr(record, key):
-                event[key] = getattr(record, key)
+                event[key] = _redact_value(getattr(record, key))
         if record.exc_info:
-            event["exception"] = self.formatException(record.exc_info)
+            event["exception"] = redact_secrets(self.formatException(record.exc_info))
         return json.dumps(event, ensure_ascii=False, separators=(",", ":"))
 
 
