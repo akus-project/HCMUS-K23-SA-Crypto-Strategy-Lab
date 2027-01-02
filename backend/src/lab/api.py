@@ -1252,7 +1252,10 @@ async def request_logging(request: Request, call_next: RequestResponseEndpoint) 
         try:
             response: Response
             public_denied: Response | None = None
-            if public_multi_user_requested():
+            if public_multi_user_requested() and request.url.path not in {
+                "/healthz",
+                "/readyz",
+            }:
                 decision = evaluate_deployment_policy(expected_role="api")
                 if not decision.public_multi_user_allowed:
                     public_denied = JSONResponse(
