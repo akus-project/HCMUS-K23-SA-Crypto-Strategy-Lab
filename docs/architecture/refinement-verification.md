@@ -56,7 +56,7 @@ Stages list **separately approvable changes**. V2.2 (#78) is complete; V2.3 (#79
 | V2.4 recoverable projection | [project results via Streams](../../openspec/changes/v2-project-results-via-streams/proposal.md) | [#80](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/80) | Approval-gated Redis, single-writer canary and PG fallback |
 | V2.5 isolated ML | [isolate model inference](../../openspec/changes/v2-isolate-model-inference/proposal.md) | [#81](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/81) | After #63; no new model packaging |
 | V2.6 stage evidence | [verify architecture evolution](../../openspec/changes/v2-verify-architecture-evolution/proposal.md) | [#82](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/82) | New-stage trial evidence; #64 owns final defense |
-| **V2.7 optional** | [add as-of sentiment strategy](../../openspec/changes/v2-add-asof-sentiment-strategy/proposal.md) | [#83](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/83) | Requires #63/V2.1/V2.5 and explicit eligibility gate; not a core-stage blocker |
+| **V2.7 optional** | [add as-of sentiment strategy](../../openspec/changes/archive/2027-01-02-v2-add-asof-sentiment-strategy/proposal.md) | [#83](https://github.com/akus-project/HCMUS-K23-SA-Crypto-Strategy-Lab/issues/83) | Requires #63/V2.1/V2.5 and explicit eligibility gate; not a core-stage blocker |
 
 ## Operations and open approval decisions
 
