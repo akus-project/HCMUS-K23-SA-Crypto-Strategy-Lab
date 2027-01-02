@@ -3,7 +3,9 @@
 Status: **public multi-user enablement remains denied (fail-closed).** This report records local
 negative-path evidence for the V2.8 identity, ownership, admission, ranking and WebSocket slices.
 It is not a public-release authorization, not an independent review, and not live Azure
-deployment evidence.
+deployment evidence. The later #103 local workload-role, transport-policy, secret-rotation and
+redaction controls are recorded in [service isolation](service-isolation.md); they do not change
+this report's exact-head, independent-review or #48 live-gate requirements.
 
 ## Decision
 
