@@ -5,12 +5,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import sys
 
 import httpx
 import pytest
 
 from lab.api import app
-from lab.observability import JsonLogFormatter, correlation_context
+from lab.observability import JsonLogFormatter, correlation_context, redact_secrets
 
 
 def test_json_log_formatter_includes_context_fields() -> None:
@@ -114,6 +115,46 @@ async def test_rejected_authentication_log_omits_bearer_and_ticket_query(
     assert ticket not in rendered
     assert events[-1]["status_code"] == 401
     assert events[-1]["path"] in {"/api/experiments", "unmatched"}
+
+
+def test_json_log_formatter_redacts_authorization_ticket_and_credentials() -> None:
+    message = (
+        "Authorization: Bearer bearer-secret "
+        "ticket=query-ticket password=password-secret "
+        "postgresql://lab_api:url-password@db.internal/lab"
+    )
+    assert "bearer-secret" not in redact_secrets(message)
+    assert "query-ticket" not in redact_secrets(message)
+    assert "password-secret" not in redact_secrets(message)
+    assert "url-password" not in redact_secrets(message)
+    assert "[REDACTED]" in redact_secrets(message)
+
+    record = logging.LogRecord("lab.test", logging.INFO, __file__, 1, message, (), None)
+    record.failure_category = "Bearer extra-secret"
+    record.failure_categories = ["ticket=list-secret", "model_timeout"]
+    try:
+        try:
+            raise ValueError("credential=exception-secret ticket=exception-ticket")
+        except ValueError:
+            record.exc_info = sys.exc_info()
+            rendered = JsonLogFormatter().format(record)
+    finally:
+        record.exc_info = None
+
+    data = json.loads(rendered)
+    rendered_text = json.dumps(data)
+    for secret in (
+        "bearer-secret",
+        "query-ticket",
+        "password-secret",
+        "url-password",
+        "extra-secret",
+        "list-secret",
+        "exception-secret",
+        "exception-ticket",
+    ):
+        assert secret not in rendered_text
+    assert data["failure_categories"][1] == "model_timeout"
 
 
 @pytest.mark.asyncio
