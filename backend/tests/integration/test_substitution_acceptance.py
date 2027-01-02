@@ -189,6 +189,13 @@ async def run_child(run_id: UUID, action: str) -> dict[str, object]:
         str(Path(__file__).with_name("substitution_worker.py")),
         str(run_id),
         action,
+        env={
+            **os.environ,
+            "DATABASE_URL": os.environ.get(
+                "SEARCH_DATABASE_URL", os.environ["DATABASE_URL"]
+            ),
+            "LAB_WORKLOAD_ROLE": "search",
+        },
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )

@@ -464,7 +464,13 @@ async def test_shadow_projector_process_restarts_and_catches_up_from_postgres() 
             sys.executable,
             "-m",
             "lab.leaderboard.shadow_worker",
-            env=os.environ.copy(),
+            env={
+                **os.environ,
+                "DATABASE_URL": os.environ.get(
+                    "PROJECTOR_DATABASE_URL", os.environ["DATABASE_URL"]
+                ),
+                "LAB_WORKLOAD_ROLE": "projector",
+            },
             stdout=asyncio.subprocess.DEVNULL,
             stderr=asyncio.subprocess.PIPE,
         )
