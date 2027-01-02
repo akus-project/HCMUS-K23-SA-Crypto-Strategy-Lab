@@ -64,8 +64,10 @@ TABLE_PRIVILEGES = {
     },
     "lab_projector": {
         "context_revisions": {"SELECT", "UPDATE"},
-        "result_outbox": {"SELECT"},
+        "result_outbox": {"SELECT", "UPDATE"},
+        "result_outbox_quarantine": {"SELECT", "INSERT", "UPDATE"},
         "experiments": {"SELECT"},
+        "leaderboard_entries": {"SELECT", "INSERT", "DELETE"},
         "shadow_leaderboard_entries": {"SELECT", "INSERT", "DELETE"},
     },
     "lab_model": {
