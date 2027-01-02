@@ -289,7 +289,7 @@ async def test_archived_and_current_provenance_replay_identically(archived_revis
         "1a100d2a66376482f94621d3bad831375e06fbc2aeb89d6156e0001a38661507"
     )
     assert trace._replay_compatibility_fingerprint() == (
-        "dd32b83bf2405bb4a21dc3bb8f99fd1e6f4fa7b08ede6ace66155b88e8398218"
+        "83943679bf1fdb65f65a8a4f221c6152b23b8202c086feac7863fa532f489ac1"
     )
     archived = await trace.trace_experiment(
         inputs,

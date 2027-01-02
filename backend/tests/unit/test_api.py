@@ -141,6 +141,7 @@ async def test_strategy_catalog_exposes_registered_parameter_schemas() -> None:
         "bollinger_bands": {"period", "standard_deviations"},
         "support_resistance": {"lookback"},
         "macd": {"fast_period", "slow_period", "signal_period"},
+        "sentiment": {"positive_threshold", "negative_threshold"},
     }
     assert [strategy["id"] for strategy in strategies] == list(expected_parameters)
     for strategy in strategies:

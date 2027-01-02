@@ -21,6 +21,38 @@ class OIDCSettings:
     required_scope: str
 
 
+@dataclass(frozen=True)
+class SentimentSearchApproval:
+    approved: bool
+    max_candidates: int
+
+
+DEFAULT_SENTIMENT_SEARCH_MAX_CANDIDATES = 10
+
+
+def sentiment_search_approval() -> SentimentSearchApproval:
+    """Return explicit optional sentiment-search eligibility and candidate budget."""
+    approved = os.environ.get("SENTIMENT_SEARCH_APPROVED", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    if not approved:
+        return SentimentSearchApproval(False, 0)
+    raw = os.environ.get("SENTIMENT_SEARCH_MAX_CANDIDATES", "").strip()
+    if not raw:
+        return SentimentSearchApproval(True, DEFAULT_SENTIMENT_SEARCH_MAX_CANDIDATES)
+    if not raw.isdecimal():
+        raise ConfigurationError("SENTIMENT_SEARCH_MAX_CANDIDATES must be a positive integer")
+    value = int(raw)
+    if value < 1 or value > 1000:
+        raise ConfigurationError(
+            "SENTIMENT_SEARCH_MAX_CANDIDATES must be an integer between 1 and 1000"
+        )
+    return SentimentSearchApproval(True, value)
+
+
 def identity_mode() -> str:
     mode = os.environ.get("LAB_AUTH_MODE", "")
     if mode not in {"oidc", "trusted-demo"}:

@@ -12,7 +12,7 @@ import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from dataclasses import asdict, fields
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID, uuid4
 
@@ -46,6 +46,7 @@ from lab.config import (
     identity_mode,
     oidc_settings,
     search_candidate_window,
+    sentiment_search_approval,
 )
 from lab.identity import IdentityRejected, OIDCVerifier
 from lab.leaderboard.persistence import LEADERBOARD_UPDATED_CHANNEL, LeaderboardRepository
@@ -54,7 +55,12 @@ from lab.leaderboard.shadow import ShadowReader
 from lab.market.binance import BinanceMarketSource
 from lab.market.models import Candle
 from lab.market.persistence import CandleRepository
-from lab.market.scope import SUPPORTED_SYMBOLS, SUPPORTED_TIMEFRAMES, validate_market_request
+from lab.market.scope import (
+    SUPPORTED_SYMBOLS,
+    SUPPORTED_TIMEFRAMES,
+    TIMEFRAME_MINUTES,
+    validate_market_request,
+)
 from lab.market.service import ingest_market
 from lab.metrics import render_classification_metrics, render_queue_metrics
 from lab.news.classification import PostgresClassificationJobQueue
@@ -63,6 +69,12 @@ from lab.news.sentiment import (
     SCORE_MAPPING_VERSION,
     SentimentSnapshot,
     build_sentiment_snapshot,
+)
+from lab.news.strategy import (
+    AsOfSentimentSource,
+    build_sentiment_provenance,
+    register_sentiment_strategy,
+    strategy_uses_sentiment,
 )
 from lab.observability import configure_logging, correlation_context
 from lab.platform.market_websocket import MarketHub
@@ -147,6 +159,7 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Crypto Strategy Lab API", lifespan=_lifespan)
 strategy_registry = create_default_registry()
+register_sentiment_strategy(strategy_registry)
 
 
 def _valid_ws_origin(socket: WebSocket) -> bool:
@@ -237,6 +250,7 @@ class ExperimentRequest(BaseModel):
     fees_bps: float = Field(ge=0)
     slippage_bps: float = Field(ge=0, lt=10000)
     seed: int | None = None
+    sentiment_window_seconds: int = Field(default=3600, gt=0)
 
 
 @app.get("/api/news")
@@ -342,11 +356,76 @@ class SearchRunRequest(BaseModel):
     max_candidates: int | None = Field(default=None, ge=1)
     max_duration_seconds: float | None = Field(default=None, gt=0)
     max_no_improvement: int | None = Field(default=None, ge=1)
+    sentiment_window_seconds: int = Field(default=3600, gt=0)
 
 
 def _load_history(symbol: str, timeframe: str, start: datetime, end: datetime) -> list[Candle]:
     with connect(database_url(), connect_timeout=2) as connection:
         return CandleRepository(connection).history(symbol, timeframe, start, end)
+
+
+def _sentiment_config(
+    window_seconds: int,
+    *,
+    model_version: str | None = None,
+    score_mapping_version: str | None = None,
+) -> dict[str, object]:
+    return {
+        "window_seconds": window_seconds,
+        "model_version": model_version or active_sentiment_model_version(),
+        "score_mapping_version": score_mapping_version or SCORE_MAPPING_VERSION,
+    }
+
+
+async def _load_sentiment_source(
+    connection: AsyncConnection,
+    *,
+    coin: str,
+    start: datetime,
+    end: datetime,
+    config: dict[str, object],
+) -> AsOfSentimentSource:
+    window_seconds = config["window_seconds"]
+    model_version = config["model_version"]
+    score_mapping_version = config["score_mapping_version"]
+    if type(window_seconds) is not int:
+        raise ValueError("sentiment window_seconds must be an integer")
+    if not isinstance(model_version, str) or not isinstance(score_mapping_version, str):
+        raise ValueError("sentiment versions must be strings")
+    records = await SentimentRepository(connection).list_sentiment_records(
+        coin=coin,
+        start=start,
+        end=end,
+        window_seconds=window_seconds,
+        model_version=model_version,
+        score_mapping_version=score_mapping_version,
+    )
+    return AsOfSentimentSource(
+        records=tuple(records),
+        coin=coin,
+        window_seconds=window_seconds,
+        model_version=model_version,
+        score_mapping_version=score_mapping_version,
+    )
+
+
+def _decision_times(candles: list[Candle]) -> list[datetime]:
+    return [
+        candle.open_time + timedelta(minutes=TIMEFRAME_MINUTES[candle.timeframe])
+        for candle in candles[:-1]
+    ]
+
+
+async def _definitions_use_sentiment(
+    definitions: list[StrategyDefinition],
+    repository: StrategyDefinitionRepository,
+) -> bool:
+    resolver = StrategyDefinitionResolver(repository, strategy_registry)
+    for definition in definitions:
+        strategy = await resolver.resolve(definition.strategy_id, definition.version)
+        if strategy_uses_sentiment(strategy):
+            return True
+    return False
 
 
 @app.get("/api/experiments")
@@ -419,20 +498,45 @@ async def create_experiment(request: ExperimentRequest, http_request: Request) -
         )
         if request.strategy_type is not None and not request.persist:
             strategy = strategy_registry.create(request.strategy_type, request.parameters or {})
+            sentiment_config = (
+                _sentiment_config(request.sentiment_window_seconds)
+                if strategy_uses_sentiment(strategy)
+                else None
+            )
+            sentiment_source = None
+            if sentiment_config is not None:
+                async with await AsyncConnection.connect(
+                    database_url(), connect_timeout=2
+                ) as connection:
+                    sentiment_source = await _load_sentiment_source(
+                        connection,
+                        coin=request.symbol,
+                        start=request.start,
+                        end=request.end,
+                        config=sentiment_config,
+                    )
             result = simulate(
                 candles,
                 strategy,
                 initial_equity=request.initial_equity,
                 fees_bps=request.fees_bps,
                 slippage_bps=request.slippage_bps,
+                sentiment_source=sentiment_source.resolve if sentiment_source else None,
             )
             metrics = evaluate(result, timeframe=request.timeframe)
-            return {
+            response: dict[str, object] = {
                 "id": None,
                 "metrics": asdict(metrics),
                 "dataset_hash": dataset_hash(candles),
                 "trades": [asdict(trade) for trade in result.trades],
             }
+            if sentiment_config is not None:
+                response["provenance"] = {
+                    "sentiment": build_sentiment_provenance(
+                        sentiment_config, result.sentiment_inputs
+                    )
+                }
+            return response
 
         if request.strategy_definition_id is None or request.strategy_version is None:
             raise ValueError("strategy_definition_id and strategy_version are required")
@@ -452,14 +556,34 @@ async def create_experiment(request: ExperimentRequest, http_request: Request) -
             strategy = await StrategyDefinitionResolver(definitions, strategy_registry).resolve(
                 request.strategy_definition_id, request.strategy_version
             )
+            sentiment_config = (
+                _sentiment_config(request.sentiment_window_seconds)
+                if strategy_uses_sentiment(strategy)
+                else None
+            )
+            sentiment_source = None
+            if sentiment_config is not None:
+                sentiment_source = await _load_sentiment_source(
+                    connection,
+                    coin=request.symbol,
+                    start=request.start,
+                    end=request.end,
+                    config=sentiment_config,
+                )
             result = simulate(
                 candles,
                 strategy,
                 initial_equity=request.initial_equity,
                 fees_bps=request.fees_bps,
                 slippage_bps=request.slippage_bps,
+                sentiment_source=sentiment_source.resolve if sentiment_source else None,
             )
             metrics = evaluate(result, timeframe=request.timeframe)
+            provenance = (
+                {"sentiment": build_sentiment_provenance(sentiment_config, result.sentiment_inputs)}
+                if sentiment_config is not None
+                else None
+            )
             inputs = ExperimentInput(
                 request.symbol,
                 request.timeframe,
@@ -475,6 +599,7 @@ async def create_experiment(request: ExperimentRequest, http_request: Request) -
                 request.seed,
                 ENGINE_VERSION,
                 source_revision(),
+                provenance=provenance,
             )
             async with connection.transaction():
                 experiment_id = await ExperimentRepository(connection).add(
@@ -640,6 +765,8 @@ async def read_experiment(experiment_id: UUID, request: Request) -> dict[str, ob
             )
         input_data = {field.name: getattr(inputs, field.name) for field in fields(inputs)}
         input_data["parameters"] = thaw(inputs.parameters)
+        if inputs.provenance is not None:
+            input_data["provenance"] = thaw(inputs.provenance)
         return {"id": str(experiment_id), "inputs": input_data, "metrics": asdict(metrics)}
     except ValueError as error:
         raise HTTPException(status_code=404, detail="experiment not found") from error
@@ -772,9 +899,6 @@ async def create_search_run(request: SearchRunRequest, http_request: Request) ->
             "max_duration_seconds": limits.max_duration_seconds,
             "max_no_improvement": limits.max_no_improvement,
         }
-        request_digest = canonical_request_digest(
-            {"seed": request.seed, "inputs": inputs, "limits": stored_limits}
-        )
         async with await AsyncConnection.connect(
             database_url(), connect_timeout=2, autocommit=True
         ) as connection:
@@ -791,6 +915,41 @@ async def create_search_run(request: SearchRunRequest, http_request: Request) ->
                     status_code=404, detail="strategy definition not found"
                 ) from error
             RandomCandidateGenerator(definitions, strategy_registry, seed=request.seed)
+            if await _definitions_use_sentiment(definitions, repository):
+                approval = sentiment_search_approval()
+                if not approval.approved:
+                    raise ValueError(
+                        "sentiment_search_not_approved: optional sentiment search requires "
+                        "explicit eligibility approval"
+                    )
+                if (
+                    request.max_candidates is None
+                    or request.max_candidates > approval.max_candidates
+                ):
+                    raise ValueError(
+                        "sentiment_search_resource_limit: max_candidates must be within the "
+                        f"approved sentiment search budget of {approval.max_candidates}"
+                    )
+                sentiment_config = _sentiment_config(request.sentiment_window_seconds)
+                sentiment_source = await _load_sentiment_source(
+                    connection,
+                    coin=request.symbol,
+                    start=request.start,
+                    end=request.end,
+                    config=sentiment_config,
+                )
+                if not any(
+                    sentiment_source.resolve(decision_time).available
+                    for decision_time in _decision_times(history)
+                ):
+                    raise ValueError(
+                        "sentiment_input_unavailable: no eligible versioned classifications "
+                        "for the pinned model and mapping"
+                    )
+                inputs["sentiment"] = sentiment_config
+            request_digest = canonical_request_digest(
+                {"seed": request.seed, "inputs": inputs, "limits": stored_limits}
+            )
             queue = PostgresJobQueue(connection)
             admission = AdmissionRepository(connection)
             async with connection.transaction():

@@ -29,6 +29,7 @@ else:
         NewsCollectionService,
         NewsRepository,
         create_default_news_providers,
+        register_sentiment_strategy,
     )
     from lab.observability import configure_logging, correlation_context
     from lab.search.orchestration import SearchOrchestrator
@@ -70,9 +71,11 @@ async def run() -> None:
             max_workers=1, mp_context=get_context("spawn")
         ) as backtest_executor:
             queue = PostgresJobQueue(connection)
+            strategy_registry = create_default_registry()
+            register_sentiment_strategy(strategy_registry)
             orchestrator = SearchOrchestrator(
                 connection,
-                create_default_registry(),
+                strategy_registry,
                 backtest_executor=backtest_executor,
                 health=health,
             )

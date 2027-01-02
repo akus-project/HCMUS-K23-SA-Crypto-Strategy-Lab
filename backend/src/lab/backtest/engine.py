@@ -13,6 +13,7 @@ from lab.market.models import Candle
 from lab.market.scope import TIMEFRAME_MINUTES, validate_market_request
 from lab.strategy.domain import (
     MarketCandle,
+    SentimentInput,
     Signal,
     Strategy,
     StrategyContext,
@@ -20,6 +21,7 @@ from lab.strategy.domain import (
 )
 
 SignalObserver = Callable[[int, StrategyContext, Signal], None]
+SentimentSource = Callable[[datetime], SentimentInput]
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,6 +42,7 @@ class Simulation:
     trades: tuple[Trade, ...]
     equity: tuple[float, ...]
     initial_equity: float
+    sentiment_inputs: tuple[SentimentInput, ...] = ()
 
 
 @dataclass(slots=True)
@@ -60,6 +63,7 @@ def simulate(
     fees_bps: float,
     slippage_bps: float,
     on_signal: SignalObserver | None = None,
+    sentiment_source: SentimentSource | None = None,
 ) -> Simulation:
     if len(candles) < 2:
         raise ValueError("backtest requires at least two candles")
@@ -95,6 +99,7 @@ def simulate(
     trades: list[Trade] = []
     equity_curve: list[float] = []
     context_candles: list[MarketCandle] = []
+    sentiment_inputs: list[SentimentInput] = []
     indicators = indicator_snapshots(candles, strategy)
 
     def close(price: float, when: datetime, reason: str) -> None:
@@ -157,11 +162,26 @@ def simulate(
             )
         equity_curve.append(equity_at_close)
         if index < len(candles) - 1:
+            sentiment_input = None
+            if sentiment_source is not None:
+                decision_time = candle.open_time + timedelta(
+                    minutes=TIMEFRAME_MINUTES[candle.timeframe]
+                )
+                sentiment_input = sentiment_source(decision_time)
+                if not isinstance(sentiment_input, SentimentInput):
+                    raise ValueError("sentiment source must produce a SentimentInput")
+                sentiment_inputs.append(sentiment_input)
             context = StrategyContext(
                 first.symbol,
                 first.timeframe,
                 _CandleHistoryView(context_candles, len(context_candles)),
                 indicators=indicators[index],
+                sentiment=(
+                    sentiment_input.score
+                    if sentiment_input is not None and sentiment_input.available
+                    else None
+                ),
+                sentiment_input=sentiment_input,
                 position=position.side if position is not None else None,
             )
             pending = strategy.analyze(context)
@@ -169,4 +189,4 @@ def simulate(
                 raise ValueError("strategy must produce a valid signal")
             if on_signal is not None:
                 on_signal(index, context, pending)
-    return Simulation(tuple(trades), tuple(equity_curve), initial_equity)
+    return Simulation(tuple(trades), tuple(equity_curve), initial_equity, tuple(sentiment_inputs))
