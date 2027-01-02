@@ -39,6 +39,18 @@ class LeaderboardRepository:
                 """,
                 (owner_id, *context),
             )
+            writer_row = await (
+                await self._connection.execute(
+                    """
+                    SELECT rank_writer FROM context_revisions
+                    WHERE owner_id = %s AND symbol = %s AND timeframe = %s
+                      AND dataset_start = %s AND dataset_end = %s
+                    """,
+                    (owner_id, *context),
+                )
+            ).fetchone()
+            if writer_row is not None and writer_row[0] == "projector":
+                return
             cursor = await self._connection.execute(
                 """
                 SELECT id, symbol, timeframe, dataset_start, dataset_end, dataset_hash,

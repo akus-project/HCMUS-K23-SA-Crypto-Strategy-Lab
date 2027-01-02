@@ -289,6 +289,26 @@ services:
       - no-new-privileges:true
     restart: unless-stopped
 
+  redis:
+    image: redis:7.4-alpine
+    user: redis
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 3s
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /data
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
   validator:
     profiles: ["tools"]
     build:
@@ -303,6 +323,7 @@ services:
       PROJECTOR_DATABASE_URL: postgresql://lab_projector:${DB_PROJECTOR_PASSWORD}@db:5432/crypto_strategy_lab
       MODEL_DATABASE_URL: postgresql://lab_model:${DB_MODEL_PASSWORD}@db:5432/crypto_strategy_lab
       MIGRATION_DATABASE_URL: postgresql://lab_migrator:${DB_MIGRATION_PASSWORD}@db:5432/crypto_strategy_lab
+      REDIS_URL: redis://redis:6379/0
       ADMIN_DATABASE_URL: postgresql://postgres:${DB_ADMIN_PASSWORD}@db:5432/postgres
       API_BASE_URL: http://api:8000
       WEB_BASE_URL: http://web:4173
@@ -323,6 +344,8 @@ services:
       - issuer-certs:/issuer:ro
     depends_on:
       db:
+        condition: service_healthy
+      redis:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully

@@ -64,8 +64,10 @@ TABLE_PRIVILEGES = {
     },
     "lab_projector": {
         "context_revisions": {"SELECT", "UPDATE"},
-        "result_outbox": {"SELECT"},
+        "result_outbox": {"SELECT", "UPDATE"},
+        "result_outbox_quarantine": {"SELECT", "INSERT", "UPDATE"},
         "experiments": {"SELECT"},
+        "leaderboard_entries": {"SELECT", "INSERT", "DELETE"},
         "shadow_leaderboard_entries": {"SELECT", "INSERT", "DELETE"},
     },
     "lab_model": {
@@ -124,7 +126,8 @@ def _fixture_privileges() -> dict[str, set[str]]:
         "sentiment_results": {"SELECT", "INSERT"},
         "sentiment_snapshots": {"SELECT", "INSERT"},
         "context_revisions": {"SELECT", "INSERT", "UPDATE"},
-        "result_outbox": {"SELECT", "INSERT"},
+        "result_outbox": {"SELECT", "INSERT", "UPDATE"},
+        "result_outbox_quarantine": {"SELECT", "INSERT", "UPDATE"},
         "shadow_leaderboard_entries": {"SELECT", "INSERT", "DELETE"},
         "ws_tickets": {"SELECT", "INSERT", "UPDATE", "DELETE"},
         "admission_receipts": {"SELECT", "INSERT", "UPDATE"},
@@ -261,7 +264,7 @@ def test_service_privileges_roll_back_and_restore_on_disposable_database() -> No
         _run_alembic(migrator_url, "upgrade", "head")
         with psycopg.connect(migrator_url) as connection:
             assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-                "0017_service_privileges",
+                "0018_streams_result_projection",
             )
             assert connection.execute(
                 "SELECT has_table_privilege('lab_app', 'strategy_definitions', 'SELECT')"
@@ -286,7 +289,7 @@ def test_service_privileges_roll_back_and_restore_on_disposable_database() -> No
         _run_alembic(migrator_url, "upgrade", "head")
         with psycopg.connect(migrator_url) as connection:
             assert connection.execute("SELECT version_num FROM alembic_version").fetchone() == (
-                "0017_service_privileges",
+                "0018_streams_result_projection",
             )
             assert connection.execute(
                 "SELECT has_table_privilege('lab_app', 'strategy_definitions', 'SELECT')"

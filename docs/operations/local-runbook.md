@@ -330,6 +330,13 @@ docker volume ls -q --filter name=csl-issue13-worker-health_postgres-data
 docker volume ls -q --filter name=csl-pr2-dev_postgres-data
 ```
 
+## Redis Streams Result Projection & Rollback
+
+`docker-compose.yml` runs a non-authoritative `redis:7.4-alpine` service (`--save "" --appendonly no`) for `OutboxRelay` and `StreamsProjector` (`lab:result-events`, consumer group `leaderboard-projectors`, `MAXLEN ~ 10000`). PostgreSQL remains the source of truth for committed experiments, `result_outbox`, and `context_revisions`.
+
+- **Outage / trim recovery:** If Redis restarts or flushes, `StreamsProjector.reconcile_once()` rebuilds any stale `context_revisions` (`source_revision > projected_revision`) directly from PostgreSQL without rerunning backtests.
+- **Canary cutover & rollback:** `switch_context_writer(connection, owner_id, context, "projector")` transfers visible rank writes to the projector only when `source_revision == projected_revision` and `projection_error IS NULL`. Rolling back calls `switch_context_writer(..., "sync")` after fencing projector consumers, restoring synchronous `LeaderboardRepository.refresh_context` writes while preserving all outbox history.
+
 The disposable volume lookup was empty; both pre-existing volume names remained in the output.
 
 ## Verification
