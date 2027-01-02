@@ -51,9 +51,7 @@ def workload_role() -> str | None:
     if not raw:
         return None
     if raw not in WORKLOAD_ROLES:
-        raise ConfigurationError(
-            "LAB_WORKLOAD_ROLE must be api, search, projector or model"
-        )
+        raise ConfigurationError("LAB_WORKLOAD_ROLE must be api, search, projector or model")
     return raw
 
 
@@ -165,9 +163,7 @@ def database_url() -> str:
     if role is not None:
         username = urlsplit(value).username
         if username != WORKLOAD_ROLES[role]:
-            raise ConfigurationError(
-                "DATABASE_URL must use the configured workload role"
-            )
+            raise ConfigurationError("DATABASE_URL must use the configured workload role")
     return value
 
 

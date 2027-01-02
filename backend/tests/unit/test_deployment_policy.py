@@ -101,11 +101,7 @@ def test_complete_private_tls_configuration_enables_public_gate(
             "database_public_endpoint",
         ),
         (
-            {
-                "DATABASE_URL": (
-                    "postgresql://lab_api:secret@db.internal:5432/crypto_strategy_lab"
-                )
-            },
+            {"DATABASE_URL": ("postgresql://lab_api:secret@db.internal:5432/crypto_strategy_lab")},
             "database_tls_missing",
         ),
         (

@@ -13,9 +13,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 _REDACTED = "[REDACTED]"
-_URL_PASSWORD_PATTERN = re.compile(
-    r"(?i)\b([a-z][a-z0-9+.-]*://[^:/\s@]+:)([^@\s/]+)(@)"
-)
+_URL_PASSWORD_PATTERN = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://[^:/\s@]+:)([^@\s/]+)(@)")
 _AUTHORIZATION_PATTERN = re.compile(
     r"(?i)\b(authorization\s*[:=]\s*)(?:bearer|basic)\s+[A-Za-z0-9._~+/=-]+"
 )
@@ -36,9 +34,7 @@ def redact_secrets(text: str) -> str:
     value = _AUTHORIZATION_PATTERN.sub(rf"\1{_REDACTED}", value)
     value = _BEARER_PATTERN.sub(f"Bearer {_REDACTED}", value)
     value = _QUERY_SECRET_PATTERN.sub(rf"\1{_REDACTED}", value)
-    return _KEY_VALUE_SECRET_PATTERN.sub(
-        lambda match: f"{match.group('key')}{_REDACTED}", value
-    )
+    return _KEY_VALUE_SECRET_PATTERN.sub(lambda match: f"{match.group('key')}{_REDACTED}", value)
 
 
 def _redact_value(value: Any) -> Any:
@@ -49,6 +45,7 @@ def _redact_value(value: Any) -> Any:
     if isinstance(value, dict):
         return {key: _redact_value(item) for key, item in value.items()}
     return value
+
 
 request_id_context: contextvars.ContextVar[str | None] = contextvars.ContextVar(
     "request_id", default=None

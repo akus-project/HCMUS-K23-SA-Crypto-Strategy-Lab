@@ -132,8 +132,7 @@ async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
         decision = evaluate_deployment_policy(expected_role="api")
         if not decision.public_multi_user_allowed:
             raise ConfigurationError(
-                "public multi-user deployment gate denied: "
-                + ", ".join(decision.denied_reasons)
+                "public multi-user deployment gate denied: " + ", ".join(decision.denied_reasons)
             )
     mode = identity_mode()
     if mode == "trusted-demo" and (
@@ -1358,9 +1357,10 @@ async def health() -> dict[str, str]:
 @app.get("/readyz", include_in_schema=False, response_model=None)
 async def readiness() -> dict[str, str] | JSONResponse:
     """Report ready only when PostgreSQL answers a connection and query."""
-    if public_multi_user_requested() and not evaluate_deployment_policy(
-        expected_role="api"
-    ).public_multi_user_allowed:
+    if (
+        public_multi_user_requested()
+        and not evaluate_deployment_policy(expected_role="api").public_multi_user_allowed
+    ):
         return JSONResponse(status_code=503, content={"status": "not_ready"})
     try:
         async with await AsyncConnection.connect(database_url(), connect_timeout=2) as connection:

@@ -191,9 +191,7 @@ async def run_child(run_id: UUID, action: str) -> dict[str, object]:
         action,
         env={
             **os.environ,
-            "DATABASE_URL": os.environ.get(
-                "SEARCH_DATABASE_URL", os.environ["DATABASE_URL"]
-            ),
+            "DATABASE_URL": os.environ.get("SEARCH_DATABASE_URL", os.environ["DATABASE_URL"]),
             "LAB_WORKLOAD_ROLE": "search",
         },
         stdout=asyncio.subprocess.PIPE,

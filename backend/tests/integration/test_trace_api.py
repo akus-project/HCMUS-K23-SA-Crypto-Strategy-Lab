@@ -1043,9 +1043,7 @@ async def test_worker_publishes_complete_immutable_trace_pages() -> None:
         "lab.worker",
         env={
             **os.environ,
-            "DATABASE_URL": os.environ.get(
-                "SEARCH_DATABASE_URL", os.environ["DATABASE_URL"]
-            ),
+            "DATABASE_URL": os.environ.get("SEARCH_DATABASE_URL", os.environ["DATABASE_URL"]),
             "LAB_WORKLOAD_ROLE": "search",
         },
     )

@@ -9,9 +9,7 @@ from lab import api
 from lab.config import ConfigurationError
 
 
-def configure_public(
-    monkeypatch: pytest.MonkeyPatch, **overrides: str
-) -> None:
+def configure_public(monkeypatch: pytest.MonkeyPatch, **overrides: str) -> None:
     values = {
         "LAB_PUBLIC_MULTI_USER": "1",
         "LAB_DEPLOYED": "1",
@@ -47,9 +45,7 @@ async def test_public_plaintext_and_unapproved_origin_are_denied(
 ) -> None:
     configure_public(monkeypatch)
     transport = httpx.ASGITransport(app=api.app)
-    async with httpx.AsyncClient(
-        transport=transport, base_url="http://api.example.test"
-    ) as client:
+    async with httpx.AsyncClient(transport=transport, base_url="http://api.example.test") as client:
         plaintext = await client.get("/api/strategies")
     assert plaintext.status_code == 403
     assert plaintext.json() == {"detail": "TLS required"}
@@ -78,9 +74,7 @@ async def test_incomplete_public_isolation_denies_api_and_readiness(
     async with httpx.AsyncClient(
         transport=transport, base_url="https://api.example.test"
     ) as client:
-        denied = await client.get(
-            "/api/strategies", headers={"Origin": "https://app.example.test"}
-        )
+        denied = await client.get("/api/strategies", headers={"Origin": "https://app.example.test"})
         readiness = await client.get("/readyz")
     assert denied.status_code == 503
     assert denied.json() == {"detail": "public multi-user deployment gate denied"}

@@ -144,11 +144,7 @@ def _assert_role_matrix(url: str) -> None:
     parts = urlsplit(url)
     role = parts.username
     assert role is not None
-    expected = (
-        _fixture_privileges()
-        if role == "lab_fixture"
-        else TABLE_PRIVILEGES.get(role, {})
-    )
+    expected = _fixture_privileges() if role == "lab_fixture" else TABLE_PRIVILEGES.get(role, {})
     with psycopg.connect(url, connect_timeout=2) as connection:
         tables = [
             row[0]
@@ -308,9 +304,7 @@ def test_service_privileges_roll_back_and_restore_on_disposable_database() -> No
                 "WHERE datname = %s AND pid <> pg_backend_pid()",
                 (name,),
             )
-            admin.execute(
-                sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(name))
-            )
+            admin.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(name)))
 
 
 def test_revoked_workload_credential_fails_after_rotation_without_affecting_other_roles() -> None:

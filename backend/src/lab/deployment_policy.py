@@ -197,9 +197,7 @@ def evaluate_deployment_policy(expected_role: str | None = None) -> DeploymentDe
             redis_parts = None
         if redis_parts is None or redis_parts.scheme != "rediss":
             _add_reason(reasons, "broker_tls_missing")
-        if not (
-            environment_flag("LAB_BROKER_PRIVATE") or environment_flag("LAB_REDIS_PRIVATE")
-        ):
+        if not (environment_flag("LAB_BROKER_PRIVATE") or environment_flag("LAB_REDIS_PRIVATE")):
             _add_reason(reasons, "broker_private_endpoint_missing")
         if redis_parts is None or not _host_is_private(redis_parts.hostname):
             _add_reason(reasons, "broker_public_endpoint")
